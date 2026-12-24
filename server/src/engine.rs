@@ -17,7 +17,7 @@ use tokio::{
     io::{AsyncBufReadExt, AsyncWriteExt, BufReader, Lines},
     process::{Child, ChildStdin, ChildStdout, Command},
     sync::mpsc,
-    time::{Instant, interval, sleep_until},
+    time::{Instant, sleep_until},
 };
 
 use crate::chess;
@@ -206,6 +206,8 @@ struct Process {
 const HANDSHAKE: Duration = Duration::from_secs(30);
 const STOP: Duration = Duration::from_secs(10);
 const FLUSH: Duration = Duration::from_millis(120);
+/// Engines print the variations of one depth back to back; this keeps them in one update.
+const GROUP: Duration = Duration::from_millis(15);
 
 impl Process {
     async fn start(def: &Definition) -> Result<Self, EngineError> {
@@ -282,14 +284,15 @@ async fn session(
     let mut policy: Vec<Chance> = Vec::new();
     let mut applied = (0, 0, 0);
     let mut stopping: Option<Instant> = None;
-    let mut tick = interval(FLUSH);
+    let mut due: Option<Instant> = None;
+    let mut flushed = Instant::now();
 
     loop {
         let late = stopping.unwrap_or_else(Instant::now);
         let step = tokio::select! {
             r = requests.recv() => Step::Request(r),
             l = engine.line() => Step::Line(l),
-            _ = tick.tick(), if !lines.is_empty() => Step::Flush,
+            () = sleep_until(due.unwrap_or(late)), if due.is_some() => Step::Flush,
             () = sleep_until(late), if stopping.is_some() => Step::Late,
         };
         match step {
@@ -311,7 +314,11 @@ async fn session(
                     stopping = Some(Instant::now() + STOP);
                 }
             }
-            Step::Flush => flush(&current, &mut lines, stopping.is_some(), events).await,
+            Step::Flush => {
+                flush(&current, &mut lines, stopping.is_some(), events).await;
+                due = None;
+                flushed = Instant::now();
+            }
             Step::Line(line) => {
                 let line = line?;
                 let Some(job) = &current else { continue };
@@ -327,12 +334,14 @@ async fn session(
                     let _ = events.send(Event::Done { id }).await;
                     lines.clear();
                     policy.clear();
+                    due = None;
                     current = None;
                     stopping = None;
                 } else if def.kind == Kind::Policy && line.starts_with("info string ") {
                     policy.extend(parse_policy(&line, &job.pos));
                 } else if let Some(l) = parse_info(&line, job.pos.turn().is_white()) {
                     lines.insert(l.rank, l);
+                    due.get_or_insert_with(|| (flushed + FLUSH).max(Instant::now() + GROUP));
                 }
             }
         }
@@ -455,7 +464,10 @@ while read -r line; do
       echo "info string e7e5  (322 ) N: 0 (+ 0) (P: 60.50%) (WL: -)"
       echo "info string c7c5  (264 ) N: 0 (+ 0) (P: 39.50%) (WL: -)"
       echo "bestmove e7e5" ;;
-    go*) searching=1; echo "info depth 9 multipv 1 score cp 30 nodes 5 nps 100 pv e7e5 g1f3" ;;
+    go*)
+      searching=1
+      echo "info depth 9 multipv 1 score cp 30 nodes 5 nps 100 pv e7e5 g1f3"
+      echo "info depth 9 multipv 2 score cp 20 nodes 5 nps 100 pv c7c5 g1f3" ;;
     stop) searching=0; echo "bestmove e7e5" ;;
   esac
 done
@@ -515,6 +527,24 @@ done
         drop(tx);
         task.await.unwrap();
         assert!(budget.seat().is_ok(), "seat returned");
+    }
+
+    #[tokio::test]
+    async fn variations_of_one_depth_arrive_together() {
+        let (tx, requests) = mpsc::channel(4);
+        let (events, mut rx) = mpsc::channel(16);
+        tokio::spawn(run(fake(Kind::Search), Budget::new(1, 1).seat().unwrap(), requests, events));
+        // The pause matters: a quiet engine must not save up updates.
+        for id in 2..=4 {
+            tx.send(analyse(id, &["e2e4"])).await.unwrap();
+            loop {
+                if let Event::Info { lines, .. } = next(&mut rx).await {
+                    assert_eq!(lines.iter().map(|l| l.rank).collect::<Vec<_>>(), [1, 2]);
+                    break;
+                }
+            }
+            tokio::time::sleep(Duration::from_millis(400)).await;
+        }
     }
 
     #[tokio::test]

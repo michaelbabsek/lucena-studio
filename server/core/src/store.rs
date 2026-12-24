@@ -3,7 +3,10 @@
 use std::{
     collections::HashMap,
     path::{Path, PathBuf},
-    sync::{Arc, Mutex, MutexGuard, PoisonError},
+    sync::{
+        Arc, Mutex, MutexGuard, PoisonError,
+        atomic::{AtomicU64, Ordering},
+    },
 };
 
 use rusqlite::{Connection, OpenFlags, OptionalExtension, Row, params, params_from_iter, types::Value};
@@ -62,7 +65,13 @@ struct Inner {
     read_only: bool,
     idle: Mutex<Vec<Connection>>,
     writer: Mutex<()>,
+    /// Ids of recently listed filters in list order, newest last. Paging through them needs no sorting.
+    listed: Mutex<Vec<(String, Arc<Vec<i64>>)>>,
+    /// Counts writes, so that a list read before a change is not kept after it.
+    changes: AtomicU64,
 }
+
+const KEPT_LISTS: usize = 8;
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
@@ -330,7 +339,16 @@ impl Store {
     }
 
     fn with(path: &Path, read_only: bool) -> Self {
-        Self { inner: Arc::new(Inner { path: path.into(), read_only, idle: Mutex::default(), writer: Mutex::default() }) }
+        Self {
+            inner: Arc::new(Inner {
+                path: path.into(),
+                read_only,
+                idle: Mutex::default(),
+                writer: Mutex::default(),
+                listed: Mutex::default(),
+                changes: AtomicU64::new(0),
+            }),
+        }
     }
 
     fn connect(&self) -> Result<Connection> {
@@ -370,6 +388,13 @@ impl Store {
 
     /// Runs `work` in one transaction; there is a single writer at a time.
     pub fn write<T>(&self, work: impl FnOnce(&Connection) -> Result<T>) -> Result<T> {
+        let out = self.transaction(work)?;
+        self.inner.changes.fetch_add(1, Ordering::SeqCst);
+        lock(&self.inner.listed).clear();
+        Ok(out)
+    }
+
+    fn transaction<T>(&self, work: impl FnOnce(&Connection) -> Result<T>) -> Result<T> {
         if self.inner.read_only {
             return Err(StoreError::Invalid("this database is read-only".into()));
         }
@@ -447,27 +472,40 @@ impl Store {
     }
 
     pub fn list(&self, filter: &Filter, sort: Sort, descending: bool, limit: u32, offset: u32) -> Result<Page> {
-        let (clause, mut args) = conditions(filter)?;
+        let ids = self.listed(filter, sort, descending)?;
         self.read(|c| {
-            let total = c
-                .prepare_cached(&format!("SELECT count(*) FROM game WHERE {clause}"))?
-                .query_row(params_from_iter(&args), |r| r.get(0))?;
-            let dir = if descending { "DESC" } else { "ASC" };
-            args.extend([i64::from(limit.min(1000)).into(), i64::from(offset).into()]);
-            let sql =
-                format!("SELECT {ROW} FROM game WHERE {clause} ORDER BY {} {dir}, id {dir} LIMIT ? OFFSET ?", sort.column());
-            let mut q = c.prepare_cached(&sql)?;
-            let games = q.query_map(params_from_iter(&args), row)?.collect::<rusqlite::Result<_>>()?;
-            Ok(Page { total, games })
+            let mut q = c.prepare_cached(&format!("SELECT {ROW} FROM game WHERE id = ?"))?;
+            let page = ids.iter().skip(offset as usize).take(limit.min(1000) as usize);
+            let games = page.filter_map(|id| q.query_row([id], row).optional().transpose()).collect::<rusqlite::Result<_>>()?;
+            Ok(Page { total: ids.len() as i64, games })
         })
     }
 
     pub fn ids(&self, filter: &Filter) -> Result<Vec<i64>> {
+        Ok(self.listed(filter, Sort::Date, false)?.to_vec())
+    }
+
+    fn listed(&self, filter: &Filter, sort: Sort, descending: bool) -> Result<Arc<Vec<i64>>> {
+        let key = format!("{filter:?} {sort:?} {descending}");
+        if let Some((_, ids)) = lock(&self.inner.listed).iter().find(|(k, _)| *k == key) {
+            return Ok(ids.clone());
+        }
+        let changes = self.inner.changes.load(Ordering::SeqCst);
         let (clause, args) = conditions(filter)?;
-        self.read(|c| {
-            let mut q = c.prepare_cached(&format!("SELECT id FROM game WHERE {clause} ORDER BY date, id"))?;
-            Ok(q.query_map(params_from_iter(&args), |r| r.get(0))?.collect::<rusqlite::Result<_>>()?)
-        })
+        let dir = if descending { "DESC" } else { "ASC" };
+        let sql = format!("SELECT id FROM game WHERE {clause} ORDER BY {} {dir}, id {dir}", sort.column());
+        let ids: Vec<i64> = self.read(|c| {
+            Ok(c.prepare_cached(&sql)?.query_map(params_from_iter(&args), |r| r.get(0))?.collect::<rusqlite::Result<_>>()?)
+        })?;
+        let ids = Arc::new(ids);
+        let mut kept = lock(&self.inner.listed);
+        if self.inner.changes.load(Ordering::SeqCst) == changes {
+            if kept.len() >= KEPT_LISTS {
+                kept.remove(0);
+            }
+            kept.push((key, ids.clone()));
+        }
+        Ok(ids)
     }
 
     pub fn pgn(&self, id: i64) -> Result<String> {
@@ -591,8 +629,9 @@ impl Store {
         self.read(|c| Ok(c.query_row("SELECT value FROM setting WHERE key = ?", [key], |r| r.get(0)).optional()?))
     }
 
+    /// Settings are saved often and change no list, so the lists stay.
     pub fn set_setting(&self, key: &str, value: &str) -> Result<()> {
-        self.write(|c| {
+        self.transaction(|c| {
             c.execute("INSERT INTO setting VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", [key, value])?;
             Ok(())
         })
@@ -888,6 +927,18 @@ mod tests {
         let fen = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1";
         assert_eq!(count(&s, Filter { fen: Some(fen.into()), ..Filter::default() }), 2);
         assert!(s.list(&Filter { result: Some("win".into()), ..Filter::default() }, Sort::Date, true, 1, 0).is_err());
+    }
+
+    #[test]
+    fn lists_are_paged_in_order_and_follow_changes() {
+        let (s, _) = store();
+        let page = |offset| s.list(&Filter::default(), Sort::White, false, 2, offset).unwrap();
+        let names = |p: Page| p.games.into_iter().map(|g| g.white).collect::<Vec<_>>();
+        assert_eq!(names(page(0)), ["100% Bot", "Morphy, Paul"]);
+        assert_eq!(names(page(2)), ["Other"]);
+        assert_eq!((page(9).total, page(9).games.len()), (3, 0));
+        s.delete_games(&[2]).unwrap();
+        assert_eq!((page(0).total, names(page(0))), (2, vec!["Morphy, Paul".into(), "Other".into()]));
     }
 
     #[test]
