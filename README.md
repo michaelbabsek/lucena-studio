@@ -73,6 +73,7 @@ The page's content security policy allows no other hosts. Everything else works 
 - Moves by playing strength: what the Maia networks of different ratings would play
 - Player profiles, tournaments and an opening atlas
 - Play against a human-like opponent and practise endgames
+- Command palette for games, openings, positions and windows (⌘K or Ctrl-K)
 
 ## Your own engines
 

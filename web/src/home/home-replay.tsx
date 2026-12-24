@@ -122,7 +122,7 @@ export function Replay({ shows, first, source }: { shows: Show[]; first: number;
 function Player({ name, white = false }: { name: string; white?: boolean }) {
   return (
     <span className="flex items-baseline gap-2">
-      <span aria-hidden="true" className={cn("size-[0.42em] shrink-0 -translate-y-[0.1em] border border-foreground", !white && "bg-foreground", white && "bg-transparent")} />
+      <span aria-hidden="true" className={cn("size-[0.42em] shrink-0 -translate-y-[0.1em] border border-foreground", white ? "bg-white" : "bg-black")} />
       <span className={cn("line-clamp-2 min-w-0", name.length > 22 && "text-[0.72em] leading-tight")}>{surname(name)}</span>
     </span>
   );

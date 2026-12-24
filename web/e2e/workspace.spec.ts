@@ -59,14 +59,20 @@ test("imports files, skips duplicates, reports errors, filters and exports", asy
   expect(pgn).not.toContain("Ivers");
 });
 
-test("analyses with Stockfish and Maia, and the explorer plays moves", async ({ app }) => {
+test("analyses with Stockfish and plays against Maia", async ({ app, url }) => {
   await openLayout(app, "Prepare opening");
   await expect(app.getByText(/Depth (1\d|2\d)/).first()).toBeVisible({ timeout: 45_000 });
   await openLayout(app, "Practise");
   await app.getByRole("button", { name: "White", exact: true }).click();
   await app.getByRole("button", { name: "Start game" }).click();
-  await app.getByRole("button", { name: "Add window" }).waitFor();
-  await expect(app.getByText(/Your move|to move/).first()).toBeVisible();
+  const box = await app.locator("cg-board").first().boundingBox();
+  if (!box) throw new Error("no board");
+  const square = (file: number, rank: number) => [box.x + ((file - 0.5) * box.width) / 8, box.y + ((8.5 - rank) * box.height) / 8] as const;
+  await app.mouse.click(...square(5, 2));
+  await app.mouse.click(...square(5, 4));
+  // White's move and the reply of the engine, as the server has stored them.
+  const pgn = async () => (await (await app.request.get(`${url}/api/settings/workspace`)).json())?.boards?.[4]?.pgn ?? "";
+  await expect.poll(pgn, { timeout: 30_000 }).toMatch(/1\. e4 [a-hN]\S+/);
 });
 
 test("remembers boards, layouts, language and colours", async ({ app }) => {

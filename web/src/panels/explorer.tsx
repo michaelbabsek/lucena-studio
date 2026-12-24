@@ -52,7 +52,8 @@ export default function ExplorerPanel({ id, params, update }: PanelProps) {
   const tabs = sources.length <= 5;
 
   const waiting = shown.includes(MASTERS) && !allowed;
-  const wanted = [...new Set([MINE, ...(local ?? []).map((s) => s.id), ...shown])].filter((s) => s !== MASTERS || (allowed && shown.includes(MASTERS)));
+  // Until the list is there, nobody knows whether the wanted database exists.
+  const wanted = !local ? [MINE] : [...new Set([MINE, ...local.map((s) => s.id), ...shown])].filter((s) => s !== MASTERS || (allowed && shown.includes(MASTERS)));
   const statistics = useStatistics(wanted, fen, options);
   const [first, other] = [statistics.of(source), second ? statistics.of(second) : undefined];
   const loading = first.loading || !!other?.loading;

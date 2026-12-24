@@ -38,7 +38,7 @@
             inherit version;
             src = lib.fileset.toSource {
               root = ./server;
-              fileset = lib.fileset.unions [ ./server/Cargo.toml ./server/Cargo.lock ./server/core ./server/src ./server/demo ];
+              fileset = lib.fileset.unions [ ./server/Cargo.toml ./server/Cargo.lock ./server/rustfmt.toml ./server/deny.toml ./server/core ./server/src ./server/demo ];
             };
             cargoLock.lockFile = ./server/Cargo.lock;
             # nixpkgs' setup hook switches to a system SQLite; use the source pinned in Cargo.lock instead.

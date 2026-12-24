@@ -25,6 +25,8 @@ stdenvNoCC.mkDerivation (final: {
   preBuild = "mkdir -p public && cp -r ${fonts} public/fonts";
   buildPhase = "runHook preBuild; pnpm run typecheck; pnpm run build; runHook postBuild";
   doCheck = true;
+  # The tests check the sample games of the server as well.
+  preCheck = "install -D ${../server/demo/classics.pgn} ../server/demo/classics.pgn";
   checkPhase = "runHook preCheck; pnpm run test; runHook postCheck";
   installPhase = "runHook preInstall; cp -r dist $out; runHook postInstall";
 

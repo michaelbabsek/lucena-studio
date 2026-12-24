@@ -39,7 +39,7 @@ export const templates: Record<TemplateId, { name: Key; build: (api: DockviewApi
       add({ kind: "games" }, { to: engine, side: "below", h: 0.36 });
       add({ kind: "engine", board: 1, engine: "maia-1500", running: true }, { to: engine, side: "right", w: 0.22 });
       // The sample game on board 1 has left all known openings, so the explorer starts behind this window.
-      const levels = add({ kind: "levels", board: 1 }, { to: board, side: "below", h: 0.34 });
+      const levels = add({ kind: "levels", board: 1 }, { to: board, side: "below", h: 0.38 });
       add({ kind: "explorer", board: 1, source: "broadcasts" }, { to: levels, side: "within", quiet: true });
       add({ kind: "events" }, { to: library, side: "within", quiet: true });
     },

@@ -63,8 +63,9 @@ export default function AtlasPanel({ params, update }: PanelProps) {
     if (link !== "free") setPlace(placeOf(number));
   }, [board.tree, board.path, number, link]);
 
-  const sources = useSources().data ?? [];
-  const source = params.source ?? "mine";
+  const listed = useSources().data;
+  const sources = listed ?? [];
+  const source = params.source && (!listed || listed.some((s) => s.id === params.source)) ? params.source : "mine";
   const nameOf = (id: string) => (id === "mine" ? t("atlas.mine") : (sources.find((s) => s.id === id)?.name ?? id));
   const player = text("player").trim();
   const comparable = sources.some((s) => s.id === MASTERS);
@@ -89,7 +90,7 @@ export default function AtlasPanel({ params, update }: PanelProps) {
     againstMinElo: versus && !swapped ? elo : undefined,
   };
   const revision = state.use((s) => s.revision);
-  const shown = useRemote(JSON.stringify([query, revision]), async (signal): Promise<Shown> => {
+  const shown = useRemote(listed ? JSON.stringify([query, revision]) : null, async (signal): Promise<Shown> => {
     const atlas = await loadAtlas(query, signal);
     return { atlas, place, fen, from: shown.data?.place ?? place };
   });
