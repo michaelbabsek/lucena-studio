@@ -43,6 +43,8 @@ export const test = base.extend<{ app: Page; url: string }>({
     page.on("console", (m) => {
       if (m.type() === "error") errors.push(m.text());
     });
+    // The tour of the first start would cover the windows.
+    await page.request.put(`${url}/api/settings/tour`, { data: '"seen"', headers: { "content-type": "application/json", origin: url } });
     await page.goto(url);
     await use(page);
     expect(errors).toEqual([]);

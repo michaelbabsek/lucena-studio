@@ -6,7 +6,7 @@
 .board > .cg-wrap .cg-shapes { opacity: 0.82; }
 .board > .cg-wrap .cg-shapes, .board > .cg-wrap .cg-custom-svgs { color-scheme: inherit !important; }
 
-.board-coords { position: absolute; inset: 0; z-index: 1; pointer-events: none; font: 600 clamp(8px, 2.1cqw, 13px) / 1 var(--font-sans); color: #2a0a0e; }
+.board-coords { position: absolute; inset: 0; z-index: 1; pointer-events: none; font-family: var(--font-sans); font-size: clamp(8px, 2.1cqw, 13px); font-weight: 600; line-height: 1; color: #2a0a0e; }
 .board-coords span { position: absolute; opacity: 0.82; }
 @container (max-width: 170px) { .board-coords { display: none; } }
 

@@ -38,7 +38,9 @@ export const templates: Record<TemplateId, { name: Key; build: (api: DockviewApi
       const engine = add(stockfish(1), { to: notation, side: "below", h: 0.68 });
       add({ kind: "games" }, { to: engine, side: "below", h: 0.36 });
       add({ kind: "engine", board: 1, engine: "maia-1500", running: true }, { to: engine, side: "right", w: 0.22 });
-      add({ kind: "explorer", board: 1, source: "broadcasts" }, { to: board, side: "below", h: 0.34 });
+      // The sample game on board 1 has left all known openings, so the explorer starts behind this window.
+      const levels = add({ kind: "levels", board: 1 }, { to: board, side: "below", h: 0.34 });
+      add({ kind: "explorer", board: 1, source: "broadcasts" }, { to: levels, side: "within", quiet: true });
       add({ kind: "events" }, { to: library, side: "within", quiet: true });
     },
   },
@@ -46,13 +48,13 @@ export const templates: Record<TemplateId, { name: Key; build: (api: DockviewApi
     name: "workspace.prepare",
     build(api) {
       const add = builder(api);
-      const board = add({ kind: "board", board: 1 });
-      const explorer = add({ kind: "explorer", board: 1, source: "broadcasts" }, { to: board, side: "right", w: 0.62 });
-      const notation = add({ kind: "notation", board: 1 }, { to: explorer, side: "right", w: 0.3 });
-      add(stockfish(1), { to: notation, side: "below", h: 0.5 });
-      const atlas = add({ kind: "atlas", board: 1, source: "broadcasts" }, { to: explorer, side: "below", h: 0.5 });
+      const board = add({ kind: "board", board: 2 });
+      const explorer = add({ kind: "explorer", board: 2, source: "broadcasts" }, { to: board, side: "right", w: 0.62 });
+      const notation = add({ kind: "notation", board: 2 }, { to: explorer, side: "right", w: 0.3 });
+      add(stockfish(2), { to: notation, side: "below", h: 0.5 });
+      const atlas = add({ kind: "atlas", board: 2, source: "broadcasts" }, { to: explorer, side: "below", h: 0.5 });
       add({ kind: "repertoire" }, { to: atlas, side: "within", quiet: true });
-      add({ kind: "levels", board: 1 }, { to: board, side: "below", h: 0.36 });
+      add({ kind: "levels", board: 2 }, { to: board, side: "below", h: 0.36 });
     },
   },
   three: {

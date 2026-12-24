@@ -1,0 +1,435 @@
+import { Check, CornerUpLeft, Flag, Lightbulb, RotateCcw, X } from "lucide-react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { cn } from "@/lib/cn";
+import { useEngines } from "@/lib/data";
+import { type Line, useEngine } from "@/lib/engine";
+import { START_FEN, boardInfo, describeLine, fenAt, nodeAt, nodesAlong } from "@/lib/game";
+import { type Key, useI18n } from "@/lib/i18n";
+import { type Board, boards, openDialog, useBoard } from "@/lib/state";
+import { Button } from "@/ui/button";
+import { Chip } from "@/ui/chip";
+import { San } from "@/ui/san";
+import { openPanel } from "@/workspace/dock";
+import { type Session, type Side, goalFrom, isMating, look, other, pickHuman, pickLine, scoreFor, spoiled, succeeded, thinkingTime, turnOf } from "./play-rules";
+import { checkFlag, followBoard, goOn, markHelped, markSlip, moveNumber, pauseClock, plies, reply, resign, runClock, setGoal, showTip, takeBack, timeLeft } from "./play-session";
+import { Footer } from "./shared";
+
+/** Deep enough to judge a theoretical endgame. */
+const REFEREE = { depth: 24, enough: 14, patience: 2500 };
+
+const HINT_DEPTH = 16;
+
+/** Lets the opponent answer on the board and guards the goal of an exercise. */
+function useOpponent(number: number, session: Session, board: Board) {
+  const view = look(session, board);
+  const tipFen = view.at === "gone" ? session.start : fenAt(board.tree, view.tip);
+  const school = session.kind === "endgame";
+  const theirs = !session.over && !session.slip && turnOf(tipFen) !== session.side;
+
+  useEffect(() => followBoard(number), [number, session, board]);
+
+  const request = {
+    fen: tipFen,
+    start: session.start === START_FEN ? undefined : session.start,
+    moves: session.moves,
+    lines: school ? 1 : 4,
+    threads: school ? 2 : 1,
+    depth: school ? REFEREE.depth : session.depth,
+  };
+  const { analysis, error, restart } = useEngine(session.engine, !session.over && view.at !== "gone", request);
+
+  // A long search is cut short: the reply should not take longer than a person's.
+  const [late, setLate] = useState("");
+  const since = useRef(0);
+  useEffect(() => {
+    since.current = performance.now();
+    const timer = setTimeout(() => setLate(tipFen), REFEREE.patience);
+    return () => clearTimeout(timer);
+  }, [tipFen]);
+  const line = analysis.fen === tipFen ? analysis.lines[0] : undefined;
+  // Results of an earlier visit may stem from a search that was broken off, so only the depth counts.
+  const wanted = school && late === tipFen ? REFEREE.enough : request.depth;
+  const ready = analysis.fen === tipFen && (analysis.chances.length > 0 || (!!line && line.depth >= (wanted ?? 1)));
+
+  const latest = useRef(analysis);
+  latest.current = analysis;
+  useEffect(() => {
+    if (!ready || session.over || session.slip || view.at !== "tip") return;
+    const { lines, chances } = latest.current;
+    const score = lines[0] ? scoreFor(session.side, lines[0]) : undefined;
+    if (school && session.goal === undefined && score !== undefined) return setGoal(number, goalFrom(score));
+    if (!theirs) return;
+    const uci = school ? lines[0]?.pv[0] : chances.length ? pickHuman(chances) : pickLine(lines, other(session.side));
+    if (!uci) return;
+    const guarded = school && !session.given && session.moves.length > session.from && score !== undefined;
+    const safe = isMating(tipFen, session.side) && !describeLine(tipFen, [uci])[0]?.san.includes("x");
+    if (guarded && !safe && spoiled(session.goal, score)) return markSlip(number);
+    const last = session.moves.at(-1);
+    const wait = thinkingTime({
+      legal: [...boardInfo(tipFen).dests.values()].flat().length,
+      recapture: !!last && last.slice(2, 4) === uci.slice(2, 4),
+      ply: session.moves.length,
+      remaining: session.clock && timeLeft(number, other(session.side)),
+    });
+    const timer = setTimeout(() => reply(number, tipFen, uci), Math.max(150, wait - (performance.now() - since.current)));
+    return () => clearTimeout(timer);
+  }, [number, ready, theirs, view.at, tipFen, session, school]);
+
+  return { view, tipFen, theirs, line: ready ? line : undefined, error, retry: restart };
+}
+
+/** Best move on demand. The referee of an exercise knows it already. */
+function useHint(panel: string, number: number, session: Session, fen: string, known: Line | undefined, possible: boolean) {
+  const [wanted, setWanted] = useState("");
+  const asked = possible && wanted === fen;
+  const own = session.kind === "game";
+  const { analysis, error } = useEngine("stockfish", own && asked, {
+    fen,
+    start: session.start === START_FEN ? undefined : session.start,
+    moves: session.moves,
+    lines: 1,
+    threads: 2,
+    depth: HINT_DEPTH,
+  });
+  const found = analysis.fen === fen ? analysis.lines[0] : undefined;
+  const line = !own ? known : found && found.depth >= HINT_DEPTH ? found : undefined;
+  const uci = asked ? line?.pv[0] : undefined;
+  useEffect(() => {
+    if (!uci) return;
+    boards.hint(number, panel, { fen, uci, family: "stockfish", cp: line?.cp ?? null, mate: line?.mate ?? null });
+    return () => boards.hint(number, panel, null);
+    // The score may still change a little, the arrow does not.
+  }, [number, panel, fen, uci]);
+  return {
+    asked,
+    san: uci ? describeLine(fen, [uci])[0]?.san : undefined,
+    error: asked ? error : null,
+    ask: () => {
+      setWanted(fen);
+      markHelped(number);
+    },
+  };
+}
+
+export interface MatchProps {
+  panel: string;
+  number: number;
+  session: Session;
+  title: string;
+  idea?: string;
+  onAgain: (switchSides: boolean) => void;
+  onNext?: () => void;
+  onLeave: () => void;
+}
+
+export function Match({ panel, number, session, title, idea, onAgain, onNext, onLeave }: MatchProps) {
+  const { t } = useI18n();
+  const board = useBoard(number);
+  const engines = useEngines().data;
+  const { view, tipFen, theirs, line, error, retry } = useOpponent(number, session, board);
+  const myTurn = !session.over && !session.slip && !theirs;
+  const hint = useHint(panel, number, session, tipFen, line, myTurn);
+  const [resigning, setResigning] = useState(false);
+
+  useEffect(() => {
+    runClock(number);
+    return () => pauseClock(number);
+  }, [number]);
+
+  const opponent = engines?.find((e) => e.id === session.engine);
+  const name = opponent?.name ?? session.engine;
+  const nodes = useMemo(() => (view.at === "gone" ? [] : nodesAlong(board.tree, view.tip)), [board.tree, view.at, session.moves]);
+  const last = nodes.at(-1);
+  const away = view.at === "away" && !session.over;
+  const school = session.kind === "endgame";
+  const back = plies(session, tipFen);
+
+  return (
+    <>
+      {school && (
+        <header className="grid gap-1 border-b border-border px-3 py-2.5">
+          <div className="flex items-start justify-between gap-2">
+            <h2 className="font-display text-[15px] leading-5 font-semibold">{title}</h2>
+            {(session.goal === "win" || session.goal === "draw") && <GoalTag goal={session.goal} />}
+          </div>
+          {idea && <p className="max-w-[62ch] text-pretty text-muted-foreground">{idea}</p>}
+        </header>
+      )}
+      <div className="flex min-h-0 flex-1 flex-col">
+        <Player side={other(session.side)} name={name} chip={opponent?.family} depth={school ? undefined : session.depth} number={number} session={session} active={theirs} />
+        <section aria-live="polite" className="grid content-start gap-2 border-y border-border px-3 py-3">
+          {error ? (
+            <Notice title={t("play.engineFailed")} text={error}>
+              <Button onClick={retry}>{t("common.retry")}</Button>
+            </Notice>
+          ) : session.over ? (
+            <Finished number={number} session={session} onAgain={onAgain} onNext={onNext} onLeave={onLeave} canTakeBack={!!back && !succeeded(session) && !["resigned", "time"].includes(session.over.reason)} />
+          ) : session.slip ? (
+            <Slip number={number} session={session} fen={tipFen} line={line} />
+          ) : away ? (
+            <Notice title={t("play.away")} text={theirs ? t("play.awayTheirs") : t("play.awayMine")}>
+              <Button onClick={() => showTip(number)}>{t("play.showTip")}</Button>
+            </Notice>
+          ) : (
+            <div>
+              <p className="font-display text-lg leading-6 font-semibold">{theirs ? t("play.thinking", { name }) : t("play.yourMove")}</p>
+              <p className="text-muted-foreground">
+                {hint.asked ? (
+                  hint.error ? (
+                    t("common.failed", { reason: hint.error })
+                  ) : hint.san ? (
+                    <Text id="play.hintIs" san={hint.san} />
+                  ) : (
+                    t("play.hintSearch")
+                  )
+                ) : last && myTurn && nodes.length > session.from ? (
+                  <Text id="play.lastMove" vars={{ name }} san={numbered(last.fen, last.san)} />
+                ) : theirs ? (
+                  t("play.theyMove")
+                ) : (
+                  t("play.moveOnBoard", { number })
+                )}
+              </p>
+            </div>
+          )}
+        </section>
+        <Moves number={number} session={session} board={board} nodes={nodes} />
+        <Player side={session.side} name={t("play.you")} number={number} session={session} active={myTurn} />
+      </div>
+      {!session.over && !session.slip && (
+        <Footer className="flex-wrap">
+          {resigning ? (
+            <>
+              <span className="mr-auto text-foreground">{t("play.resignAsk")}</span>
+              <Button size="small" variant="destructive" onClick={() => resign(number)}>
+                {t("play.resign")}
+              </Button>
+              <Button size="small" autoFocus onClick={() => setResigning(false)}>
+                {t("play.playOn")}
+              </Button>
+            </>
+          ) : (
+            <>
+              <Button size="small" disabled={!back || view.at === "gone"} onClick={() => takeBack(number)}>
+                <CornerUpLeft aria-hidden="true" />
+                {t("play.takeBack")}
+              </Button>
+              <Button size="small" disabled={!myTurn || away} aria-pressed={hint.asked} onClick={hint.ask}>
+                <Lightbulb aria-hidden="true" />
+                {t("play.hint")}
+              </Button>
+              <Button size="small" variant="ghost" className="ml-auto" onClick={() => (school || nodes.length === session.from ? onLeave() : setResigning(true))}>
+                {school || nodes.length === session.from ? <X aria-hidden="true" /> : <Flag aria-hidden="true" />}
+                {school || nodes.length === session.from ? t("play.stop") : t("play.resign")}
+              </Button>
+            </>
+          )}
+        </Footer>
+      )}
+    </>
+  );
+}
+
+const numbered = (fen: string, san: string) => `${moveNumber(fen)}${turnOf(fen) === "white" ? "…" : "."}${san}`;
+
+/** A sentence with a move in it: the move keeps its figurines. */
+function Text({ id, san, vars }: { id: Key; san: string; vars?: Record<string, string | number> }) {
+  const { t } = useI18n();
+  const [before, after] = t(id, { ...vars, move: "\u0000" }).split("\u0000");
+  return (
+    <>
+      {before}
+      <b className="font-semibold whitespace-nowrap text-foreground">
+        <San san={san} />
+      </b>
+      {after}
+    </>
+  );
+}
+
+function Notice({ title, text, children }: { title: string; text: ReactNode; children?: ReactNode }) {
+  return (
+    <>
+      <div>
+        <p className="font-display text-lg leading-6 font-semibold">{title}</p>
+        <p className="max-w-[60ch] text-pretty text-muted-foreground">{text}</p>
+      </div>
+      {children && <div className="flex flex-wrap gap-2">{children}</div>}
+    </>
+  );
+}
+
+export function GoalTag({ goal, className }: { goal: "win" | "draw"; className?: string }) {
+  const { t } = useI18n();
+  return <span className={cn("shrink-0 rounded-sm bg-tag px-1.5 text-[11px] leading-[18px] font-semibold whitespace-nowrap text-tag-foreground", className)}>{t(`play.goal.${goal}`)}</span>;
+}
+
+function Slip({ number, session, fen, line }: { number: number; session: Session; fen: string; line: Line | undefined }) {
+  const { t } = useI18n();
+  const slip = session.slip;
+  if (!slip) return null;
+  const win = session.goal === "win";
+  const answer = line?.pv[0] && describeLine(fen, [line.pv[0]])[0];
+  const move = `${slip.number}${session.side === "white" ? "." : "…"}${slip.san}?`;
+  return (
+    <Notice
+      title={win ? t("play.slipWin") : t("play.slipDraw")}
+      text={
+        <>
+          {session.moves.length - session.from > 2 && `${t(win ? "play.untilWin" : "play.untilDraw", { move: slip.number })} `}
+          <Text id={win ? "play.slipWinMove" : "play.slipDrawMove"} san={move} />
+          {answer && (
+            <>
+              {" "}
+              <Text id={win ? "play.answerDraws" : "play.answerWins"} san={`${answer.label}${answer.san}`} />
+            </>
+          )}
+        </>
+      }
+    >
+      <Button variant="default" autoFocus onClick={() => takeBack(number)}>
+        <CornerUpLeft aria-hidden="true" />
+        {t("play.backToIt")}
+      </Button>
+      <Button onClick={() => goOn(number)}>{t("play.goOn")}</Button>
+    </Notice>
+  );
+}
+
+function Finished({ number, session, canTakeBack, onAgain, onNext, onLeave }: { number: number; session: Session; canTakeBack: boolean } & Pick<MatchProps, "onAgain" | "onNext" | "onLeave">) {
+  const { t } = useI18n();
+  const { over } = session;
+  if (!over) return null;
+  const draw = over.result === "1/2-1/2";
+  const won = !draw && (over.result === "1-0") === (session.side === "white");
+  const school = session.kind === "endgame";
+  const solved = succeeded(session);
+  const headline = school && session.goal !== "none" ? (solved ? "play.solved" : "play.notSolved") : draw ? "play.drawn" : won ? "play.won" : "play.lost";
+  return (
+    <>
+      <div className="flex items-start gap-3">
+        <span className="rounded-md bg-primary px-2 font-display text-xl leading-8 font-semibold whitespace-nowrap text-primary-foreground">{over.result.replaceAll("1/2", "½").replace("-", "–")}</span>
+        <div className="min-w-0">
+          <p className="flex items-center gap-1.5 font-display text-lg leading-6 font-semibold">
+            {t(headline)}
+            {solved && <Check aria-hidden="true" className="size-4 text-good" />}
+          </p>
+          <p className="text-pretty text-muted-foreground">
+            {t(`play.reason.${over.reason}`)}
+            {solved && session.slips > 0 && ` ${t(session.slips === 1 ? "play.oneSlip" : "play.manySlips", { count: session.slips })}`}
+          </p>
+        </div>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        {school ? (
+          <>
+            {solved && onNext && (
+              <Button variant="default" onClick={onNext}>
+                {t("play.next")}
+              </Button>
+            )}
+            <Button variant={solved ? "outline" : "default"} onClick={() => onAgain(false)}>
+              <RotateCcw aria-hidden="true" />
+              {t("play.again")}
+            </Button>
+          </>
+        ) : (
+          <>
+            <Button variant="default" onClick={() => openPanel("report", { board: number })}>
+              {t("play.report")}
+            </Button>
+            <Button onClick={() => openDialog({ type: "save", board: number })}>{t("common.save")}</Button>
+            <Button onClick={() => onAgain(true)}>{t("play.rematch")}</Button>
+          </>
+        )}
+        {canTakeBack && <Button onClick={() => takeBack(number)}>{t("play.takeBack")}</Button>}
+        <Button variant="ghost" onClick={onLeave}>
+          {t(school ? "play.toSchool" : "play.newGame")}
+        </Button>
+      </div>
+    </>
+  );
+}
+
+function Player({ side, name, chip, depth, number, session, active }: { side: Side; name: string; chip?: string; depth?: number; number: number; session: Session; active: boolean }) {
+  const { t } = useI18n();
+  return (
+    <div className={cn("flex h-10 shrink-0 items-center gap-2 px-3", active && "bg-selected")}>
+      <span aria-hidden="true" className="size-3 shrink-0 rounded-full border border-muted-foreground" style={{ background: side === "white" ? "var(--win)" : "var(--loss)" }} />
+      <span className="truncate font-semibold">{name}</span>
+      {chip && <Chip kind={chip} />}
+      <span className="truncate text-muted-foreground">
+        {t(`common.${side}`)}
+        {depth !== undefined && `, ${t("play.depth", { depth })}`}
+      </span>
+      {session.clock ? <Clock number={number} side={side} running={active} /> : active && <span className="ml-auto text-muted-foreground">{t("play.toMove")}</span>}
+    </div>
+  );
+}
+
+function Clock({ number, side, running }: { number: number; side: Side; running: boolean }) {
+  const { t } = useI18n();
+  const [, tick] = useState(0);
+  useEffect(() => {
+    if (!running) return;
+    const timer = setInterval(() => {
+      checkFlag(number);
+      tick((n) => n + 1);
+    }, 100);
+    return () => clearInterval(timer);
+  }, [number, running]);
+  const left = timeLeft(number, side);
+  const seconds = left < 10_000 ? (Math.ceil(left / 100) / 10).toFixed(1).padStart(4, "0") : String(Math.floor(left / 1000) % 60).padStart(2, "0");
+  return (
+    <span role="timer" aria-label={t("play.clockOf", { side: t(`common.${side}`) })} className={cn("ml-auto rounded-sm px-1.5 font-display text-base font-semibold", running && "bg-primary text-primary-foreground", left < 10_000 && !running && "text-destructive")}>
+      {Math.floor(left / 60_000)}:{seconds}
+    </span>
+  );
+}
+
+/** Short list of the moves played, two columns like a score sheet. */
+function Moves({ number, session, board, nodes }: { number: number; session: Session; board: Board; nodes: ReturnType<typeof nodesAlong> }) {
+  const { t } = useI18n();
+  const list = useRef<HTMLDivElement>(null);
+  const played = nodes.slice(session.from);
+  useEffect(() => {
+    list.current?.scrollTo({ top: list.current.scrollHeight });
+  }, [played.length]);
+  if (!played.length) return <div className="min-h-0 flex-1" />;
+  const view = look(session, board);
+  const tip = view.at === "gone" ? [] : view.tip;
+  const shown = nodeAt(board.tree, board.path);
+  const cells = played.map((node, i) => ({ node, path: tip.slice(0, session.from + i + 1) }));
+  const blackFirst = turnOf(played[0]?.fen ?? "") === "white";
+  const rows: { number: number; cells: (typeof cells[number] | undefined)[] }[] = [];
+  for (let i = blackFirst ? -1 : 0; i < cells.length; i += 2) rows.push({ number: moveNumber((cells[i] ?? cells[i + 1])?.node.fen ?? ""), cells: [cells[i], cells[i + 1]] });
+  return (
+    <div ref={list} className="min-h-0 flex-1 overflow-y-auto px-3 py-2">
+      <ol aria-label={t("play.moves")} className="grid max-w-72 grid-cols-[2.25rem_1fr_1fr] gap-y-px">
+        {rows.map((row) => (
+          <li key={row.number} className="contents">
+            <span className="self-center text-muted-foreground">{row.number}.</span>
+            {row.cells.map((cell, i) =>
+              cell ? (
+                <button
+                  key={cell.path.length}
+                  type="button"
+                  aria-current={cell.node === shown || undefined}
+                  className="h-6 cursor-pointer rounded-sm px-1.5 text-left outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring aria-[current=true]:bg-primary aria-[current=true]:text-primary-foreground"
+                  onClick={() => boards.go(number, cell.path)}
+                >
+                  <San san={cell.node.san} />
+                  {cell.node.nags.includes(2) && "?"}
+                </button>
+              ) : (
+                <span key={`empty${i}`} className="px-1.5 text-muted-foreground">
+                  {i === 0 ? "…" : ""}
+                </span>
+              ),
+            )}
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}

@@ -453,7 +453,10 @@ mod tests {
     #[test]
     fn the_last_opening_name_stays_until_the_next_one() {
         let (pawn, _) = follow(&HashMap::new(), START, "e2e4").unwrap();
-        let openings = HashMap::from([(chess::key(&pawn), Opening { eco: "B00".into(), name: "King's Pawn Game".into() })]);
+        let openings = HashMap::from([(
+            chess::key(&pawn),
+            Opening { eco: "B00".into(), name: "King's Pawn Game".into(), moves: "1. e4".into() },
+        )]);
         let (pos, opening) = follow(&openings, START, "e2e4,e7e5,g1f3,b8c6,f1c4,f8c5,e1g1").unwrap();
         assert_eq!(opening.unwrap().eco, "B00");
         assert!(chess::to_fen(&pos).starts_with("r1bqk1nr/pppp1ppp/2n5/2b1p3/2B1P3/5N2/PPPP1PPP/RNBQ1RK1 b"));

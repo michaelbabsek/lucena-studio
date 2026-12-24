@@ -60,18 +60,18 @@ export function Tab({ api, params }: IDockviewPanelHeaderProps) {
       {p.kind === "explorer" && p.source && <SourceChip source={p.source} />}
       <span className="max-w-48 truncate">{title}</span>
       {active && (
-      <button
-        type="button"
-        aria-label={t("workspace.closeWindow")}
-        className="absolute inset-y-1.5 right-1 grid w-4.5 cursor-pointer place-items-center rounded bg-card text-muted-foreground opacity-0 outline-none group-hover:opacity-100 hover:bg-border hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring"
-        onPointerDown={(e) => e.stopPropagation()}
-        onClick={(e) => {
-          e.stopPropagation();
-          api.close();
-        }}
-      >
-        <X className="size-3" />
-      </button>
+        <button
+          type="button"
+          aria-label={t("workspace.closeWindow")}
+          className="absolute inset-y-1.5 right-1 grid w-4.5 cursor-pointer place-items-center rounded bg-card text-muted-foreground opacity-0 outline-none group-hover:opacity-100 hover:bg-border hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring"
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation();
+            api.close();
+          }}
+        >
+          <X className="size-3" />
+        </button>
       )}
     </div>
   );

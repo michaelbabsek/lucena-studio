@@ -72,6 +72,9 @@ pub struct Reference {
 pub struct Opening {
     pub eco: String,
     pub name: String,
+    /// The shortest known way there, as PGN movetext.
+    #[serde(skip)]
+    pub moves: String,
 }
 
 #[derive(Default)]
@@ -194,6 +197,7 @@ impl App {
             .route("/jobs/{id}", get(job))
             .route("/explorer", get(explorer))
             .route("/opening", get(opening))
+            .route("/openings", get(openings))
             .route("/settings/{key}", get(setting).put(set_setting))
             .route("/engines", get(engines))
             .route("/engines/{id}/session", get(engine_session))
@@ -557,6 +561,42 @@ struct OpeningQuery {
     fen: String,
 }
 
+#[derive(Deserialize)]
+struct OpeningSearch {
+    query: String,
+}
+
+/// Lower case, with punctuation as spaces and without apostrophes: "Queen's" is found by "queens".
+fn plain(text: &str) -> String {
+    let kept = text.chars().filter(|c| !matches!(c, '\'' | '\u{2019}'));
+    kept.map(|c| if c.is_alphanumeric() { c.to_ascii_lowercase() } else { ' ' }).collect()
+}
+
+/// Openings whose name or ECO code contains every typed word; short names (the main lines) first.
+fn find_openings<'a>(all: impl Iterator<Item = &'a Opening>, query: &str, limit: usize) -> Vec<&'a Opening> {
+    let query = plain(query);
+    let words: Vec<&str> = query.split_whitespace().take(8).collect();
+    if words.is_empty() {
+        return Vec::new();
+    }
+    let mut found: Vec<_> = all
+        .filter_map(|o| {
+            let text = format!("{} {}", plain(&o.eco), plain(&o.name));
+            // Words match at their start, so that "dutch" does not find parts of other words.
+            let hit = |w: &&str| text.split_whitespace().any(|t| t.starts_with(w));
+            words.iter().all(hit).then_some(((o.name.len(), o.moves.len(), &o.name), o))
+        })
+        .collect();
+    found.sort_unstable_by_key(|(rank, _)| *rank);
+    found.dedup_by_key(|(_, o)| &o.name);
+    found.into_iter().take(limit).map(|(_, o)| o).collect()
+}
+
+async fn openings(State(app): State<App>, Query(q): Query<OpeningSearch>) -> impl IntoResponse {
+    let found = find_openings(app.inner.openings.values(), &q.query, 12);
+    Json(found.iter().map(|o| json!({ "eco": o.eco, "name": o.name, "moves": o.moves })).collect::<Vec<_>>())
+}
+
 async fn opening(State(app): State<App>, Query(q): Query<OpeningQuery>) -> Reply<impl IntoResponse> {
     let pos = chess::parse_fen(&q.fen).map_err(StoreError::from)?;
     Ok(Json(app.inner.openings.get(&chess::key(&pos)).cloned()))
@@ -658,7 +698,7 @@ pub fn read_openings(dir: &std::path::Path) -> std::io::Result<HashMap<i64, Open
             let (Some(eco), Some(name), Some(moves)) = (fields.next(), fields.next(), fields.next()) else { continue };
             pgn::read::<_, std::io::Error>(moves.as_bytes(), false, |g| {
                 if let Some(key) = g.ok().and_then(|g| g.keys.last().copied()) {
-                    out.insert(key, Opening { eco: eco.into(), name: name.into() });
+                    out.insert(key, Opening { eco: eco.into(), name: name.into(), moves: moves.into() });
                 }
                 Ok(())
             })?;
@@ -735,6 +775,23 @@ mod tests {
             }
             panic!("import did not finish");
         }
+    }
+
+    #[test]
+    fn openings_by_name() {
+        let of = |eco: &str, name: &str, moves: &str| Opening { eco: eco.into(), name: name.into(), moves: moves.into() };
+        let all = [
+            of("B90", "Sicilian Defense: Najdorf Variation", "1. e4 c5 2. Nf3 d6 3. d4 cxd4 4. Nxd4 Nf6 5. Nc3 a6"),
+            of("B20", "Sicilian Defense", "1. e4 c5"),
+            of("D06", "Queen's Gambit", "1. d4 d5 2. c4"),
+            of("D06", "Queen's Gambit", "1. c4 d5 2. d4"),
+        ];
+        let names = |q: &str| find_openings(all.iter(), q, 5).iter().map(|o| o.name.as_str()).collect::<Vec<_>>();
+        assert_eq!(names("sicil"), ["Sicilian Defense", "Sicilian Defense: Najdorf Variation"]);
+        assert_eq!(names("najdorf SIC"), ["Sicilian Defense: Najdorf Variation"]);
+        assert_eq!(names("b90"), ["Sicilian Defense: Najdorf Variation"]);
+        assert_eq!(names("queens gam"), ["Queen's Gambit"], "one entry per name, apostrophe optional");
+        assert!(names("  ").is_empty() && names("lian").is_empty());
     }
 
     #[tokio::test]

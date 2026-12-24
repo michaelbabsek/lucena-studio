@@ -6,6 +6,7 @@ import { currentLanguage, languages, setLanguage, text } from "@/lib/i18n";
 import { type Board, notify, refresh, state } from "@/lib/state";
 import { createStore } from "@/lib/store";
 import { getDock, view } from "./dock";
+import { firstBoards } from "./first-boards";
 import { type Outline, outline, sameOutline } from "./outline";
 import { type TemplateId, templates } from "./templates";
 
@@ -142,7 +143,10 @@ export async function load() {
     const known = new Set(saved.layouts.map((l) => l.id));
     const layouts = saved.layouts.length ? saved.layouts : initial();
     session.set({ layouts: known.size ? layouts : initial(), active: saved.active, theme: saved.theme, recent: saved.recent ?? [] });
-  } else setLanguage(browserLanguage());
+  } else {
+    setLanguage(browserLanguage());
+    state.set({ boards: await firstBoards() });
+  }
   applyTheme(session.get().theme);
   session.set({ loaded: true, online: true });
   state.subscribe(watchBoards());
