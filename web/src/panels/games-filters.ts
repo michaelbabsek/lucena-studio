@@ -21,6 +21,7 @@ export function clean(filter: Filter): Filter {
   if (!out.player) {
     delete out.color;
     if (out.result === "win" || out.result === "loss") delete out.result;
+    if (out.eloOf === "own" || out.eloOf === "opponent") delete out.eloOf;
   }
   return out;
 }
@@ -51,11 +52,13 @@ export interface FilterChip {
 
 const RESULTS: Record<string, Key> = { "1-0": "games.whiteWins", "0-1": "games.blackWins", "1/2-1/2": "games.drawn", "*": "games.unfinished", win: "games.playerWins", loss: "games.playerLoses" };
 
+const ELO = { any: "EloAny", own: "EloOwn", opponent: "EloOpponent" } as const;
+
 /** One chip per idea: "Elo 2400–2600" is one, although the filter has two entries for it. */
 export function chips(filter: Filter, date: (iso: string) => string): FilterChip[] {
   const out: FilterChip[] = [];
   const add = (key: Key, vars: Record<string, string>, ...clears: (keyof Filter)[]) => out.push({ key, vars, clears });
-  const range = (name: "Elo" | "Date" | "Moves", from: string | undefined, to: string | undefined, ...clears: (keyof Filter)[]) => {
+  const range = (name: "Elo" | "EloAny" | "EloOwn" | "EloOpponent" | "Date" | "Moves", from: string | undefined, to: string | undefined, ...clears: (keyof Filter)[]) => {
     if (from && to && from === to) add(`games.chip${name}`, { value: from }, ...clears);
     else if (from && to) add(`games.chip${name}`, { value: `${from}–${to}` }, ...clears);
     else if (from) add(`games.chip${name}From`, { value: from }, ...clears);
@@ -65,7 +68,7 @@ export function chips(filter: Filter, date: (iso: string) => string): FilterChip
   if (filter.player) add(filter.color === "white" ? "games.chipWhite" : filter.color === "black" ? "games.chipBlack" : "games.chipPlayer", { player: filter.player }, "player", "color");
   const result = filter.result && RESULTS[filter.result];
   if (result) add(result, {}, "result");
-  range("Elo", text(filter.minElo), text(filter.maxElo), "minElo", "maxElo");
+  range(filter.eloOf ? ELO[filter.eloOf] : "Elo", text(filter.minElo), text(filter.maxElo), "minElo", "maxElo", "eloOf");
   range("Date", filter.from && date(filter.from), filter.to && date(filter.to), "from", "to");
   if (filter.eco) add("games.chipEco", { eco: filter.eco.toUpperCase() }, "eco");
   if (filter.event) add("games.chipEvent", { event: filter.event }, "event");

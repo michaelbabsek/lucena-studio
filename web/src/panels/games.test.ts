@@ -18,6 +18,9 @@ it("reads dates the way people write them", () => {
 
 it("drops filters that need a player together with the player", () => {
   expect(clean({ player: "", color: "white", result: "win", eco: "", annotated: false, minElo: 0 })).toEqual({ minElo: 0 });
+  expect(clean({ minElo: 1800, eloOf: "opponent" })).toEqual({ minElo: 1800 });
+  expect(clean({ player: "Tal", minElo: 1800, eloOf: "opponent" })).toEqual({ player: "Tal", minElo: 1800, eloOf: "opponent" });
+  expect(clean({ minElo: 1800, eloOf: "any" })).toEqual({ minElo: 1800, eloOf: "any" });
   expect(clean({ result: "1/2-1/2", color: "black" })).toEqual({ result: "1/2-1/2" });
   expect(clean({ player: "Tal", color: "black", result: "loss" })).toEqual({ player: "Tal", color: "black", result: "loss" });
 });
@@ -31,7 +34,7 @@ it("shows one chip per idea and knows what removing it clears", () => {
     ["games.chipMoves", "40"],
     ["games.chipFen", undefined],
   ]);
-  expect(list[1]?.clears).toEqual(["minElo", "maxElo"]);
+  expect(list[1]?.clears).toEqual(["minElo", "maxElo", "eloOf"]);
 });
 
 it("makes file names that are readable and safe", () => {

@@ -66,7 +66,7 @@ export function FilterForm({ scope, fixed, position, onPosition }: Props) {
   const [name, setName] = useState("");
   const positionId = useId();
   const empty = !Object.keys(filter).some((k) => k !== "collection") && !position;
-  const range = (label: string, low: [keyof Filter, string], high: [keyof Filter, string], number: boolean, placeholders: [string, string]) => (
+  const range = (label: string, low: [keyof Filter, string], high: [keyof Filter, string], number: boolean, placeholders: [string, string], extra?: ReactNode) => (
     <Row label={label}>
       {[low, high].map(([key, value], i) => (
         <DraftInput
@@ -79,7 +79,16 @@ export function FilterForm({ scope, fixed, position, onPosition }: Props) {
           onCommit={(v) => changeFilter({ [key]: number ? amount(v) : v })}
         />
       ))}
+      {extra}
     </Row>
+  );
+  const whose = (
+    <Select aria-label={t("games.eloOf")} className="min-w-0 shrink" value={filter.eloOf ?? ""} onChange={(e) => changeFilter({ eloOf: (e.target.value || undefined) as Filter["eloOf"] })}>
+      <option value="">{t("games.eloBoth")}</option>
+      <option value="any">{t("games.eloAny")}</option>
+      {filter.player && <option value="own">{t("games.eloOwn")}</option>}
+      {filter.player && <option value="opponent">{t("games.eloOpponent")}</option>}
+    </Select>
   );
   const save = async () => {
     await saveFilter(name.trim(), fixed);
@@ -107,7 +116,7 @@ export function FilterForm({ scope, fixed, position, onPosition }: Props) {
             <option value="*">{t("games.unfinished")}</option>
           </Select>
         </Row>
-        {range(t("games.bothElo"), ["minElo", shown(filter.minElo)], ["maxElo", shown(filter.maxElo)], true, ["2400", "2800"])}
+        {range(t("games.elo"), ["minElo", shown(filter.minElo)], ["maxElo", shown(filter.maxElo)], true, ["2400", "2800"], whose)}
         {range(t("games.date"), ["from", filter.from ?? ""], ["to", filter.to ?? ""], false, ["2020", "2026-03"])}
         <Row label={t("games.opening")}>
           <DraftInput aria-label={t("games.opening")} placeholder={t("games.ecoHint")} maxLength={3} value={filter.eco ?? ""} onCommit={(eco) => changeFilter({ eco })} />

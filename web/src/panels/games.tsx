@@ -41,9 +41,9 @@ const RESULT: Record<string, string> = { "1-0": "1–0", "0-1": "0–1", "1/2-1/
 const COLUMNS: Column[] = [
   { id: "result", label: "games.res", sort: "result", width: "42px", cell: (g) => RESULT[g.result] ?? "*" },
   { id: "white", label: "common.white", sort: "white", width: "minmax(0,1.2fr)", cell: (g) => g.white || "?" },
-  { id: "whiteElo", label: "games.elo", sort: "elo", width: "42px", from: 500, right: true, cell: (g) => g.whiteElo },
+  { id: "whiteElo", label: "games.elo", sort: "whiteElo", width: "42px", from: 500, right: true, cell: (g) => g.whiteElo },
   { id: "black", label: "common.black", sort: "black", width: "minmax(0,1.2fr)", cell: (g) => g.black || "?" },
-  { id: "blackElo", label: "games.elo", sort: "elo", width: "42px", from: 500, right: true, cell: (g) => g.blackElo },
+  { id: "blackElo", label: "games.elo", sort: "blackElo", width: "42px", from: 500, right: true, cell: (g) => g.blackElo },
   { id: "note", width: "14px", from: 560, cell: (g) => g.annotated && <MessageSquareText aria-hidden="true" className="size-3.5 text-muted-foreground" /> },
   { id: "eco", label: "games.eco", sort: "eco", width: "38px", from: 700, cell: (g) => g.eco },
   { id: "event", label: "games.event", sort: "event", width: "minmax(0,1.5fr)", from: 820, cell: (g) => g.event },
@@ -53,7 +53,7 @@ const COLUMNS: Column[] = [
 ];
 
 /** Large values are the interesting ones, names read from A to Z. */
-const DESCENDING: ReadonlySet<Sort> = new Set(["date", "elo", "moves"]);
+const DESCENDING: ReadonlySet<Sort> = new Set(["date", "whiteElo", "blackElo", "moves"]);
 
 /** How the game went for the player who is searched for. */
 function outcome(game: GameRow, player: string | undefined): string | undefined {

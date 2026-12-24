@@ -30,6 +30,8 @@ export interface Filter {
   result?: string;
   minElo?: number;
   maxElo?: number;
+  /** Whose rating has to be within the limits; both players if missing. */
+  eloOf?: "any" | "own" | "opponent";
   from?: string;
   to?: string;
   eco?: string;
@@ -39,7 +41,7 @@ export interface Filter {
   annotated?: boolean;
   fen?: string;
 }
-export type Sort = "date" | "white" | "black" | "elo" | "moves" | "result" | "event" | "eco";
+export type Sort = "date" | "white" | "black" | "whiteElo" | "blackElo" | "elo" | "moves" | "result" | "event" | "eco";
 export interface MoveStat {
   san: string;
   uci: string;

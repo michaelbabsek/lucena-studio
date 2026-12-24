@@ -113,7 +113,7 @@ pub struct Collection {
 #[serde(rename_all = "camelCase", default, deny_unknown_fields)]
 pub struct Filter {
     pub collection: Option<i64>,
-    /// Part of either player's name.
+    /// Part of either player's name; several spellings are separated by semicolons.
     pub player: Option<String>,
     /// Restricts `player` to one side: "white" or "black".
     pub color: Option<String>,
@@ -121,6 +121,8 @@ pub struct Filter {
     pub result: Option<String>,
     pub min_elo: Option<u16>,
     pub max_elo: Option<u16>,
+    /// Whose rating has to be within the limits.
+    pub elo_of: EloOf,
     pub from: Option<String>,
     pub to: Option<String>,
     pub eco: Option<String>,
@@ -131,6 +133,18 @@ pub struct Filter {
     pub fen: Option<String>,
 }
 
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum EloOf {
+    #[default]
+    Both,
+    Any,
+    /// The rating of `player`.
+    Own,
+    /// The rating of whoever plays against `player`.
+    Opponent,
+}
+
 #[derive(Debug, Default, Clone, Copy, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Sort {
@@ -138,6 +152,9 @@ pub enum Sort {
     Date,
     White,
     Black,
+    WhiteElo,
+    BlackElo,
+    /// The stronger of the two players.
     Elo,
     Moves,
     Result,
@@ -148,14 +165,16 @@ pub enum Sort {
 impl Sort {
     fn column(self) -> &'static str {
         match self {
-            Self::Date => "date",
+            Self::Date => "nullif(date,'')",
             Self::White => "white COLLATE NOCASE",
             Self::Black => "black COLLATE NOCASE",
-            Self::Elo => "max(ifnull(white_elo,0),ifnull(black_elo,0))",
+            Self::WhiteElo => "white_elo",
+            Self::BlackElo => "black_elo",
+            Self::Elo => "nullif(max(ifnull(white_elo,0),ifnull(black_elo,0)),0)",
             Self::Moves => "plies",
             Self::Result => "result",
             Self::Event => "event COLLATE NOCASE",
-            Self::Eco => "eco",
+            Self::Eco => "nullif(eco,'')",
         }
     }
 }
@@ -234,6 +253,20 @@ fn like(text: &str) -> String {
     out
 }
 
+/// LIKE patterns for names separated by semicolons. Quotes ask for exactly this name, otherwise "Carlsen" also finds
+/// "Carlsen, Magnus".
+fn name_patterns(names: &str) -> Vec<String> {
+    let names = names.split(';').map(str::trim).filter(|n| !n.is_empty());
+    let pattern = |name: &str| match name.strip_prefix('"').and_then(|n| n.strip_suffix('"')) {
+        Some(exact) if !exact.is_empty() => {
+            let pattern = like(exact);
+            pattern[1..pattern.len() - 1].to_owned()
+        }
+        _ => like(name),
+    };
+    names.take(20).map(pattern).collect()
+}
+
 /// WHERE clause and bound values; user input never becomes part of the SQL text.
 fn conditions(f: &Filter) -> Result<(String, Vec<Value>)> {
     let mut sql = String::from("1=1");
@@ -254,45 +287,66 @@ fn conditions(f: &Filter) -> Result<(String, Vec<Value>)> {
             vec![id.into()],
         );
     }
-    // Quotes ask for exactly this name, otherwise "Carlsen" also finds "Carlsen, Magnus".
-    let player = text(&f.player).map(|p| match p.strip_prefix('"').and_then(|n| n.strip_suffix('"')) {
-        Some(name) if !name.is_empty() => {
-            let pattern = like(name);
-            pattern[1..pattern.len() - 1].to_owned()
+    let names = text(&f.player).map(|p| name_patterns(&p)).filter(|n| !n.is_empty());
+    // "Our player has this colour", limited to the wanted colour.
+    let plays = |side: &str| {
+        let names = names.as_ref().filter(|_| f.color.as_deref().is_none_or(|c| c == side))?;
+        let tests = vec![format!("{side} LIKE ? ESCAPE '\\'"); names.len()];
+        Some((format!("({})", tests.join(" OR ")), names.iter().cloned().map(Value::from).collect::<Vec<_>>()))
+    };
+    if names.is_some() {
+        let (tests, values): (Vec<_>, Vec<_>) = ["white", "black"].into_iter().filter_map(plays).unzip();
+        if tests.is_empty() {
+            return Err(StoreError::Invalid("unknown colour filter".into()));
         }
-        _ => like(&p),
-    });
-    if let Some(p) = &player {
-        match f.color.as_deref() {
-            Some("white") => add("white LIKE ? ESCAPE '\\'", vec![p.clone().into()]),
-            Some("black") => add("black LIKE ? ESCAPE '\\'", vec![p.clone().into()]),
-            _ => add("(white LIKE ? ESCAPE '\\' OR black LIKE ? ESCAPE '\\')", vec![p.clone().into(), p.clone().into()]),
-        }
+        add(&format!("({})", tests.join(" OR ")), values.concat());
     }
     if let Some(result) = text(&f.result) {
-        let (own, other) = match result.as_str() {
+        let (white, black) = match result.as_str() {
             "win" => ("1-0", "0-1"),
             "loss" => ("0-1", "1-0"),
             "1-0" | "0-1" | "1/2-1/2" | "*" => (result.as_str(), ""),
             _ => return Err(StoreError::Invalid("unknown result filter".into())),
         };
-        if other.is_empty() {
-            add("result = ?", vec![own.to_owned().into()]);
+        if black.is_empty() {
+            add("result = ?", vec![white.to_owned().into()]);
         } else {
-            let p = player.clone().ok_or_else(|| StoreError::Invalid("win and loss need a player".into()))?;
-            let side = |c: &str| f.color.as_deref().is_none_or(|x| x == c);
-            let (w, b) = (i64::from(side("white")), i64::from(side("black")));
-            add(
-                "((? AND result = ? AND white LIKE ? ESCAPE '\\') OR (? AND result = ? AND black LIKE ? ESCAPE '\\'))",
-                vec![w.into(), own.to_owned().into(), p.clone().into(), b.into(), other.to_owned().into(), p.into()],
-            );
+            if names.is_none() {
+                return Err(StoreError::Invalid("win and loss need a player".into()));
+            }
+            let mut tests = Vec::new();
+            let mut values = Vec::new();
+            for (side, result) in [("white", white), ("black", black)] {
+                if let Some((test, names)) = plays(side) {
+                    tests.push(format!("(result = ? AND {test})"));
+                    values.push(result.to_owned().into());
+                    values.extend(names);
+                }
+            }
+            add(&format!("({})", tests.join(" OR ")), values);
         }
     }
-    if let Some(v) = f.min_elo {
-        add("white_elo >= ? AND black_elo >= ?", vec![i64::from(v).into(), i64::from(v).into()]);
-    }
-    if let Some(v) = f.max_elo {
-        add("white_elo <= ? AND black_elo <= ?", vec![i64::from(v).into(), i64::from(v).into()]);
+    if f.min_elo.is_some() || f.max_elo.is_some() {
+        // An unknown rating is never within the limits.
+        let limits = [f.min_elo.unwrap_or(0).into(), f.max_elo.unwrap_or(u16::MAX).into()];
+        let within = |side: &str| format!("{side}_elo BETWEEN ? AND ?");
+        let relative = matches!(f.elo_of, EloOf::Own | EloOf::Opponent);
+        if relative && names.is_none() {
+            return Err(StoreError::Invalid("own and opponent ratings need a player".into()));
+        }
+        let mut tests = Vec::new();
+        let mut values: Vec<Value> = Vec::new();
+        for (side, other) in [("white", "black"), ("black", "white")] {
+            if !relative {
+                tests.push(within(side));
+                values.extend(limits.clone());
+            } else if let Some((test, names)) = plays(side) {
+                tests.push(format!("({test} AND {})", within(if f.elo_of == EloOf::Own { side } else { other })));
+                values.extend(names);
+                values.extend(limits.clone());
+            }
+        }
+        add(&format!("({})", tests.join(if f.elo_of == EloOf::Both { " AND " } else { " OR " })), values);
     }
     if let Some(v) = text(&f.from) {
         add("date >= ?", vec![v.into()]);
@@ -510,7 +564,7 @@ impl Store {
         let changes = self.inner.changes.load(Ordering::SeqCst);
         let (clause, args) = conditions(filter)?;
         let dir = if descending { "DESC" } else { "ASC" };
-        let sql = format!("SELECT id FROM game WHERE {clause} ORDER BY {} {dir}, id {dir}", sort.column());
+        let sql = format!("SELECT id FROM game WHERE {clause} ORDER BY {} {dir} NULLS LAST, id {dir}", sort.column());
         let ids: Vec<i64> = self.read(|c| {
             Ok(c.prepare_cached(&sql)?.query_map(params_from_iter(&args), |r| r.get(0))?.collect::<rusqlite::Result<_>>()?)
         })?;
@@ -944,6 +998,47 @@ mod tests {
         let fen = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1";
         assert_eq!(count(&s, Filter { fen: Some(fen.into()), ..Filter::default() }), 2);
         assert!(s.list(&Filter { result: Some("win".into()), ..Filter::default() }, Sort::Date, true, 1, 0).is_err());
+    }
+
+    #[test]
+    fn rating_limits_apply_to_the_chosen_player() {
+        let (s, id) = store();
+        s.delete_games(&[1, 2, 3]).unwrap();
+        let pgn = "[White \"Me\"]\n[Black \"x\"]\n[WhiteElo \"1500\"]\n[BlackElo \"2100\"]\n\n1. a3 1-0\n\n[White \"y\"]\n[Black \"Me too\"]\n[WhiteElo \"1600\"]\n[BlackElo \"1700\"]\n\n1. b3 1-0\n\n[White \"Me\"]\n[Black \"z\"]\n[WhiteElo \"2200\"]\n\n1. c3 1-0\n";
+        let games: Vec<_> = read_all(pgn).into_iter().map(|g| g.unwrap()).collect();
+        s.insert(id, &games, true).unwrap();
+        let me = || Filter { player: Some("\"me\"; \"Me too\"".into()), ..Filter::default() };
+        assert_eq!(count(&s, me()), 3, "several spellings are one player");
+        let from = |elo_of, min| count(&s, Filter { min_elo: Some(min), elo_of, ..me() });
+        assert_eq!([1500, 1650, 2150].map(|min| from(EloOf::Opponent, min)), [2, 1, 0]);
+        assert_eq!([1500, 1650, 2150].map(|min| from(EloOf::Own, min)), [3, 2, 1]);
+        assert_eq!([1500, 1650, 2150].map(|min| from(EloOf::Any, min)), [3, 3, 1]);
+        assert_eq!([1500, 1650, 2150].map(|min| from(EloOf::Both, min)), [2, 0, 0]);
+        // Both limits have to hold for the same player.
+        let between = Filter { min_elo: Some(1550), max_elo: Some(2000), elo_of: EloOf::Any, ..me() };
+        assert_eq!(count(&s, between), 1);
+        let black = Filter { min_elo: Some(1500), elo_of: EloOf::Own, color: Some("black".into()), ..me() };
+        assert_eq!(count(&s, black), 1);
+        let nobody = Filter { min_elo: Some(1500), elo_of: EloOf::Own, ..Filter::default() };
+        assert!(s.list(&nobody, Sort::Date, true, 1, 0).is_err());
+    }
+
+    #[test]
+    fn each_rating_column_has_its_own_order_with_unknown_ratings_last() {
+        let (s, id) = store();
+        let pgn = "[White \"A\"]\n[Black \"x\"]\n[WhiteElo \"1500\"]\n[BlackElo \"2100\"]\n\n1. a3 1-0\n\n[White \"B\"]\n[Black \"y\"]\n[WhiteElo \"1700\"]\n[BlackElo \"1600\"]\n\n1. b3 1-0\n";
+        let games: Vec<_> = read_all(pgn).into_iter().map(|g| g.unwrap()).collect();
+        s.insert(id, &games, true).unwrap();
+        let order = |sort, descending| {
+            let page = s.list(&Filter::default(), sort, descending, 9, 0).unwrap();
+            page.games.into_iter().filter(|g| g.white_elo.is_some()).map(|g| g.white).collect::<String>()
+        };
+        assert_eq!(order(Sort::WhiteElo, true), "Morphy, PaulBA");
+        assert_eq!(order(Sort::WhiteElo, false), "ABMorphy, Paul");
+        assert_eq!(order(Sort::BlackElo, true), "AMorphy, PaulB");
+        assert_eq!(order(Sort::Elo, true), "Morphy, PaulAB");
+        let last = |descending| s.list(&Filter::default(), Sort::WhiteElo, descending, 9, 0).unwrap().games.pop().unwrap();
+        assert!(last(true).white_elo.is_none() && last(false).white_elo.is_none());
     }
 
     #[test]
