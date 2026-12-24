@@ -34,7 +34,9 @@ it("prefers Stockfish and ignores hints for other positions", () => {
 
 it("puts the details beside the board only where that makes the board larger", () => {
   expect(boardLayout(480, 560)).toEqual({ side: false, size: 440 });
-  expect(boardLayout(470, 400).side).toBe(true);
+  expect(boardLayout(487, 406)).toEqual({ side: true, size: 320 });
+  // Same size either way: the names stay above and below.
+  expect(boardLayout(470, 400).side).toBe(false);
   expect(boardLayout(300, 700)).toEqual({ side: false, size: 264 });
 });
 

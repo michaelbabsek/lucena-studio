@@ -254,7 +254,14 @@ fn conditions(f: &Filter) -> Result<(String, Vec<Value>)> {
             vec![id.into()],
         );
     }
-    let player = text(&f.player).map(|p| like(&p));
+    // Quotes ask for exactly this name, otherwise "Carlsen" also finds "Carlsen, Magnus".
+    let player = text(&f.player).map(|p| match p.strip_prefix('"').and_then(|n| n.strip_suffix('"')) {
+        Some(name) if !name.is_empty() => {
+            let pattern = like(name);
+            pattern[1..pattern.len() - 1].to_owned()
+        }
+        _ => like(&p),
+    });
     if let Some(p) = &player {
         match f.color.as_deref() {
             Some("white") => add("white LIKE ? ESCAPE '\\'", vec![p.clone().into()]),
@@ -949,6 +956,16 @@ mod tests {
         assert_eq!((page(9).total, page(9).games.len()), (3, 0));
         s.delete_games(&[2]).unwrap();
         assert_eq!((page(0).total, names(page(0))), (2, vec!["Morphy, Paul".into(), "Other".into()]));
+    }
+
+    #[test]
+    fn quoted_player_names_match_exactly() {
+        let (s, _) = store();
+        let find = |t: &str| count(&s, Filter { player: Some(t.into()), ..Filter::default() });
+        assert_eq!(find("morphy"), 3);
+        assert_eq!(find("\"morphy\""), 0);
+        assert_eq!(find("\"morphy, paul\""), 3);
+        assert_eq!(find("\"100% Bot\""), 1);
     }
 
     #[test]
