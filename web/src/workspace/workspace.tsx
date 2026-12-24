@@ -1,12 +1,14 @@
-import { type DockviewReadyEvent, DockviewReact, type IDockviewPanelProps } from "dockview-react";
-import { Component, type ReactNode, useCallback, useEffect, useRef } from "react";
-import { useI18n } from "@/lib/i18n";
+import { type DockviewApi, type DockviewGroupPanel, type DockviewReadyEvent, DockviewReact, type DockviewWillShowOverlayLocationEvent, type IDockviewPanel, type IDockviewPanelProps } from "dockview-react";
+import { Component, type ReactNode, useCallback, useEffect, useMemo, useRef } from "react";
+import { type Key, text, useI18n } from "@/lib/i18n";
 import { boards } from "@/lib/state";
 import { panels } from "@/panels/registry";
 import { Message } from "@/panels/shared";
 import type { PanelParams } from "@/panels/types";
-import { getDock, setDock, view } from "./dock";
+import { Button } from "@/ui/button";
+import { addWindow, runWaiting, setDock, view } from "./dock";
 import { applyLayout, applyTheme, layoutChanged, session } from "./session";
+import { onKey } from "./shortcuts";
 import { GroupActions, Tab } from "./tab";
 
 /** One broken window must not take the others down. */
@@ -38,7 +40,9 @@ function PanelHost({ api, params }: IDockviewPanelProps) {
   if (!Content) return null;
   return (
     <div
-      className="flex h-full flex-col bg-card"
+      data-window
+      tabIndex={-1}
+      className="flex h-full flex-col bg-card outline-none"
       onPointerDownCapture={() => {
         if (p.board !== undefined) boards.activate(p.board);
       }}
@@ -55,43 +59,112 @@ const components = { panel: PanelHost };
 
 function Empty() {
   const { t } = useI18n();
-  return <p className="grid h-full place-content-center text-bar-foreground/80">{t("workspace.empty")}</p>;
-}
-
-export function Workspace() {
-  const own = useRef<DockviewReadyEvent["api"]>(null);
-  useEffect(() => {
-    // StrictMode runs the cleanup once right after mounting.
-    if (own.current) setDock(own.current);
-    return () => setDock(null);
-  }, []);
-  const ready = ({ api }: DockviewReadyEvent) => {
-    own.current = api;
-    setDock(api);
-    applyLayout();
-    api.onDidLayoutChange(layoutChanged);
-    const count = () => view.set({ detached: api.getPopouts().length });
-    api.onDidAddPopoutGroup((popout) => {
-      count();
-      // The new document starts without our language and colour scheme.
-      popout.window.document.documentElement.lang = document.documentElement.lang;
-      popout.window.document.title = document.title;
-      applyTheme(session.get().theme);
-    });
-    api.onDidRemovePopoutGroup(count);
-  };
   return (
-    <DockviewReact
-      theme={theme}
-      components={components}
-      defaultTabComponent={Tab}
-      rightHeaderActionsComponent={GroupActions}
-      watermarkComponent={Empty}
-      popoutUrl="/popout.html"
-      scrollbars="native"
-      onReady={ready}
-    />
+    <div className="grid h-full place-content-center justify-items-center gap-4 text-bar-foreground">
+      <p className="text-bar-foreground/80">{t("workspace.empty")}</p>
+      <div className="flex gap-2">
+        {(["board", "notation", "games"] as const).map((kind) => (
+          <Button key={kind} variant="bar" onClick={() => addWindow(kind)}>
+            {t(`workspace.kind.${kind}` as Key)}
+          </Button>
+        ))}
+      </div>
+    </div>
   );
 }
 
-export const isWorkspaceReady = () => getDock() !== null;
+function followDrag(item: IDockviewPanel | DockviewGroupPanel) {
+  // On the next frame, because changing the page in "dragstart" makes Chrome cancel the drag.
+  requestAnimationFrame(() => view.set({ dragging: item }));
+  // A moved tab is a new element, so its "dragend" may never arrive; but pointers only move again after the drag.
+  const ends = ["dragend", "pointermove", "pointerdown"];
+  const end = () => {
+    for (const type of ends) window.removeEventListener(type, end, true);
+    view.set({ dragging: null });
+  };
+  setTimeout(() => ends.forEach((type) => window.addEventListener(type, end, true)), 50);
+}
+
+/** Says in the drop area what will happen. The text reaches the stylesheet as a custom property. */
+function describeDrop(root: HTMLElement, e: DockviewWillShowOverlayLocationEvent) {
+  const target = e.group?.activePanel?.title ?? "";
+  // Between two tabs there is no room for a sentence.
+  const label =
+    e.kind === "tab" ? "" : e.kind === "header_space" || e.position === "center"
+      ? text("workspace.dropTab", { target })
+      : e.kind === "edge"
+        ? text(`workspace.dropEdge.${e.position}` as Key)
+        : text(`workspace.drop.${e.position}` as Key, { target });
+  root.style.setProperty("--drop-label", JSON.stringify(label));
+}
+
+function watchPopouts(api: DockviewApi) {
+  const count = () => view.set({ detached: api.getPopouts().length });
+  api.onDidAddPopoutGroup((popout) => {
+    count();
+    const { window: child, group } = popout;
+    // The new document starts without our language, colour scheme and keys.
+    child.document.documentElement.lang = document.documentElement.lang;
+    applyTheme(session.get().theme);
+    child.addEventListener("keydown", onKey);
+    const rename = () => {
+      child.document.title = `${group.activePanel?.title ?? ""} – Lucena Trainer`;
+    };
+    rename();
+    for (const p of group.panels) p.api.onDidTitleChange(rename);
+    group.api.onDidActivePanelChange(rename);
+  });
+  api.onDidRemovePopoutGroup(count);
+}
+
+export function Workspace() {
+  const { t, language } = useI18n();
+  const root = useRef<HTMLDivElement>(null);
+  const dock = useRef<DockviewApi | null>(null);
+  useEffect(() => {
+    // React's strict mode runs effects twice, but Dockview reports itself only once.
+    setDock(dock.current);
+    return () => setDock(null);
+  }, []);
+  // What screen readers hear when windows move.
+  const messages = useMemo(() => {
+    const say = (key: Key) => (title: string) => t(key, { title });
+    return {
+      panelOpened: say("workspace.said.opened"),
+      panelClosed: say("workspace.said.closed"),
+      groupMaximized: say("workspace.said.maximized"),
+      groupRestored: say("workspace.said.restored"),
+      groupFloated: say("workspace.said.floated"),
+      groupDocked: say("workspace.said.docked"),
+      groupPoppedOut: say("workspace.said.detached"),
+    };
+  }, [language]);
+  const ready = ({ api }: DockviewReadyEvent) => {
+    dock.current = api;
+    setDock(api);
+    applyLayout();
+    runWaiting();
+    api.onDidLayoutChange(layoutChanged);
+    watchPopouts(api);
+    api.onWillDragPanel((e) => followDrag(e.panel));
+    api.onWillDragGroup((e) => followDrag(e.group));
+    api.onWillShowOverlay((e) => root.current && describeDrop(root.current, e));
+  };
+  return (
+    <div ref={root} className="h-full">
+      <DockviewReact
+        theme={theme}
+        components={components}
+        defaultTabComponent={Tab}
+        rightHeaderActionsComponent={GroupActions}
+        watermarkComponent={Empty}
+        popoutUrl="/popout.html"
+        scrollbars="native"
+        disableTabsOverflowList
+        floatingGroupDragHandle="tabbar"
+        messages={messages}
+        onReady={ready}
+      />
+    </div>
+  );
+}

@@ -60,8 +60,9 @@ export const templates: Record<TemplateId, { name: Key; build: (api: DockviewApi
     build(api) {
       const add = builder(api);
       const one = add({ kind: "board", board: 1 });
-      const three = add({ kind: "board", board: 3 }, { to: one, side: "right", w: 0.333 });
-      const two = add({ kind: "board", board: 2 }, { to: one, side: "right", w: 0.333 });
+      // A new window takes its space from the last column, so the columns come from left to right.
+      const two = add({ kind: "board", board: 2 }, { to: one, side: "right", w: 0.667 });
+      const three = add({ kind: "board", board: 3 }, { to: two, side: "right", w: 0.333 });
       for (const [board, id] of [[1, one], [2, two], [3, three]] as const) {
         const engine = add(stockfish(board), { to: id, side: "below", h: 0.5 });
         add({ kind: "notation", board }, { to: engine, side: "within", quiet: true });

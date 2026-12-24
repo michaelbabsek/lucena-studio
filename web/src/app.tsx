@@ -2,37 +2,17 @@ import { useEffect, useState } from "react";
 import { DialogHost } from "@/dialogs/host";
 import Home from "@/home/home";
 import { useI18n } from "@/lib/i18n";
-import { boards, openDialog, state } from "@/lib/state";
+import { openDialog, state } from "@/lib/state";
 import { cn } from "@/lib/cn";
+import { Lockup } from "@/brand/logo";
 import { Bar } from "@/workspace/bar";
 import { view } from "@/workspace/dock";
-import { Palette, togglePalette } from "@/workspace/palette";
-import { load, openLayout, session } from "@/workspace/session";
+import { Palette } from "@/workspace/palette";
+import { session } from "@/workspace/session";
+import { onKey } from "@/workspace/shortcuts";
+import { Shortcuts } from "@/workspace/shortcuts-dialog";
+import { Tour } from "@/workspace/tour";
 import { Workspace } from "@/workspace/workspace";
-
-const typing = (target: EventTarget | null) =>
-  target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
-
-/** Shortcuts for the active board. Windows with own keys stop the event. */
-export function onKey(e: KeyboardEvent) {
-  if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey) {
-    if (e.key === "k") return e.preventDefault(), togglePalette();
-    if (e.key === "s") return e.preventDefault(), openDialog({ type: "save", board: state.get().active });
-    return;
-  }
-  // The physical key: ⌥1 types "¡" on some keyboards.
-  const digit = /^Digit([1-9])$/.exec(e.code)?.[1];
-  if (e.altKey && digit) {
-    const layout = session.get().layouts[Number(digit) - 1];
-    if (layout) e.preventDefault(), openLayout(layout.id);
-    return;
-  }
-  if (e.altKey || typing(e.target) || state.get().dialog || view.get().page !== "workspace") return;
-  const board = state.get().active;
-  const step = ({ ArrowLeft: "previous", ArrowRight: "next", Home: "first", End: "last" } as const)[e.key];
-  if (step) return e.preventDefault(), boards.step(board, step);
-  if (e.key === "f") boards.flip(board);
-}
 
 /** PGN files can be dropped anywhere. */
 function useFileDrop() {
@@ -84,6 +64,21 @@ function Notice() {
   );
 }
 
+/** Before the saved workspace is there. A quick start shows only the table, a slow one says what is going on. */
+function Waiting() {
+  const { t } = useI18n();
+  const online = session.use((s) => s.online);
+  return (
+    <div className="grid h-full animate-in place-content-center justify-items-center gap-5 p-6 text-center text-bar-foreground delay-300 duration-200 fade-in fill-mode-both">
+      <Lockup />
+      <p role="status" className="max-w-[44ch] text-balance">
+        {online ? t("common.loading") : t("workspace.unreachable")}
+      </p>
+      {!online && <p className="max-w-[44ch] text-balance text-bar-foreground/75">{t("workspace.unreachableHint")}</p>}
+    </div>
+  );
+}
+
 export function App() {
   const { t } = useI18n();
   const loaded = session.use((s) => s.loaded);
@@ -98,28 +93,34 @@ export function App() {
   useEffect(() => {
     if (page === "workspace") setOpened(true);
   }, [page]);
-  if (!loaded) return null;
+  if (!loaded) return <Waiting />;
   return (
     <div className="flex h-full flex-col">
       <Bar />
       <main className="relative min-h-0 flex-1">
         {(opened || page === "workspace") && (
-          <div className={cn("absolute inset-0 px-2 pb-2", page !== "workspace" && "invisible")}>
+          <div inert={page !== "workspace"} className={cn("absolute inset-0 px-2 pb-2 transition-[opacity,visibility] duration-200", page !== "workspace" && "invisible opacity-0")}>
             <Workspace />
           </div>
         )}
         {page === "home" && (
-          <div className="absolute inset-0 overflow-auto">
+          <div className="absolute inset-0 animate-in overflow-auto duration-200 fade-in">
             <Home />
           </div>
         )}
       </main>
       <DialogHost />
       <Palette />
+      <Shortcuts />
+      <Tour />
       <Notice />
       {over && <div className="pointer-events-none fixed inset-3 z-[1200] grid place-content-center rounded-xl border-2 border-dashed border-tag bg-background/80 font-display text-2xl font-extrabold text-bar-foreground">{t("workspace.dropFiles")}</div>}
     </div>
   );
 }
 
-export const start = load;
+/** The first picture already has the right fonts; a slow disk does not hold it up for long. */
+export function fonts() {
+  const wanted = ["13px Inter", "800 20px 'Inter Tight'", "700 11px 'JetBrains Mono'"].map((font) => document.fonts.load(font));
+  return Promise.race([Promise.allSettled(wanted), new Promise((done) => setTimeout(done, 800))]);
+}

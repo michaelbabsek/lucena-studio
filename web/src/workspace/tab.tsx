@@ -1,15 +1,15 @@
-import { type IDockviewHeaderActionsProps, type IDockviewPanelHeaderProps } from "dockview-react";
-import { AppWindow, Copy, Ellipsis, Maximize2, Minimize2, X } from "lucide-react";
+import { type IDockviewHeaderActionsProps, type IDockviewPanel, type IDockviewPanelHeaderProps } from "dockview-react";
+import { AppWindow, Copy, Ellipsis, Maximize2, Minimize2, PanelBottomDashed, PanelLeftDashed, PanelRightDashed, PanelTopDashed, PanelsTopLeft, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useEngines, useSources } from "@/lib/data";
 import { header } from "@/lib/game";
 import { type Key, useI18n } from "@/lib/i18n";
-import { notify, useBoard } from "@/lib/state";
+import { useBoard } from "@/lib/state";
 import type { PanelParams } from "@/panels/types";
 import { cn } from "@/lib/cn";
 import { Chip } from "@/ui/chip";
-import { Menu, MenuItem } from "@/ui/menu";
-import { getDock } from "./dock";
+import { Menu, MenuButtons, MenuGroup, MenuItem } from "@/ui/menu";
+import { detach, dockAtEdge, float, getDock } from "./dock";
 
 const surname = (name: string) => name.split(",")[0] ?? name;
 
@@ -43,13 +43,15 @@ export function Tab({ api, params }: IDockviewPanelHeaderProps) {
   useEffect(() => api.setTitle(title), [api, title]);
   return (
     <div
-      className={cn("group flex h-full cursor-pointer items-center gap-1.5 pr-1.5 pl-2.5", active && "font-semibold")}
+      title={title}
+      data-tour="tab"
+      className={cn("group relative flex h-full min-w-0 cursor-pointer items-center gap-1.5 px-2.5", active && "font-semibold @min-[300px]:pr-6")}
       onMouseDown={(e) => {
         if (e.button === 1) api.close();
       }}
     >
       {p.board !== undefined && (
-        <span className="grid size-[18px] place-items-center rounded-[5px] bg-tag text-[11px] font-bold text-tag-foreground">
+        <span className="grid size-[18px] shrink-0 place-items-center rounded-[5px] bg-tag text-[11px] font-bold text-tag-foreground">
           <span className="sr-only">{t("common.board", { number: "" })}</span>
           {p.board}
         </span>
@@ -57,10 +59,11 @@ export function Tab({ api, params }: IDockviewPanelHeaderProps) {
       {p.kind === "engine" && <Chip kind={engines?.find((e) => e.id === p.engine)?.family ?? ""} />}
       {p.kind === "explorer" && p.source && <SourceChip source={p.source} />}
       <span className="max-w-48 truncate">{title}</span>
+      {active && (
       <button
         type="button"
         aria-label={t("workspace.closeWindow")}
-        className="grid size-4.5 cursor-pointer place-items-center rounded opacity-0 outline-none group-hover:opacity-70 hover:bg-border hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring"
+        className="absolute inset-y-1.5 right-1 grid w-4.5 cursor-pointer place-items-center rounded bg-card text-muted-foreground opacity-0 outline-none group-hover:opacity-100 hover:bg-border hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring"
         onPointerDown={(e) => e.stopPropagation()}
         onClick={(e) => {
           e.stopPropagation();
@@ -69,60 +72,102 @@ export function Tab({ api, params }: IDockviewPanelHeaderProps) {
       >
         <X className="size-3" />
       </button>
+      )}
     </div>
   );
 }
 
 const action = "grid size-6 cursor-pointer place-items-center rounded-md text-muted-foreground outline-none hover:bg-border hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-3.5";
 
-/** Buttons at the right end of every group of windows. */
-export function GroupActions({ api, activePanel }: IDockviewHeaderActionsProps) {
+const edges = [
+  ["left", "workspace.dropEdge.left", PanelLeftDashed],
+  ["right", "workspace.dropEdge.right", PanelRightDashed],
+  ["above", "workspace.dropEdge.top", PanelTopDashed],
+  ["below", "workspace.dropEdge.bottom", PanelBottomDashed],
+] as const;
+
+/** Tabs that have become too narrow to read are listed in the menu by name. */
+function TabList({ panels, active }: { panels: IDockviewPanel[]; active: IDockviewPanel }) {
   const { t } = useI18n();
-  const [maximized, setMaximized] = useState(false);
+  return (
+    <MenuGroup label={t("workspace.tabs")}>
+      {panels.map((p) => (
+        <MenuItem key={p.id} hint={p === active ? "✓" : undefined} onClick={() => p.api.setActive()}>
+          {p.title}
+        </MenuItem>
+      ))}
+    </MenuGroup>
+  );
+}
+
+/** Below this width the tabs need the space; the button moves into the menu. */
+const NARROW = 300;
+
+/** Buttons at the right end of every group of windows. */
+export function GroupActions({ api, activePanel, group, panels }: IDockviewHeaderActionsProps) {
+  const { t } = useI18n();
+  const [maximized, setMaximized] = useState(() => api.isMaximized());
   const [place, setPlace] = useState(api.location.type);
+  const [narrow, setNarrow] = useState(api.width < NARROW);
   useEffect(() => {
-    const moved = api.onDidLocationChange((e) => setPlace(e.location.type));
-    return () => moved.dispose();
+    const listeners = [
+      api.onDidLocationChange((e) => setPlace(e.location.type)),
+      api.onDidDimensionsChange((e) => setNarrow(e.width < NARROW)),
+      getDock()?.onDidMaximizedGroupChange(() => setMaximized(api.isMaximized())),
+    ];
+    return () => listeners.forEach((l) => l?.dispose());
   }, [api]);
   if (!activePanel) return null;
-  const detach = async () => {
-    const opened = await getDock()?.addPopoutGroup(activePanel, { popoutUrl: "/popout.html" });
-    if (opened === false) notify(t("workspace.popupBlocked"), true);
-  };
-  const size = () => {
-    if (activePanel.api.isMaximized()) activePanel.api.exitMaximized();
-    else activePanel.api.maximize();
-    setMaximized(activePanel.api.isMaximized());
-  };
+  if (place === "popout") {
+    const back = () => getDock()?.getPopouts().find((p) => p.group === group)?.window.close();
+    return (
+      <div className="flex h-full items-center px-1.5">
+        <button type="button" className={action} aria-label={t("workspace.attach")} title={t("workspace.attach")} onClick={back}>
+          <PanelsTopLeft />
+        </button>
+      </div>
+    );
+  }
   return (
     <div className="flex h-full items-center gap-0.5 px-1.5">
-      {place !== "popout" && (
-        <button type="button" className={action} aria-label={t("workspace.detach")} title={t("workspace.detach")} onClick={() => void detach()}>
+      {!narrow && (
+        <button type="button" className={action} aria-label={t("workspace.detach")} title={t("workspace.detach")} onClick={() => void detach(activePanel)}>
           <AppWindow />
         </button>
       )}
-      {place === "grid" && (
-        <Menu
-          trigger={
-            <button type="button" className={action} aria-label={t("workspace.more")}>
-              <Ellipsis />
-            </button>
-          }
-        >
-          <MenuItem onClick={size}>
+      <Menu
+        trigger={
+          <button type="button" className={action} aria-label={t("workspace.more")} title={t("workspace.more")}>
+            <Ellipsis />
+          </button>
+        }
+      >
+        {panels.length > 1 && <TabList panels={panels} active={activePanel} />}
+        {place === "grid" && (
+          <MenuItem onClick={() => (api.isMaximized() ? api.exitMaximized() : api.maximize())}>
             {maximized ? <Minimize2 /> : <Maximize2 />}
             {t(maximized ? "workspace.restore" : "workspace.maximize")}
           </MenuItem>
-          <MenuItem onClick={() => getDock()?.addFloatingGroup(activePanel)}>
+        )}
+        <MenuItem onClick={() => void detach(activePanel)}>
+          <AppWindow />
+          {t("workspace.detach")}
+        </MenuItem>
+        {place === "grid" && (
+          <MenuItem onClick={() => float(activePanel)}>
             <Copy />
             {t("workspace.float")}
           </MenuItem>
-          <MenuItem onClick={() => activePanel.api.close()}>
-            <X />
-            {t("workspace.closeWindow")}
-          </MenuItem>
-        </Menu>
-      )}
+        )}
+        <MenuButtons
+          label={t("workspace.dock")}
+          buttons={edges.map(([position, label, Icon]) => ({ label: t(label), icon: <Icon />, run: () => dockAtEdge(activePanel, position) }))}
+        />
+        <MenuItem onClick={() => activePanel.api.close()}>
+          <X />
+          {t("workspace.closeWindow")}
+        </MenuItem>
+      </Menu>
     </div>
   );
 }

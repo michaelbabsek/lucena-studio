@@ -1,8 +1,7 @@
-import { ChevronDown, Moon, Plus, Search, Sun, SunMoon } from "lucide-react";
-import { useState } from "react";
+import { ChevronDown, CloudOff, PictureInPicture2, Plus, Search } from "lucide-react";
+import { type DragEvent, type KeyboardEvent, useLayoutEffect, useRef, useState } from "react";
 import { Lockup } from "@/brand/logo";
-import { copyFen, copyPgn, download, fail, newGame } from "@/lib/actions";
-import { api } from "@/lib/api";
+import { copyFen, copyPgn, newGame } from "@/lib/actions";
 import { cn } from "@/lib/cn";
 import { useEngines } from "@/lib/data";
 import { type Key, languages, useI18n } from "@/lib/i18n";
@@ -13,13 +12,11 @@ import { Chip } from "@/ui/chip";
 import { Dialog } from "@/ui/dialog";
 import { Field, Input } from "@/ui/field";
 import { Menu, MenuGroup, MenuItem } from "@/ui/menu";
-import { openPanel, view } from "./dock";
-import { togglePalette } from "./palette";
-import { type Theme, addLayout, changeLanguage, deleteLayout, layoutName, openLayout, renameLayout, resetLayout, saveLayout, session, setTheme } from "./session";
-
-const mac = /Mac/.test(navigator.userAgent);
-export const ALT = mac ? "⌥" : "Alt+";
-export const MOD = mac ? "⌘" : "Ctrl+";
+import { addEngine, exportMine, themes } from "./commands";
+import { addWindow, detach, reopenDetached, view } from "./dock";
+import { type Layout, addLayout, changeLanguage, deleteLayout, layoutName, openLayout, renameLayout, resetLayout, saveLayout, session, setTheme } from "./session";
+import { hintOf, layoutHint, showOverlay } from "./shortcuts";
+import { startTour } from "./tour-state";
 
 function NameDialog({ title, initial, onSave, onClose }: { title: string; initial: string; onSave: (name: string) => void; onClose: () => void }) {
   const { t } = useI18n();
@@ -28,6 +25,12 @@ function NameDialog({ title, initial, onSave, onClose }: { title: string; initia
     if (!name.trim()) return;
     onSave(name.trim());
     onClose();
+  };
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.key !== "Enter") return;
+    // Otherwise the same key press opens the menu again, which gets the focus back.
+    e.preventDefault();
+    save();
   };
   return (
     <Dialog
@@ -43,22 +46,84 @@ function NameDialog({ title, initial, onSave, onClose }: { title: string; initia
       }
     >
       <Field label={t("workspace.layoutName")}>
-        <Input autoFocus value={name} maxLength={40} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && save()} />
+        <Input autoFocus value={name} maxLength={40} onFocus={(e) => e.target.select()} onChange={(e) => setName(e.target.value)} onKeyDown={onKeyDown} />
       </Field>
     </Dialog>
   );
 }
+
+function DeleteDialog({ layout, onClose }: { layout: Layout; onClose: () => void }) {
+  const { t } = useI18n();
+  const remove = () => {
+    deleteLayout(layout.id);
+    onClose();
+  };
+  return (
+    <Dialog
+      title={t("workspace.deleteQuestion", { name: layoutName(layout, t) })}
+      description={t("workspace.deleteEffect")}
+      onClose={onClose}
+      footer={
+        <>
+          <Button onClick={onClose}>{t("common.cancel")}</Button>
+          <Button variant="destructive" onClick={remove}>
+            {t("common.delete")}
+          </Button>
+        </>
+      }
+    />
+  );
+}
+
+/** Tells whether the content of a row fits, without a list of breakpoints for every language. */
+function useFits() {
+  const space = useRef<HTMLDivElement>(null);
+  const content = useRef<HTMLDivElement>(null);
+  const [fits, setFits] = useState(true);
+  useLayoutEffect(() => {
+    if (!space.current || !content.current) return;
+    const measure = () => setFits((content.current?.offsetWidth ?? 0) <= (space.current?.clientWidth ?? 0));
+    const observer = new ResizeObserver(measure);
+    observer.observe(space.current);
+    observer.observe(content.current);
+    measure();
+    return () => observer.disconnect();
+  }, []);
+  return { space, content, fits };
+}
+
+type Asking = { kind: "new" } | { kind: "rename" | "delete"; layout: Layout };
+const box = "flex items-center gap-0.5 rounded-lg border border-bar-foreground/25 bg-bar-foreground/10 p-0.5";
 
 function Layouts() {
   const { t } = useI18n();
   const layouts = session.use((s) => s.layouts);
   const active = session.use((s) => s.active);
   const page = view.use((s) => s.page);
-  const [naming, setNaming] = useState<{ id?: string; name: string } | null>(null);
+  const [asking, setAsking] = useState<Asking | null>(null);
+  const { space, content, fits } = useFits();
   const layout = layouts.find((l) => l.id === active);
+  const close = () => setAsking(null);
+  const actions = (
+    <>
+      <MenuItem onClick={() => setAsking({ kind: "new" })}>{t("workspace.newLayout")}</MenuItem>
+      <MenuItem disabled={!layout?.edited} onClick={saveLayout}>
+        {t("workspace.saveLayout")}
+      </MenuItem>
+      <MenuItem disabled={!layout?.edited} onClick={resetLayout}>
+        {t("workspace.resetLayout")}
+      </MenuItem>
+      <MenuItem disabled={!layout} onClick={() => layout && setAsking({ kind: "rename", layout })}>
+        {t("workspace.renameLayout")}
+      </MenuItem>
+      <MenuItem disabled={!layout || layouts.length < 2} onClick={() => layout && setAsking({ kind: "delete", layout })}>
+        {t("workspace.deleteLayout")}
+      </MenuItem>
+    </>
+  );
   return (
-    <nav aria-label={t("workspace.layouts")} className="flex min-w-0 items-center gap-0.5 rounded-lg border border-bar-foreground/25 bg-bar-foreground/10 p-0.5">
-      <div className="flex min-w-0 items-center gap-0.5 overflow-x-auto [scrollbar-width:none]">
+    <nav ref={space} data-tour="layouts" aria-label={t("workspace.layouts")} className="relative flex h-8 min-w-0 flex-1 items-center">
+      <div ref={content} inert={!fits} className={cn(box, "absolute left-0", !fits && "invisible")}>
         {layouts.map((l, i) => {
           const current = l.id === active && page === "workspace";
           return (
@@ -67,66 +132,62 @@ function Layouts() {
               type="button"
               aria-current={current ? "page" : undefined}
               onClick={() => openLayout(l.id)}
-              onDoubleClick={() => setNaming({ id: l.id, name: layoutName(l, t) })}
+              onDoubleClick={() => setAsking({ kind: "rename", layout: l })}
               className={cn(
-                "flex h-6.5 shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-2.5 font-medium whitespace-nowrap text-bar-foreground outline-none hover:bg-bar-foreground/15 focus-visible:ring-2 focus-visible:ring-bar-foreground",
-                current && "bg-[#f3ecdf] text-[#59000a] hover:bg-[#f3ecdf]",
+                "flex h-6.5 shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-2.5 font-medium whitespace-nowrap text-bar-foreground outline-none transition-colors hover:bg-bar-foreground/15 focus-visible:ring-2 focus-visible:ring-bar-foreground",
+                current && "bg-cream text-wine hover:bg-cream",
               )}
             >
-              {layoutName(l, t)}
-              {current && l.working ? (
-                <span className="text-[11px] opacity-70">{t("workspace.edited")}</span>
+              <span className="max-w-44 truncate">{layoutName(l, t)}</span>
+              {l.edited ? (
+                <span className="text-[11px] opacity-75">{t("workspace.edited")}</span>
               ) : (
-                i < 9 && <span className="text-[11px] opacity-60 max-xl:hidden">{ALT + (i + 1)}</span>
+                i < 9 && <span className="text-[11px] opacity-70 max-xl:hidden">{layoutHint(i + 1)}</span>
               )}
             </button>
           );
         })}
+        <Menu
+          trigger={
+            <Button variant="plainBar" size="icon" className="size-6.5" aria-label={t("workspace.layoutActions")} title={t("workspace.layoutActions")}>
+              <Plus />
+            </Button>
+          }
+        >
+          {actions}
+        </Menu>
       </div>
-      <Menu
-        trigger={
-          <Button variant="plainBar" size="icon" className="size-6.5" aria-label={t("workspace.layouts")}>
-            <Plus />
-          </Button>
-        }
-      >
-        <MenuItem onClick={() => setNaming({ name: t("workspace.untitled", { number: layouts.length + 1 }) })}>{t("workspace.newLayout")}</MenuItem>
-        <MenuItem disabled={!layout?.working} onClick={saveLayout}>
-          {t("workspace.saveLayout")}
-        </MenuItem>
-        <MenuItem disabled={!layout?.working} onClick={resetLayout}>
-          {t("workspace.resetLayout")}
-        </MenuItem>
-        {layout && <MenuItem onClick={() => setNaming({ id: layout.id, name: layoutName(layout, t) })}>{t("workspace.renameLayout")}</MenuItem>}
-        <MenuItem disabled={layouts.length < 2} onClick={() => deleteLayout(active)}>
-          {t("workspace.deleteLayout")}
-        </MenuItem>
-      </Menu>
-      {naming && (
-        <NameDialog
-          title={t(naming.id ? "workspace.renameLayout" : "workspace.newLayout")}
-          initial={naming.name}
-          onClose={() => setNaming(null)}
-          onSave={(name) => (naming.id ? renameLayout(naming.id, name) : addLayout(name))}
-        />
+      {!fits && (
+        <div className={cn(box, "min-w-0")}>
+          <Menu
+            trigger={
+              <button
+                type="button"
+                className="flex h-6.5 min-w-0 cursor-pointer items-center gap-1.5 rounded-md bg-cream px-2.5 font-medium text-wine outline-none focus-visible:ring-2 focus-visible:ring-bar-foreground [&_svg]:size-3.5"
+              >
+                <span className="truncate">{layout && page === "workspace" ? layoutName(layout, t) : t("workspace.layouts")}</span>
+                {layout?.edited && <span className="text-[11px] opacity-75">{t("workspace.edited")}</span>}
+                <ChevronDown className="shrink-0" />
+              </button>
+            }
+          >
+            <MenuGroup label={t("workspace.layouts")}>
+              {layouts.map((l, i) => (
+                <MenuItem key={l.id} hint={i < 9 ? layoutHint(i + 1) : undefined} onClick={() => openLayout(l.id)}>
+                  <span className={cn(l.id === active && "font-semibold")}>{layoutName(l, t)}</span>
+                </MenuItem>
+              ))}
+            </MenuGroup>
+            <MenuGroup label={t("workspace.thisLayout")}>{actions}</MenuGroup>
+          </Menu>
+        </div>
       )}
+      {asking?.kind === "new" && <NameDialog title={t("workspace.newLayout")} initial={t("workspace.untitled", { number: layouts.length + 1 })} onClose={close} onSave={addLayout} />}
+      {asking?.kind === "rename" && <NameDialog title={t("workspace.renameLayout")} initial={layoutName(asking.layout, t)} onClose={close} onSave={(name) => renameLayout(asking.layout.id, name)} />}
+      {asking?.kind === "delete" && <DeleteDialog layout={asking.layout} onClose={close} />}
     </nav>
   );
 }
-
-const themes: [Theme, Key, typeof Sun][] = [
-  ["light", "workspace.light", Sun],
-  ["dark", "workspace.dark", Moon],
-  ["system", "workspace.system", SunMoon],
-];
-
-const exportMine = async () => {
-  try {
-    download("my-games.pgn", await api.exportGames({ source: "mine", filter: {} }));
-  } catch (e) {
-    fail(e);
-  }
-};
 
 const menu = (label: string) => (
   <Button variant="plainBar" className="px-2">
@@ -134,18 +195,106 @@ const menu = (label: string) => (
   </Button>
 );
 
-export function Bar() {
+/** While a window is dragged, the right end of the bar becomes the way into its own browser window. */
+function DetachTarget() {
+  const { t } = useI18n();
+  const [over, setOver] = useState(false);
+  const drop = (e: DragEvent) => {
+    e.preventDefault();
+    const { dragging } = view.get();
+    view.set({ dragging: null });
+    if (dragging) void detach(dragging);
+  };
+  return (
+    <div className="flex shrink-0 animate-in items-center gap-3 duration-150 fade-in">
+      <span className="text-bar-foreground/75 max-lg:hidden">{t("workspace.dragCancel")}</span>
+      <div
+        onDragEnter={(e) => (e.preventDefault(), setOver(true))}
+        onDragOver={(e) => e.preventDefault()}
+        onDragLeave={() => setOver(false)}
+        onDrop={drop}
+        className={cn("flex h-8 items-center gap-2 rounded-lg border border-dashed border-tag px-3 font-semibold transition-colors [&_*]:pointer-events-none [&_svg]:size-3.5", over && "bg-tag/30")}
+      >
+        <PictureInPicture2 />
+        {t("workspace.dropDetach")}
+      </div>
+    </div>
+  );
+}
+
+function AddWindow() {
   const { t } = useI18n();
   const engines = useEngines().data ?? [];
+  return (
+    <Menu
+      trigger={
+        <Button data-tour="add" variant="bar">
+          {t("workspace.add")}
+          <ChevronDown />
+        </Button>
+      }
+    >
+      <MenuGroup label={t("workspace.engines")}>
+        <div className="max-h-56 overflow-auto">
+          {engines.map((e) => (
+            <MenuItem key={e.id} onClick={() => addEngine(e)}>
+              <Chip kind={e.family} />
+              {e.name}
+            </MenuItem>
+          ))}
+        </div>
+      </MenuGroup>
+      <MenuGroup label={t("workspace.windows")}>
+        {addable.map((kind) => (
+          <MenuItem key={kind} onClick={() => addWindow(kind)}>
+            {t(`workspace.kind.${kind}` as Key)}
+          </MenuItem>
+        ))}
+      </MenuGroup>
+    </Menu>
+  );
+}
+
+function Status() {
+  const { t } = useI18n();
   const detached = view.use((s) => s.detached);
+  const blocked = view.use((s) => s.blocked.length);
+  const online = session.use((s) => s.online);
+  return (
+    <>
+      {!online && (
+        <span role="alert" title={t("workspace.offline")} className="flex items-center gap-1.5 rounded-md bg-cream px-2 py-1 font-medium text-wine [&_svg]:size-3.5">
+          <CloudOff />
+          <span className="max-lg:sr-only">{t("workspace.offlineShort")}</span>
+        </span>
+      )}
+      {blocked > 0 && (
+        <Button variant="bar" onClick={() => void reopenDetached()} title={t("workspace.reopen", { count: blocked })}>
+          <PictureInPicture2 />
+          <span className="max-xl:sr-only">{t("workspace.reopen", { count: blocked })}</span>
+        </Button>
+      )}
+      {detached > 0 && <span className="text-bar-foreground/75 max-xl:hidden">{t("workspace.detached", { count: detached })}</span>}
+    </>
+  );
+}
+
+export function Bar() {
+  const { t, language } = useI18n();
   const theme = session.use((s) => s.theme);
-  const language = useI18n().language;
-  const edited = session.use((s) => !!s.layouts.find((l) => l.id === s.active)?.working);
+  const edited = session.use((s) => !!s.layouts.find((l) => l.id === s.active)?.edited);
   const page = view.use((s) => s.page);
+  const dragging = view.use((s) => !!s.dragging);
   const board = () => state.get().active;
   return (
     <header className="flex h-11 shrink-0 items-center gap-3 px-3 text-bar-foreground">
-      <button type="button" aria-label={t("workspace.home")} onClick={() => view.set({ page: "home" })} className="cursor-pointer rounded-md px-1 py-1 outline-none focus-visible:ring-2 focus-visible:ring-bar-foreground">
+      <button
+        type="button"
+        aria-label={t("workspace.home")}
+        title={t("workspace.home")}
+        onClick={() => view.set({ page: "home" })}
+        className="cursor-pointer rounded-md px-1 py-1 outline-none focus-visible:ring-2 focus-visible:ring-bar-foreground"
+      >
         <Lockup />
       </button>
       <div className="flex">
@@ -158,7 +307,7 @@ export function Bar() {
         <Menu trigger={menu(t("workspace.game"))}>
           <MenuItem onClick={() => newGame()}>{t("workspace.newGame")}</MenuItem>
           <MenuItem onClick={() => openDialog({ type: "setup", board: board() })}>{t("workspace.setup")}</MenuItem>
-          <MenuItem hint={`${MOD}S`} onClick={() => openDialog({ type: "save", board: board() })}>
+          <MenuItem hint={hintOf("save")} onClick={() => openDialog({ type: "save", board: board() })}>
             {t("workspace.saveGame")}
           </MenuItem>
           <MenuItem onClick={() => void copyPgn(board())}>{t("workspace.copyPgn")}</MenuItem>
@@ -180,47 +329,32 @@ export function Bar() {
               </MenuItem>
             ))}
           </MenuGroup>
+          <MenuGroup label={t("workspace.help")}>
+            <MenuItem hint={hintOf("help")} onClick={() => showOverlay("shortcuts")}>
+              {t("palette.shortcuts")}
+            </MenuItem>
+            <MenuItem onClick={startTour}>{t("palette.tour")}</MenuItem>
+          </MenuGroup>
         </Menu>
       </div>
       <Layouts />
-      <div className="ml-auto flex shrink-0 items-center gap-2">
-        {detached > 0 && <span className="text-bar-foreground/75 max-lg:hidden">{t("workspace.detached", { count: detached })}</span>}
-        <Button variant="bar" onClick={() => togglePalette(true)} aria-label={t("workspace.search")} title={t("workspace.search")}>
-          <Search />
-          <span className="text-[11px] opacity-70">{MOD}K</span>
-        </Button>
-        <Menu
-          trigger={
-            <Button variant="bar" className="max-md:hidden">
-              {t("workspace.add")}
-              <ChevronDown />
+      {dragging ? (
+        <DetachTarget />
+      ) : (
+        <div className="flex shrink-0 items-center gap-2">
+          <Status />
+          {edited && page === "workspace" && (
+            <Button variant="bar" className="max-xl:hidden" onClick={saveLayout}>
+              {t("workspace.saveLayout")}
             </Button>
-          }
-        >
-          <MenuGroup label={t("workspace.engines")}>
-            <div className="max-h-56 overflow-auto">
-              {engines.map((e) => (
-                <MenuItem key={e.id} onClick={() => openPanel("engine", { engine: e.id, running: true, ...(e.kind === "search" && { depth: 24, threads: 2, lines: 3 }) })}>
-                  <Chip kind={e.family} />
-                  {e.name}
-                </MenuItem>
-              ))}
-            </div>
-          </MenuGroup>
-          <MenuGroup label={t("workspace.windows")}>
-            {addable.map((kind) => (
-              <MenuItem key={kind} onClick={() => openPanel(kind, kind === "explorer" || kind === "atlas" ? { source: "broadcasts" } : {})}>
-                {t(`workspace.kind.${kind}` as Key)}
-              </MenuItem>
-            ))}
-          </MenuGroup>
-        </Menu>
-        {edited && page === "workspace" && (
-          <Button variant="bar" className="max-lg:hidden" onClick={saveLayout}>
-            {t("workspace.saveLayout")}
+          )}
+          <Button data-tour="search" variant="bar" onClick={() => showOverlay("palette")} aria-label={t("workspace.search")} title={t("workspace.search")}>
+            <Search />
+            <span className="text-[11px] opacity-75">{hintOf("palette")}</span>
           </Button>
-        )}
-      </div>
+          <AddWindow />
+        </div>
+      )}
     </header>
   );
 }

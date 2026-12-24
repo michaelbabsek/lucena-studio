@@ -27,6 +27,9 @@ interface Done {
   undo: () => Promise<unknown>;
 }
 
+/** The setting shared with the training window: a list of spellings, or a single name. */
+const names = (value: unknown) => (Array.isArray(value) ? value.filter((n) => typeof n === "string").join("; ") : typeof value === "string" ? value : "");
+
 export default function RepertoirePanel({ params, update }: PanelProps) {
   const { t } = useI18n();
   const options = params.options ?? {};
@@ -36,7 +39,7 @@ export default function RepertoirePanel({ params, update }: PanelProps) {
   const setting = useRemote("player", () => api.setting<unknown>("player"));
   const sources = useSources();
   const color: Side = text("color") === "black" ? "black" : "white";
-  const player = text("player", typeof setting.data === "string" ? setting.data : "");
+  const player = text("player", names(setting.data));
   const source = text("source", "mine");
   const collection = options.collection ? Number(options.collection) : undefined;
   const reference = sources.data?.find((s) => s.id === options.reference)?.id ?? sources.data?.[0]?.id;

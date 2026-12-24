@@ -1,11 +1,12 @@
 // Layouts, boards and preferences, kept on the server so that every browser shows the same workspace.
-import type { SerializedDockview } from "dockview-react";
+import type { DockviewApi, SerializedDockview } from "dockview-react";
 import { api } from "@/lib/api";
 import * as game from "@/lib/game";
-import { currentLanguage, setLanguage, text } from "@/lib/i18n";
-import { type Board, notify, state } from "@/lib/state";
+import { currentLanguage, languages, setLanguage, text } from "@/lib/i18n";
+import { type Board, notify, refresh, state } from "@/lib/state";
 import { createStore } from "@/lib/store";
 import { getDock, view } from "./dock";
+import { type Outline, outline, sameOutline } from "./outline";
 import { type TemplateId, templates } from "./templates";
 
 export interface Layout {
@@ -13,17 +14,26 @@ export interface Layout {
   /** Own name; template layouts use the translated template name until renamed. */
   name?: string;
   template?: TemplateId;
-  /** The state "Discard changes" goes back to. */
+  /** The state "Discard changes" goes back to. A template layout has none until the user saves it. */
   saved?: SerializedDockview;
+  /** The state on screen, kept for the next start. */
   working?: SerializedDockview;
+  /** What `working` is compared with. */
+  base?: Outline;
+  edited?: boolean;
 }
 
 export type Theme = "system" | "light" | "dark";
+/** Something chosen in the command palette: a command by id, or a stored game with its names. */
+export type Recent = { command: string } | { source: string; game: number; label: string; detail: string };
 interface Session {
   layouts: Layout[];
   active: string;
   theme: Theme;
+  recent: Recent[];
   loaded: boolean;
+  /** False while the server does not answer. Changes then wait in this window. */
+  online: boolean;
 }
 interface SavedBoard {
   pgn: string;
@@ -36,53 +46,89 @@ interface Saved {
   layouts: Layout[];
   active: string;
   theme: Theme;
+  recent?: Recent[];
   language: string;
   boards: Record<number, SavedBoard>;
   activeBoard: number;
 }
 
 const initial = (): Layout[] => (Object.keys(templates) as TemplateId[]).map((id) => ({ id, template: id }));
-export const session = createStore<Session>({ layouts: initial(), active: "analyse", theme: "system", loaded: false });
+export const session = createStore<Session>({ layouts: initial(), active: "analyse", theme: "system", recent: [], loaded: false, online: true });
 
 export const layoutName = (layout: Layout, t = text) =>
   layout.name ?? (layout.template ? t(templates[layout.template].name) : layout.id);
 
 let timer: ReturnType<typeof setTimeout> | undefined;
-let complained = false;
+let pending = false;
+/** The page is closing: detached windows go away now, which is no change by the user. */
+let leaving = false;
+
 /** Saves soon; several changes in a row become one request. */
 export function touch() {
   if (!session.get().loaded) return;
+  pending = true;
   clearTimeout(timer);
   timer = setTimeout(save, 600);
 }
 
-async function save() {
-  const { layouts, active, theme } = session.get();
+function snapshot(): Saved {
+  const { layouts, active, theme, recent } = session.get();
   const { boards, active: activeBoard } = state.get();
   const pack = (b: Board): SavedBoard => ({ pgn: game.toPgn(b.tree), path: [...b.path], flipped: b.flipped, stored: b.stored, dirty: b.dirty });
-  const value: Saved = {
+  return {
     layouts,
     active,
     theme,
+    recent,
     language: currentLanguage(),
     activeBoard,
     boards: Object.fromEntries(Object.entries(boards).map(([id, b]) => [id, pack(b)])),
   };
+}
+
+async function save() {
+  pending = false;
   try {
-    await api.saveSetting("workspace", value);
-    complained = false;
+    await api.saveSetting("workspace", snapshot());
+    if (!session.get().online) reconnected();
   } catch {
-    if (!complained) notify(text("workspace.offline"), true);
-    complained = true;
+    pending = true;
+    session.set({ online: false });
+    timer = setTimeout(save, 3000);
   }
 }
 
+function reconnected() {
+  session.set({ online: true });
+  refresh();
+  notify(text("workspace.online"));
+}
+
+/** A closing page can only finish small requests that are marked to outlive it. */
+const KEEPALIVE_LIMIT = 60_000;
+function leave() {
+  leaving = true;
+  // Closing can still be cancelled in a dialog of the browser.
+  setTimeout(() => (leaving = false), 1000);
+  if (!pending) return;
+  clearTimeout(timer);
+  const body = JSON.stringify(snapshot());
+  const size = new Blob([body]).size;
+  void fetch("/api/settings/workspace", { method: "PUT", headers: { "content-type": "application/json" }, body, keepalive: size < KEEPALIVE_LIMIT }).catch(() => undefined);
+}
+
+/** Only the languages the app has; the first start follows the browser. */
+const browserLanguage = () => navigator.languages.map((l) => l.split("-")[0] ?? "").find((l) => l in languages) ?? "en";
+
 export async function load() {
-  let saved: Saved | null = null;
+  let saved: Saved | null;
   try {
     saved = await api.setting<Saved>("workspace");
   } catch {
-    notify(text("workspace.offline"), true);
+    // Starting without the saved workspace would overwrite it later, so wait for the server instead.
+    session.set({ online: false });
+    setTimeout(load, 1500);
+    return;
   }
   if (saved) {
     const boards: Record<number, Board> = {};
@@ -95,11 +141,13 @@ export async function load() {
     // Layouts added by a newer version appear at the end.
     const known = new Set(saved.layouts.map((l) => l.id));
     const layouts = saved.layouts.length ? saved.layouts : initial();
-    session.set({ layouts: known.size ? layouts : initial(), active: saved.active, theme: saved.theme });
-  }
+    session.set({ layouts: known.size ? layouts : initial(), active: saved.active, theme: saved.theme, recent: saved.recent ?? [] });
+  } else setLanguage(browserLanguage());
   applyTheme(session.get().theme);
-  session.set({ loaded: true });
+  session.set({ loaded: true, online: true });
   state.subscribe(watchBoards());
+  // Registered before Dockview's own listener, which puts detached windows back.
+  window.addEventListener("beforeunload", leave);
 }
 
 function watchBoards() {
@@ -129,34 +177,64 @@ export function changeLanguage(language: string) {
   touch();
 }
 
+export function remember(entry: Recent) {
+  const key = (r: Recent) => ("command" in r ? r.command : `${r.source}/${r.game}`);
+  session.set((s) => ({ recent: [entry, ...s.recent.filter((r) => key(r) !== key(entry))].slice(0, 6) }));
+  touch();
+}
+
 const change = (id: string, update: Partial<Layout>) => {
   session.set((s) => ({ layouts: s.layouts.map((l) => (l.id === id ? { ...l, ...update } : l)) }));
   touch();
 };
 const current = () => session.get().layouts.find((l) => l.id === session.get().active);
 
-/** True while a layout is being put on screen, so that this does not count as a change by the user. */
-let applying = false;
+/** While a layout is being put on screen, changes do not come from the user. */
+let applying: ReturnType<typeof setTimeout> | undefined;
 
 export function applyLayout(source: "working" | "saved" = "working") {
   const dock = getDock();
   const layout = current();
   if (!dock || !layout) return;
-  applying = true;
-  try {
-    const json = (source === "working" ? layout.working : undefined) ?? layout.saved;
-    dock.clear();
-    if (json) dock.fromJSON(json);
-    else if (layout.template) templates[layout.template].build(dock);
-  } catch {
-    // A layout from another version that no longer loads falls back to the template.
+  const json = (source === "working" ? layout.working : undefined) ?? layout.saved;
+  const build = () => {
     dock.clear();
     templates[layout.template ?? "analyse"].build(dock);
-  }
+  };
+  clearTimeout(applying);
   // Dockview reports its changes on later frames.
-  setTimeout(() => {
-    applying = false;
+  applying = setTimeout(() => {
+    applying = undefined;
+    // Windows that were opened meanwhile, for example from the start page, do count.
+    if (getDock() === dock && !json?.popoutGroups?.length && !sameOutline(outline(dock.toJSON()), applied)) layoutChanged();
   }, 300);
+  view.set({ blocked: [] });
+  try {
+    if (json) {
+      dock.clear();
+      dock.fromJSON(json);
+      void findBlocked(dock, json);
+    } else build();
+  } catch {
+    // A layout from another version that no longer loads falls back to the template.
+    build();
+  }
+  const applied = outline(dock.toJSON());
+  // An untouched template is its own saved state.
+  if (!json) change(layout.id, { base: applied, edited: false });
+}
+
+/** Browsers open windows only after a click, so detached ones may be missing after a reload. */
+async function findBlocked(dock: DockviewApi, json: SerializedDockview) {
+  const wanted = json.popoutGroups ?? [];
+  if (!wanted.length) return;
+  await dock.popoutRestorationPromise;
+  const blocked = wanted.flatMap(({ data, position }) => {
+    const panel = data?.views[0];
+    const found = panel && dock.getPanel(panel);
+    return found && found.api.location.type !== "popout" ? [{ panel, position: position ?? undefined }] : [];
+  });
+  if (getDock() === dock) view.set({ blocked });
 }
 
 export function openLayout(id: string) {
@@ -171,24 +249,30 @@ export function openLayout(id: string) {
 /** Called by the docking area whenever windows moved or changed. */
 export function layoutChanged() {
   const dock = getDock();
-  if (dock && !applying) change(session.get().active, { working: dock.toJSON() });
+  const layout = current();
+  if (!dock || !layout || applying || leaving) return;
+  const working = dock.toJSON();
+  change(layout.id, { working, edited: !layout.base || !sameOutline(outline(working), layout.base) });
 }
 
 export function saveLayout() {
   const dock = getDock();
-  if (dock) change(session.get().active, { saved: dock.toJSON(), working: undefined });
+  if (!dock) return;
+  const saved = dock.toJSON();
+  change(session.get().active, { saved, base: outline(saved), working: undefined, edited: false });
 }
 export function resetLayout() {
-  change(session.get().active, { working: undefined });
+  change(session.get().active, { working: undefined, edited: false });
   applyLayout("saved");
 }
 export function addLayout(name: string) {
   const dock = getDock();
   if (!dock) return;
   const id = crypto.randomUUID();
+  const saved = dock.toJSON();
   session.set((s) => ({
     // The old layout keeps its last saved state; the changes move to the new one.
-    layouts: [...s.layouts.map((l) => (l.id === s.active ? { ...l, working: undefined } : l)), { id, name, saved: dock.toJSON() }],
+    layouts: [...s.layouts.map((l) => (l.id === s.active ? { ...l, working: undefined, edited: false } : l)), { id, name, saved, base: outline(saved) }],
     active: id,
   }));
   touch();

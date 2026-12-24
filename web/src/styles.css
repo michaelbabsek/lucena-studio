@@ -55,6 +55,8 @@
   --font-sans: "Inter", system-ui, sans-serif;
   --font-display: "Inter Tight", "Inter", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  --color-wine: var(--wine);
+  --color-cream: var(--cream);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-bar-foreground: var(--bar-foreground);
@@ -83,15 +85,16 @@
 }
 
 @layer base {
+  /* No `font` shorthand with var(): browsers drop it when Dockview copies the rules into a detached window. */
   html, body, #root { height: 100%; }
-  body { margin: 0; overflow: hidden; background: var(--background); color: var(--foreground); font: 13px/18px var(--font-sans); letter-spacing: -0.006em; font-variant-numeric: tabular-nums lining-nums; -webkit-font-smoothing: antialiased; }
+  body { margin: 0; overflow: hidden; background: var(--background); color: var(--foreground); font-family: var(--font-sans); font-size: 13px; line-height: 18px; letter-spacing: -0.006em; font-variant-numeric: tabular-nums lining-nums; -webkit-font-smoothing: antialiased; }
   input, select, textarea { font: inherit; letter-spacing: inherit; }
   ::selection { background: var(--active); color: #2a0a0e; }
   * { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--muted-foreground) 45%, transparent) transparent; }
   @media (prefers-reduced-motion: reduce) { *, ::before, ::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; } }
 }
 
-@utility heading { font: 700 10.5px/14px var(--font-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted-foreground); }
+@utility heading { font-family: var(--font-mono); font-size: 10.5px; font-weight: 700; line-height: 14px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted-foreground); }
 @utility figurine { font-family: "Apple Symbols", "Noto Sans Symbols 2", "Segoe UI Symbol", "DejaVu Sans", sans-serif; font-size: 1.38em; line-height: 0; font-weight: 400; vertical-align: -0.04em; margin-right: 0.5px; }
 
 /* Docking: cards on the burgundy table. */
@@ -122,9 +125,22 @@
 }
 .dockview-theme-lucena .dv-groupview { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
 .dockview-theme-lucena .dv-groupview:has([data-board-active="true"]) { border-color: var(--active); box-shadow: 0 0 0 1.5px var(--active); }
-.dockview-theme-lucena .dv-tabs-and-actions-container { border-bottom: 1px solid var(--border); }
+.dockview-theme-lucena .dv-tabs-and-actions-container { container-type: inline-size; border-bottom: 1px solid var(--border); }
+.dv-popout-window.dockview-theme-lucena .dv-groupview { border: 0; border-radius: 0; }
 .dockview-theme-lucena .dv-tab { padding: 0; }
 .dockview-theme-lucena .dv-active-tab { box-shadow: 0 1px 0 var(--card); }
+/* Tabs give way with an ellipsis, the one in front last. The menu of the group lists them by name. */
+.dockview-theme-lucena .dv-tabs-container { flex: 0 1 auto; min-width: 0; }
+.dockview-theme-lucena .dv-tabs-container > .dv-tab { flex: 0 1 auto; min-width: 44px; }
+.dockview-theme-lucena .dv-tabs-container > .dv-active-tab { flex-shrink: 0.35; min-width: 64px; }
+
+/* Where a dragged window will land, with a sentence that says so (set in workspace.tsx). */
+.dockview-theme-lucena .dv-drop-target-anchor,
+.dockview-theme-lucena .dv-drop-target-selection { border-radius: var(--radius); overflow: hidden; color: var(--foreground); }
+.dockview-theme-lucena .dv-tabs-and-actions-container .dv-drop-target-selection { border-radius: 7.5px; }
+.dockview-theme-lucena .dv-drop-target-container .dv-drop-target-anchor::after,
+.dockview-theme-lucena .dv-drop-target-selection::after { content: var(--drop-label, ""); display: grid; height: 100%; place-content: center; padding: 8px; text-align: center; font-weight: 700; text-wrap: balance; }
+.dockview-theme-lucena .dv-resize-container { border: 0; border-radius: var(--radius); background: transparent; }
 
 /* Board */
 cg-board { background: conic-gradient(var(--square-dark) 25%, var(--square-light) 0 50%, var(--square-dark) 0 75%, var(--square-light) 0) 0 0 / 25% 25%; }
@@ -134,4 +150,4 @@ cg-board square.move-dest { background: radial-gradient(#2a0a0e66 21%, transpare
 cg-board square.move-dest:hover { background: #59000a40; }
 cg-board square.oc.move-dest { background: radial-gradient(transparent 0 78%, #2a0a0e66 79%); }
 cg-board square.check { background: radial-gradient(ellipse at center, #d3150b 0%, #d3150baa 35%, transparent 89%); }
-.cg-wrap coords { font: 600 10px/1 var(--font-sans); color: #2a0a0e; opacity: 0.8; }
+.cg-wrap coords { font-family: var(--font-sans); font-size: 10px; font-weight: 600; line-height: 1; color: #2a0a0e; opacity: 0.8; }
