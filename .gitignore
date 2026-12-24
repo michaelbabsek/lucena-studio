@@ -1,0 +1,10 @@
+/result*
+target/
+node_modules/
+dist/
+.direnv/
+test-results/
+playwright-report/
+web/public/fonts/
+*.sqlite*
+.DS_Store

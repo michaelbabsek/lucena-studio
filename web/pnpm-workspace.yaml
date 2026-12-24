@@ -1,0 +1,7 @@
+# Supply-chain settings: a release has to be a week old, no install scripts, no git or tarball dependencies.
+minimumReleaseAge: 10080
+strictDepBuilds: true
+allowBuilds:
+  fsevents: false
+blockExoticSubdeps: true
+savePrefix: ""

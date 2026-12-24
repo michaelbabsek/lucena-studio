@@ -1,0 +1,38 @@
+# Frontend bundle. `passthru.e2e` holds the browser tests with their dependencies.
+{ lib, stdenvNoCC, nodejs_24, pnpm_11, fetchPnpmDeps, pnpmConfigHook, fonts, version }:
+let
+  pnpm = pnpm_11;
+in
+stdenvNoCC.mkDerivation (final: {
+  pname = "lucena-web";
+  inherit version;
+  src = lib.fileset.toSource {
+    root = ../web;
+    fileset = lib.fileset.difference ../web (lib.fileset.unions [
+      (lib.fileset.maybeMissing ../web/node_modules)
+      (lib.fileset.maybeMissing ../web/dist)
+      (lib.fileset.maybeMissing ../web/public/fonts)
+      (lib.fileset.maybeMissing ../web/test-results)
+    ]);
+  };
+  pnpmDeps = fetchPnpmDeps {
+    inherit (final) pname version src;
+    inherit pnpm;
+    fetcherVersion = 5;
+    hash = lib.fakeHash;
+  };
+  nativeBuildInputs = [ nodejs_24 pnpm pnpmConfigHook ];
+  preBuild = "mkdir -p public && cp -r ${fonts} public/fonts";
+  buildPhase = "runHook preBuild; pnpm run typecheck; pnpm run build; runHook postBuild";
+  doCheck = true;
+  checkPhase = "runHook preCheck; pnpm run test; runHook postCheck";
+  installPhase = "runHook preInstall; cp -r dist $out; runHook postInstall";
+
+  passthru.e2e = final.finalPackage.overrideAttrs {
+    pname = "lucena-web-e2e";
+    buildPhase = "true";
+    doCheck = false;
+    installPhase = "mkdir $out && cp -r e2e playwright.config.ts package.json node_modules $out/";
+    dontFixup = true;
+  };
+})

@@ -1,0 +1,62 @@
+import { act, renderHook } from "@testing-library/react";
+import { beforeEach, expect, it, vi } from "vitest";
+import { formatScore, mergeLines, useEngine, whiteShare } from "./engine";
+
+class FakeSocket {
+  static OPEN = 1;
+  static all: FakeSocket[] = [];
+  readyState = 1;
+  sent: { id: number; moves: string[] }[] = [];
+  onopen?: () => void;
+  onmessage?: (m: { data: string }) => void;
+  onclose?: () => void;
+  closed = false;
+  constructor(readonly url: string) {
+    FakeSocket.all.push(this);
+  }
+  send(text: string) {
+    this.sent.push(JSON.parse(text));
+  }
+  close() {
+    this.closed = true;
+  }
+  reply(value: unknown) {
+    act(() => this.onmessage?.({ data: JSON.stringify(value) }));
+  }
+}
+
+beforeEach(() => {
+  FakeSocket.all = [];
+  vi.stubGlobal("WebSocket", FakeSocket);
+  vi.useFakeTimers();
+});
+
+const line = (rank: number, cp: number) => ({ rank, depth: 1, cp, mate: null, nps: null, nodes: null, pv: ["e2e4"] });
+const request = (fen: string) => ({ fen, moves: [fen], lines: 2, threads: 1 });
+
+it("ignores results of an earlier position and stops the process", () => {
+  const { result, rerender } = renderHook(({ fen, on }) => useEngine("stockfish", on, request(fen)), { initialProps: { fen: "a", on: true } });
+  const ws = FakeSocket.all[0]!;
+  act(() => ws.onopen?.());
+  ws.reply({ type: "info", id: 1, lines: [line(1, 10)] });
+  expect(result.current.analysis).toMatchObject({ fen: "a", lines: [{ cp: 10 }] });
+  // Three quick changes lead to a single new search.
+  for (const fen of ["b", "c", "d"]) rerender({ fen, on: true });
+  act(() => vi.advanceTimersByTime(200));
+  expect(ws.sent.map((s) => s.moves)).toEqual([["a"], ["d"]]);
+  ws.reply({ type: "info", id: 1, lines: [line(1, 99)] });
+  expect(result.current.analysis.lines[0]?.cp).toBe(10);
+  ws.reply({ type: "info", id: 2, lines: [line(1, 5)] });
+  expect(result.current.analysis).toMatchObject({ fen: "d", lines: [{ cp: 5 }] });
+  rerender({ fen: "d", on: false });
+  expect(ws.closed).toBe(true);
+  expect(FakeSocket.all).toHaveLength(1);
+});
+
+it("merges and formats", () => {
+  expect(mergeLines([line(1, 1), line(3, 3)], [line(2, 2)], 2).map((l) => l.rank)).toEqual([1, 2]);
+  expect([{ cp: 22, mate: null }, { cp: -5, mate: null }, { cp: 0, mate: null }, { cp: null, mate: -3 }].map(formatScore)).toEqual(["+0.22", "−0.05", "0.00", "−#3"]);
+  expect(whiteShare(0, null)).toBe(50);
+  expect(whiteShare(null, -1)).toBe(0);
+  expect(whiteShare(300, null)).toBeGreaterThan(70);
+});

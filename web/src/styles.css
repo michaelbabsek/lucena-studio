@@ -1,0 +1,137 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "dockview-react/dist/styles/dockview.css";
+@import "@lichess-org/chessground/assets/chessground.base.css";
+@import "@lichess-org/chessground/assets/chessground.cburnett.css";
+
+@font-face { font-family: "Inter"; src: url("/fonts/Inter.woff2") format("woff2"); font-weight: 100 900; }
+@font-face { font-family: "Inter Tight"; src: url("/fonts/InterTight.woff2") format("woff2"); font-weight: 100 900; }
+@font-face { font-family: "JetBrains Mono"; src: url("/fonts/JetBrainsMono-Bold.woff2") format("woff2"); font-weight: 700; }
+
+/* Brand: burgundy #59000A and cream #F3ECDF from the club logo. The --data-* colours are computed to stay
+   apart from each other in both schemes, also with colour vision deficiency. Do not adjust them by eye. */
+:root {
+  color-scheme: light dark;
+  --wine: #59000a;
+  --cream: #f3ecdf;
+  --bar-foreground: #f3ecdf;
+  --background: #59000a;
+  --foreground: light-dark(#2a0a0e, #f3ecdf);
+  --card: light-dark(#fbf7ef, #2a0a10);
+  --muted: light-dark(#f3ecdf, #35121a);
+  --muted-foreground: light-dark(#73565a, #c6a9a4);
+  --border: light-dark(#ddd0bb, #6a3038);
+  --primary: light-dark(#59000a, #f3ecdf);
+  --primary-foreground: light-dark(#f3ecdf, #59000a);
+  --destructive: light-dark(#a3231b, #ef8f80);
+  --destructive-foreground: light-dark(#ffffff, #2a0a10);
+  --good: light-dark(#1d6b4f, #7fcfa9);
+  --ring: light-dark(#59000a, #f3ecdf);
+  --selected: color-mix(in srgb, var(--primary) 13%, var(--card));
+  --active: light-dark(#e9b949, #f3ecdf);
+  --tag: #e3b7ae;
+  --tag-foreground: #2a0a0e;
+  --radius: 12px;
+  --data-stockfish: light-dark(#20947d, #2d8e6b);
+  --data-stockfish-ink: #1a0205;
+  --data-maia: light-dark(#aa5910, #c25518);
+  --data-maia-ink: #ffffff;
+  --data-lc0: light-dark(#862976, #c470b3);
+  --data-lc0-ink: light-dark(#ffffff, #1a0205);
+  --data-masters: light-dark(#1162b9, #30a3f4);
+  --data-masters-ink: light-dark(#ffffff, #1a0205);
+  --data-lichess: light-dark(#a976dd, #6857d1);
+  --data-lichess-ink: light-dark(#1a0205, #ffffff);
+  --win: #ffffff;
+  --draw: #c9b6ab;
+  --loss: #2a0a0e;
+  --square-light: light-dark(#f3ecdf, #dccfbc);
+  --square-dark: light-dark(#b98a8a, #99676a);
+}
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
+
+@theme inline {
+  --font-sans: "Inter", system-ui, sans-serif;
+  --font-display: "Inter Tight", "Inter", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-bar-foreground: var(--bar-foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--foreground);
+  --color-popover: var(--card);
+  --color-popover-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-input: var(--border);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-good: var(--good);
+  --color-ring: var(--ring);
+  --color-selected: var(--selected);
+  --color-active: var(--active);
+  --color-tag: var(--tag);
+  --color-tag-foreground: var(--tag-foreground);
+  --radius-sm: 5px;
+  --radius-md: 7.5px;
+  --radius-lg: 10px;
+  --radius-xl: var(--radius);
+}
+
+@layer base {
+  html, body, #root { height: 100%; }
+  body { margin: 0; overflow: hidden; background: var(--background); color: var(--foreground); font: 13px/18px var(--font-sans); letter-spacing: -0.006em; font-variant-numeric: tabular-nums lining-nums; -webkit-font-smoothing: antialiased; }
+  input, select, textarea { font: inherit; letter-spacing: inherit; }
+  ::selection { background: var(--active); color: #2a0a0e; }
+  * { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--muted-foreground) 45%, transparent) transparent; }
+  @media (prefers-reduced-motion: reduce) { *, ::before, ::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; } }
+}
+
+@utility heading { font: 700 10.5px/14px var(--font-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted-foreground); }
+@utility figurine { font-family: "Apple Symbols", "Noto Sans Symbols 2", "Segoe UI Symbol", "DejaVu Sans", sans-serif; font-size: 1.38em; line-height: 0; font-weight: 400; vertical-align: -0.04em; margin-right: 0.5px; }
+
+/* Docking: cards on the burgundy table. */
+.dockview-theme-lucena {
+  --dv-background-color: transparent;
+  --dv-group-view-background-color: var(--card);
+  --dv-tabs-and-actions-container-background-color: var(--muted);
+  --dv-tabs-and-actions-container-height: 31px;
+  --dv-tabs-and-actions-container-font-size: 13px;
+  --dv-tab-font-size: 13px;
+  --dv-activegroup-visiblepanel-tab-background-color: var(--card);
+  --dv-activegroup-visiblepanel-tab-color: var(--foreground);
+  --dv-inactivegroup-visiblepanel-tab-background-color: var(--card);
+  --dv-inactivegroup-visiblepanel-tab-color: var(--foreground);
+  --dv-activegroup-hiddenpanel-tab-background-color: transparent;
+  --dv-activegroup-hiddenpanel-tab-color: var(--muted-foreground);
+  --dv-inactivegroup-hiddenpanel-tab-background-color: transparent;
+  --dv-inactivegroup-hiddenpanel-tab-color: var(--muted-foreground);
+  --dv-tab-divider-color: var(--border);
+  --dv-separator-border: transparent;
+  --dv-sash-color: transparent;
+  --dv-active-sash-color: color-mix(in srgb, var(--tag) 70%, transparent);
+  --dv-drag-over-background-color: color-mix(in srgb, var(--tag) 30%, transparent);
+  --dv-drag-over-border: 2px dashed var(--tag);
+  --dv-icon-hover-background-color: var(--border);
+  --dv-floating-box-shadow: 0 14px 34px #1a020588;
+  --dv-scrollbar-background-color: color-mix(in srgb, var(--muted-foreground) 45%, transparent);
+}
+.dockview-theme-lucena .dv-groupview { border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+.dockview-theme-lucena .dv-groupview:has([data-board-active="true"]) { border-color: var(--active); box-shadow: 0 0 0 1.5px var(--active); }
+.dockview-theme-lucena .dv-tabs-and-actions-container { border-bottom: 1px solid var(--border); }
+.dockview-theme-lucena .dv-tab { padding: 0; }
+.dockview-theme-lucena .dv-active-tab { box-shadow: 0 1px 0 var(--card); }
+
+/* Board */
+cg-board { background: conic-gradient(var(--square-dark) 25%, var(--square-light) 0 50%, var(--square-dark) 0 75%, var(--square-light) 0) 0 0 / 25% 25%; }
+cg-board square.last-move { background: #e9b94980; }
+cg-board square.selected { background: #59000a59; }
+cg-board square.move-dest { background: radial-gradient(#2a0a0e66 21%, transparent 22%); }
+cg-board square.move-dest:hover { background: #59000a40; }
+cg-board square.oc.move-dest { background: radial-gradient(transparent 0 78%, #2a0a0e66 79%); }
+cg-board square.check { background: radial-gradient(ellipse at center, #d3150b 0%, #d3150baa 35%, transparent 89%); }
+.cg-wrap coords { font: 600 10px/1 var(--font-sans); color: #2a0a0e; opacity: 0.8; }
