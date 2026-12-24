@@ -1,11 +1,8 @@
 # Web fonts, all under the SIL Open Font License 1.1.
-{ runCommand, fetchurl, woff2, inter, jetbrains-mono }:
+{ lib, runCommand, fetchurl, woff2, inter, jetbrains-mono }:
 let
-  interTight = fetchurl {
-    name = "InterTight-wght.ttf";
-    url = "https://raw.githubusercontent.com/google/fonts/0b58fb370093f9a9f4ff785d94405710b79de67c/ofl/intertight/InterTight%5Bwght%5D.ttf";
-    hash = "sha256-uBtz3LZN88IwyrreffbFdzv4YyM/JMnuUQh1GfH4i28=";
-  };
+  sources = lib.importJSON ../data/sources.json;
+  interTight = fetchurl (removeAttrs (lib.findFirst (f: f.installAs == "InterTight.woff2") null sources.fonts) [ "installAs" ]);
 in
 runCommand "lucena-fonts" { nativeBuildInputs = [ woff2 ]; } ''
   mkdir -p work $out

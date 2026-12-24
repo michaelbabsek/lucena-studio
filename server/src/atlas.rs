@@ -22,7 +22,7 @@ use shakmaty::{Chess, Position, uci::UciMove};
 use crate::{
     api::{App, Opening, Reply, blocking},
     chess,
-    store::{Filter, Store, StoreError},
+    store::{Filter, OWN, Store, StoreError},
 };
 
 /// Openings end well before this; it bounds the memory per game to 128 bytes.
@@ -154,9 +154,11 @@ impl Cache {
 }
 
 fn signature(c: &Connection) -> Result<Signature, StoreError> {
-    let sql = "SELECT count(*), ifnull(max(id), 0), ifnull(sum(fingerprint & 0xffffffff), 0),
-                 ifnull(sum(ifnull(white_elo, 0) * 7 + ifnull(black_elo, 0)), 0) FROM game";
-    Ok(c.query_row(sql, [], |r| Ok([r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?]))?)
+    let sql = format!(
+        "SELECT count(*), ifnull(max(id), 0), ifnull(sum(fingerprint & 0xffffffff), 0),
+           ifnull(sum(ifnull(white_elo, 0) * 7 + ifnull(black_elo, 0)), 0) FROM game WHERE {OWN}"
+    );
+    Ok(c.query_row(&sql, [], |r| Ok([r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?]))?)
 }
 
 struct Game {
@@ -189,7 +191,8 @@ impl Games {
     fn load(c: &Connection) -> Result<Self, StoreError> {
         let mut out = Self { list: Vec::new(), moves: Vec::new() };
         let mut q = c.prepare(&format!(
-            "SELECT id, start_fen, result, min(ifnull(white_elo, 0), ifnull(black_elo, 0)), substr(moves, 1, {}) FROM game",
+            "SELECT id, start_fen, result, min(ifnull(white_elo, 0), ifnull(black_elo, 0)), substr(moves, 1, {}) FROM game
+             WHERE {OWN}",
             MAX_PLIES * 2
         ))?;
         let mut rows = q.query([])?;
@@ -241,19 +244,29 @@ impl Games {
     fn reaching(&self, store: &Store, root: &Chess, chosen: Option<&Vec<bool>>) -> Result<Vec<(usize, usize)>, StoreError> {
         let key = chess::key(root);
         let games = self.list.iter().enumerate().filter(|(i, _)| chosen.is_none_or(|c| c[*i]));
-        if key == chess::key(&Chess::default()) {
-            return Ok(games.filter(|(_, g)| g.start.is_none()).map(|(i, _)| (i, 0)).collect());
-        }
-        let ids = store.read(|c| {
-            let mut q = c.prepare_cached("SELECT game FROM position WHERE hash = ?")?;
-            Ok(q.query_map([key], |r| r.get(0))?.collect::<rusqlite::Result<HashSet<i64>>>()?)
-        })?;
+        let at_start = key == chess::key(&Chess::default());
+        // Every game begins at the start, except the ones with a position of their own; reference databases have none.
+        let ids = if at_start && self.list.iter().all(|g| g.start.is_none()) {
+            HashSet::new()
+        } else {
+            store.read(|c| {
+                let mut q = c.prepare_cached("SELECT game FROM position WHERE hash = ?")?;
+                Ok(q.query_map([key], |r| r.get(0))?.collect::<rusqlite::Result<HashSet<i64>>>()?)
+            })?
+        };
         let mut out = Vec::with_capacity(ids.len());
         // Positions along the previous game; the next one only replays what differs.
         let mut start: Option<&Option<Box<str>>> = None;
         let mut played: &[u16] = &[];
         let mut positions: Vec<(Chess, i64)> = Vec::new();
-        for (i, g) in games.filter(|(_, g)| ids.contains(&g.id)) {
+        for (i, g) in games {
+            if at_start && g.start.is_none() {
+                out.push((i, 0));
+                continue;
+            }
+            if !ids.contains(&g.id) {
+                continue;
+            }
             let moves = self.moves(g);
             if start == Some(&g.start) {
                 let shared = played.iter().zip(moves).take_while(|(a, b)| a == b).count();
@@ -276,7 +289,8 @@ impl Games {
                 positions.push((next, k));
                 ply = (k == key).then_some(done + 1);
             }
-            out.extend(ply.map(|p| (i, p)));
+            // Reached only after the moves kept here: the game counts, its next move is unknown.
+            out.push((i, ply.unwrap_or(moves.len())));
         }
         Ok(out)
     }
@@ -432,6 +446,40 @@ mod tests {
         assert_eq!(first, [("d4", [1, 0, 1], Some(2)), ("c4", [0, 1, 0], Some(1))]);
         let king = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1";
         assert_eq!(picture(&store, king, &query(None, None)).games, [0; 3], "unfinished games have no result");
+        std::fs::remove_dir_all(dir).ok();
+    }
+
+    #[test]
+    fn totals_agree_with_the_explorer_and_leave_out_demo_games() {
+        let (dir, store) = store("totals");
+        let from_start = "[FEN \"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1\"]\n\n1. d4 1-0\n\n";
+        // Knights go back and forth, so that the last move comes long after the moves the atlas keeps.
+        let long = format!("1. d4 d5 {} e6 1-0\n\n", "Nf3 Nf6 Ng1 Ng8 ".repeat(20) + "e3");
+        let add = |folder, pgn: &str| {
+            let games: Vec<_> = pgn::read_all(pgn).into_iter().map(|g| g.unwrap()).collect();
+            store.insert(folder, &games, false).unwrap();
+        };
+        add(1, &format!("{from_start}{long}"));
+        let demo = store.create_collection("Demo", None).unwrap();
+        store.mark_sample(demo).unwrap();
+        add(demo, "[White \"B\"]\n\n1. d4 Nf6 1-0\n");
+        let mut found = Vec::new();
+        for line in ["", "d4", "d4 Nf6 c4 e6 Nf3", "d4 Nf6", "d4 d5 e3 e6", "e4"] {
+            let game = pgn::read_all(&format!("{line} *")).remove(0);
+            let key = |pos: &Chess| chess::to_fen(pos);
+            let mut pos = Chess::default();
+            for code in game.map(|g| g.moves).unwrap_or_default() {
+                pos.play_unchecked(chess::decode(code).unwrap().to_move(&pos).unwrap());
+            }
+            for player in [None, Some("B")] {
+                let q = query(player, None);
+                let filter = q.player().unwrap_or_default();
+                let explorer = store.explorer(&key(&pos), &filter).unwrap().total;
+                assert_eq!(i64::from(total(picture(&store, &key(&pos), &q).games)), explorer, "{line} {player:?}");
+                found.push(explorer);
+            }
+        }
+        assert_eq!(found, [5, 2, 4, 1, 2, 2, 2, 1, 1, 0, 0, 0]);
         std::fs::remove_dir_all(dir).ok();
     }
 

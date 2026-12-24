@@ -18,7 +18,7 @@ use crate::{
     analysis::{self, Evaluation},
     api::{App, Failure, Reply, bad, blocking},
     chess,
-    store::StoreError,
+    store::{OWN, StoreError},
 };
 
 pub fn routes() -> Router<App> {
@@ -201,9 +201,10 @@ type Games = Vec<(i64, Vec<u16>)>;
 fn leaves_book(c: &Connection, positions: &[Chess], moves: &[u16]) -> Result<Book, StoreError> {
     // Precomputed totals exist only for positions with very many games, so the join below stays small.
     let mut totals = c.prepare_cached("SELECT mv, white + draws + black FROM explorer WHERE hash = ?")?;
-    let mut reached = c.prepare_cached(
-        "SELECT g.id, p.mv, g.moves FROM position p JOIN game g ON g.id = p.game WHERE p.hash = ? ORDER BY p.game DESC LIMIT 2000",
-    )?;
+    let mut reached = c.prepare_cached(&format!(
+        "SELECT g.id, p.mv, g.moves FROM position p JOIN game g ON g.id = p.game
+         WHERE p.hash = ? AND {OWN} ORDER BY p.game DESC LIMIT 2000"
+    ))?;
     let own = chess::pack(moves);
     // Reference databases index only the first moves of each game. Past that, the last companions are followed directly.
     let mut companions: Games = Vec::new();
@@ -254,10 +255,10 @@ fn leaves_book(c: &Connection, positions: &[Chess], moves: &[u16]) -> Result<Boo
         counts = Vec::new();
     }
     let best = counts.iter().max_by_key(|(mv, n)| (*n, std::cmp::Reverse(*mv)));
-    let mut latest = c.prepare_cached(
+    let mut latest = c.prepare_cached(&format!(
         "SELECT id, white, black, date FROM game WHERE id IN (SELECT game FROM position WHERE hash = ? ORDER BY game DESC LIMIT 8)
-         AND moves <> ? ORDER BY date DESC, id DESC LIMIT 1",
-    )?;
+         AND moves <> ? AND {OWN} ORDER BY date DESC, id DESC LIMIT 1"
+    ))?;
     let companion = |r: &rusqlite::Row| Ok(Companion { id: r.get(0)?, white: r.get(1)?, black: r.get(2)?, date: r.get(3)? });
     let mut found = latest.query_row(params![chess::key(&positions[at]), own], companion).optional()?;
     if found.is_none()

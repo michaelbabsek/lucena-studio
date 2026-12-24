@@ -342,7 +342,8 @@ fn single_game(text: &str) -> Reply<pgn::Game> {
 
 async fn create_game(State(app): State<App>, Json(body): Json<GameBody>) -> Reply<impl IntoResponse> {
     let collection = body.collection.ok_or_else(|| bad("collection is missing"))?;
-    let game = single_game(&body.pgn)?;
+    let mut game = single_game(&body.pgn)?;
+    classify(&mut game, &app.inner.openings);
     let store = app.inner.mine.clone();
     let id = blocking(move || store.create_game(collection, &game)).await?;
     Ok((StatusCode::CREATED, Json(json!({ "id": id }))))
@@ -362,6 +363,15 @@ struct Selection {
     source: String,
     ids: Option<Vec<i64>>,
     filter: Option<Filter>,
+}
+
+/// Games without an ECO code get the one of the last position that the opening book knows.
+fn classify(game: &mut pgn::Game, openings: &HashMap<i64, Opening>) {
+    if game.eco.is_empty()
+        && let Some(opening) = game.keys.iter().rev().find_map(|key| openings.get(key))
+    {
+        game.eco.clone_from(&opening.eco);
+    }
 }
 
 /// Streams the export in chunks, so that its size is not limited by memory.
@@ -463,9 +473,8 @@ async fn import(State(app): State<App>, Query(q): Query<ImportQuery>, body: Body
         jobs.retain(|old, j| *old + 50 > id || !lock(&j.state).done);
         jobs.insert(id, job.clone());
     }
-    let store = app.inner.mine.clone();
     tokio::task::spawn_blocking(move || {
-        let result = run_import(&store, &upload.0, q.collection, !q.keep_duplicates, &job);
+        let result = run_import(&app.inner, &upload.0, q.collection, !q.keep_duplicates, &job);
         let mut state = lock(&job.state);
         if let Err(e) = result {
             tracing::error!(error = %e, "import failed");
@@ -502,11 +511,11 @@ impl Read for Counting<'_> {
     }
 }
 
-fn run_import(store: &Store, path: &std::path::Path, collection: i64, skip: bool, job: &Job) -> Result<(), StoreError> {
+fn run_import(app: &Inner, path: &std::path::Path, collection: i64, skip: bool, job: &Job) -> Result<(), StoreError> {
     let mut batch = Vec::new();
     let mut number = 0;
     let commit = |batch: &mut Vec<pgn::Game>| -> Result<(), StoreError> {
-        let done = store.insert(collection, batch, skip)?;
+        let done = app.mine.insert(collection, batch, skip)?;
         let fresh = done.iter().filter(|d| **d == Inserted::New).count() as u64;
         let mut state = lock(&job.state);
         state.imported += fresh;
@@ -518,7 +527,10 @@ fn run_import(store: &Store, path: &std::path::Path, collection: i64, skip: bool
     pgn::read(Counting { file, job }, true, |game| {
         number += 1;
         match game {
-            Ok(g) => batch.push(g),
+            Ok(mut g) => {
+                classify(&mut g, &app.openings);
+                batch.push(g);
+            }
             Err(Broken { label, reason }) => {
                 let mut state = lock(&job.state);
                 state.failed += 1;
@@ -825,8 +837,11 @@ mod tests {
     #[tokio::test]
     async fn demo_games_are_complete_and_annotated() {
         let c = client();
-        let page = c.get("/api/games?sort=date").await;
-        assert_eq!(page["total"], 12);
+        let folder = |id: i64| format!("/api/games?filter={}", format!("{{\"collection\":{id}}}").replace('"', "%22"));
+        assert_eq!(c.get(&folder(2)).await["total"], 12);
+        assert_eq!(c.get("/api/games").await["total"], 0, "they are not the user's games");
+        let marks = c.get("/api/collections").await;
+        assert_eq!([&marks[0]["sample"], &marks[1]["sample"]], [&json!(false), &json!(true)]);
         let ends: Vec<_> = crate::pgn::read_all(crate::CLASSICS).into_iter().map(|g| g.unwrap()).collect();
         let mates = ends.iter().filter(|g| chess::movetext(g.start_fen.as_deref(), &g.moves).unwrap().ends_with('#')).count();
         assert_eq!(mates, 6);
@@ -868,10 +883,45 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn games_without_a_code_get_it_from_the_opening_book() {
+        let dir = crate::store::temp_dir("eco");
+        let store = Store::open(&dir.join("db.sqlite")).unwrap();
+        store.create_collection("Mine", None).unwrap();
+        let mut openings = HashMap::new();
+        for (eco, moves) in [("B00", "1. e4"), ("C40", "1. e4 e5 2. Nf3")] {
+            let key = pgn::read_all(moves).remove(0).unwrap().keys.pop().unwrap();
+            openings.insert(key, Opening { eco: eco.into(), name: String::new(), moves: moves.into() });
+        }
+        let c = Client { router: App::new(store, vec![], vec![], openings, 2, dir.clone()).router(None, 7327), dir };
+        c.import("1. e4 e5 2. Sf3 d5 *\n\n[ECO \"C99\"]\n\n1. e4 c5 *\n\n1. d4 *\n").await;
+        assert_eq!(c.post("/api/games", json!({ "pgn": "1. e4 *", "collection": 1 }).to_string()).await.0, 201);
+        let page = c.get("/api/games").await;
+        let codes: Vec<_> = page["games"].as_array().unwrap().iter().map(|g| g["eco"].as_str().unwrap()).collect();
+        assert_eq!(codes, ["C40", "C99", "", "B00"]);
+    }
+
+    /// Takes the database back to version 1, in which only the name marked the folder.
+    #[test]
+    fn the_demo_folder_of_older_databases_is_recognised() {
+        let path = crate::store::temp_dir("demo").join("db.sqlite");
+        let store = Store::open(&path).unwrap();
+        crate::seed(&store).unwrap();
+        let back = "DROP INDEX position_end; ALTER TABLE collection DROP COLUMN sample; ALTER TABLE game DROP COLUMN white_key;
+                    ALTER TABLE game DROP COLUMN black_key; PRAGMA user_version = 1;";
+        store.write(|c| Ok(c.execute_batch(back)?)).unwrap();
+        // One of the demo games is enough.
+        store.write(|c| Ok(c.execute("DELETE FROM game WHERE id > 1", [])?)).unwrap();
+        drop(store);
+        let folders = Store::open(&path).unwrap().collections().unwrap();
+        assert_eq!(folders.iter().map(|f| (f.games, f.sample)).collect::<Vec<_>>(), [(0, false), (1, true)]);
+    }
+
+    #[tokio::test]
     async fn explorer_settings_and_bad_input() {
         let c = client();
         let start = "/api/explorer?fen=rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR%20w%20KQkq%20-%200%201";
-        let out = c.get(start).await;
+        assert_eq!(c.get(start).await["total"], 0);
+        let out = c.get(&format!("{start}&filter=%7B%22collection%22%3A2%7D")).await;
         assert_eq!((&out["total"], &out["moves"][0]["san"]), (&json!(11), &json!("e4")));
         let host = ("host", "127.0.0.1:7327");
         assert_eq!(c.send("GET", "/api/explorer?fen=x", &[host], "").await.0, 400);

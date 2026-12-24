@@ -2,6 +2,8 @@
 //! built with this crate and should only be rebuilt when it changes.
 
 pub mod chess;
+mod movetext;
+pub mod names;
 pub mod pgn;
 pub mod store;
 

@@ -5,7 +5,7 @@
 
 use std::{
     collections::BTreeMap,
-    path::PathBuf,
+    path::{Path, PathBuf},
     process::Stdio,
     sync::{Arc, Mutex, PoisonError},
     time::Duration,
@@ -46,6 +46,25 @@ pub struct Definition {
 pub enum Kind {
     Search,
     Policy,
+}
+
+/// Reads the engine list. `{dir}` stands for the folder of the file, so that a list can move with its engines.
+pub fn load(path: &Path) -> Result<Vec<Definition>, Box<dyn std::error::Error>> {
+    let read = || -> Result<Vec<Definition>, Box<dyn std::error::Error>> {
+        let path = std::path::absolute(path)?;
+        let dir = path.parent().and_then(Path::to_str).ok_or("the folder name is not valid text")?;
+        let mut list: Vec<Definition> = serde_json::from_str(&std::fs::read_to_string(&path)?)?;
+        for def in &mut list {
+            if let Some(command) = def.command.to_str() {
+                def.command = command.replace("{dir}", dir).into();
+            }
+            for text in def.args.iter_mut().chain(def.options.values_mut()) {
+                *text = text.replace("{dir}", dir);
+            }
+        }
+        Ok(list)
+    };
+    read().map_err(|e| format!("engine list {}: {e}", path.display()).into())
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -472,6 +491,19 @@ while read -r line; do
   esac
 done
 "#;
+
+    #[test]
+    fn engine_list_moves_with_its_folder() {
+        let dir = crate::store::temp_dir("engine-list");
+        let list = r#"[{ "id": "a", "name": "A", "family": "maia", "kind": "policy", "command": "{dir}/../bin/lc0",
+            "args": ["--weights={dir}/a.pb.gz"], "options": { "Path": "{dir}" } }]"#;
+        std::fs::write(dir.join("engines.json"), list).unwrap();
+        let def = load(&dir.join("engines.json")).unwrap().remove(0);
+        assert_eq!(def.command, dir.join("../bin/lc0"));
+        assert_eq!(def.args, [format!("--weights={}/a.pb.gz", dir.display())]);
+        assert_eq!(def.options["Path"], dir.to_string_lossy());
+        assert!(load(&dir.join("missing.json")).is_err());
+    }
 
     fn fake(kind: Kind) -> Definition {
         let path = crate::store::temp_dir("engine").join("fake.sh");

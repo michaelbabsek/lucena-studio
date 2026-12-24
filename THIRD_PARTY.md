@@ -13,7 +13,11 @@ where the licence was read.
 | Lc0 network `t1-256x10-distilled-swa-2432500` from [storage.lczero.org](https://storage.lczero.org/files/networks-contrib/) | downloaded at build time | **not stated** | No licence found for this file; see [discussion 2430](https://github.com/orgs/LeelaChessZero/discussions/2430) |
 
 The T1 network is fetched from the Lc0 project's server and is not part of this repository. Do not redistribute it,
-for example through a public binary cache, without clarifying its terms.
+for example in a disk image or through a public binary cache, without clarifying its terms. `nix build .#dmg-public`
+and `scripts/make-dmg.sh --public` build a disk image without it.
+
+The Mac app contains Stockfish and Lc0 as separate programs, and the [Abseil](https://github.com/abseil/abseil-cpp)
+libraries that Lc0 uses (Apache-2.0, nixpkgs metadata).
 
 ## Game and opening data
 
@@ -32,12 +36,17 @@ indexed up to half-move 40. If you pass this database on, it stays under CC BY-S
 | Asset | Licence | Proof |
 | ----- | ------- | ----- |
 | "cburnett" pieces by Colin M.L. Burnett, shipped with chessground | GPL-2.0-or-later | [`COPYING.md` of lichess-org/lila](https://github.com/lichess-org/lila/blob/master/COPYING.md) |
-| [Inter](https://github.com/rsms/inter) | SIL OFL 1.1 | nixpkgs metadata |
+| [Inter](https://github.com/rsms/inter), from nixpkgs or, without Nix, from [rsms.me](https://rsms.me/inter/) | SIL OFL 1.1 | nixpkgs metadata |
 | [Inter Tight](https://github.com/rsms/inter-tight) | SIL OFL 1.1 | `OFL.txt` in google/fonts at the pinned revision |
 | [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) | SIL OFL 1.1 | nixpkgs metadata |
 
 The wordmark in `web/src/brand/logo.tsx` is traced from the club's own artwork. It is not an open-source asset
 taken from elsewhere, and no terms for reusing it are stated here.
+
+## Code taken from other projects
+
+The installer of the nix-darwin module (`nix/installer.nix`), the icon packer in `desktop/macos/bundle.py` and the
+structure of `desktop/macos/check_bundle.py` come from c.fit, a program by the same author (MIT).
 
 ## npm packages
 

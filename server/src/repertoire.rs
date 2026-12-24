@@ -21,7 +21,7 @@ use shakmaty::{Chess, Color, Position, uci::UciMove};
 use crate::{
     api::{App, Opening, Reply, bad, blocking},
     chess::{self, ChessError},
-    store::{Result, Store, StoreError},
+    store::{Name, OWN, Result, SERIOUS, Store, StoreError},
 };
 
 /// `mv` is the fixed answer; without one the position is marked as not important.
@@ -131,28 +131,26 @@ struct Stored {
     date: String,
 }
 
-fn like(text: &str) -> String {
-    let escaped: String =
-        text.chars().take(200).flat_map(|c| matches!(c, '%' | '_' | '\\').then_some('\\').into_iter().chain([c])).collect();
-    format!("%{escaped}%")
-}
-
-/// Several spellings are separated by semicolons. Each one matches exactly or, if there is no such name, as a part.
+/// Several spellings are separated by semicolons. Each one matches exactly or, if there is no such name and it is not in
+/// quotes, by its words.
 fn own_games(c: &Connection, names: &str, color: Color, collection: Option<i64>, plies: usize) -> Result<Vec<Stored>> {
     let (column, win, loss) = if color.is_white() { ("white", "1-0", "0-1") } else { ("black", "0-1", "1-0") };
     let mut seen = HashSet::new();
     let mut out = Vec::new();
     for name in names.split(';').map(str::trim).filter(|n| !n.is_empty()).take(10) {
-        for (test, value) in [("= ? COLLATE NOCASE", name.to_owned()), ("LIKE ? ESCAPE '\\'", like(name))] {
-            let mut args: Vec<Value> = vec![(plies as i64 * 2).into(), value.into()];
-            let mut inside = "";
+        let tries = if name.starts_with('"') { Name::list(name) } else { vec![Name::exact(name), Name::words(name)] };
+        for name in tries {
+            let (test, values) = name.test(column);
+            let mut args: Vec<Value> = vec![(plies as i64 * 2).into()];
+            args.extend(values);
+            let mut inside = OWN;
             if let Some(id) = collection {
-                inside = "AND collection IN (WITH RECURSIVE tree(id) AS
+                inside = "collection IN (WITH RECURSIVE tree(id) AS
                     (SELECT ? UNION SELECT c.id FROM collection c JOIN tree ON c.parent = tree.id) SELECT id FROM tree)";
                 args.push(id.into());
             }
             let mut q = c.prepare_cached(&format!(
-                "SELECT id, substr(moves, 1, ?), result, date FROM game WHERE {column} {test} AND start_fen IS NULL {inside}"
+                "SELECT id, substr(moves, 1, ?), result, date FROM game WHERE {test} AND start_fen IS NULL AND {SERIOUS} AND {inside}"
             ))?;
             let mut rows = q.query(params_from_iter(args))?;
             let mut found = false;
@@ -955,14 +953,20 @@ struct Player {
 }
 
 fn find_players(store: &Store, search: &str) -> Result<Vec<Player>> {
+    let [(white, mut args), (black, more)] = ["white", "black"].map(|side| Name::words(search).test(side));
+    args.extend(more);
+    let [white, black] = [white, black].map(|test| {
+        let test = if test.is_empty() { "1=1" } else { &test };
+        format!("{test} AND {OWN} AND {SERIOUS}")
+    });
     store.read(|c| {
-        let mut q = c.prepare_cached(
+        let mut q = c.prepare_cached(&format!(
             "SELECT name, sum(n) FROM (
-               SELECT white AS name, count(*) AS n FROM game WHERE white LIKE ?1 ESCAPE '\\' GROUP BY white
-               UNION ALL SELECT black, count(*) FROM game WHERE black LIKE ?1 ESCAPE '\\' GROUP BY black)
-             WHERE name NOT IN ('', '?') GROUP BY name ORDER BY 2 DESC, 1 LIMIT 12",
-        )?;
-        let rows = q.query_map([like(search.trim())], |r| Ok(Player { name: r.get(0)?, games: r.get(1)? }))?;
+               SELECT white AS name, count(*) AS n FROM game WHERE {white} GROUP BY white
+               UNION ALL SELECT black, count(*) FROM game WHERE {black} GROUP BY black)
+             WHERE name NOT IN ('', '?') GROUP BY name ORDER BY 2 DESC, 1 LIMIT 12"
+        ))?;
+        let rows = q.query_map(params_from_iter(args), |r| Ok(Player { name: r.get(0)?, games: r.get(1)? }))?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     })
 }
@@ -1108,6 +1112,17 @@ mod tests {
         let count = |name: &str| store.read(|c| own_games(c, name, Color::White, None, 10)).unwrap().len();
         assert_eq!([count("oz"), count("ozz"), count("Oz; Ozzy"), count("%")], [2, 3, 5, 0]);
         assert_eq!(find_players(&store, "oz").unwrap()[0].name, "Ozzy");
+        assert_eq!([count("\"oz\""), count("\"ozz\"")], [2, 0]);
+
+        let store = database(&[("Öz, Kim", "1. e4", "1-0", 2)]);
+        let count = |collection| store.read(|c| own_games(c, "kim oz", Color::White, collection, 10)).unwrap().len();
+        assert_eq!((count(None), find_players(&store, "oez").unwrap().len()), (2, 1));
+        // Against the computer one tries things out.
+        store.write(|c| Ok(c.execute("UPDATE game SET site = 'Lucena Trainer' WHERE id = 1", [])?)).unwrap();
+        assert_eq!((count(None), count(Some(1)), find_players(&store, "oez").unwrap()[0].games), (1, 1, 1));
+        store.write(|c| Ok(c.execute("UPDATE game SET site = ''", [])?)).unwrap();
+        store.mark_sample(1).unwrap();
+        assert_eq!((count(None), count(Some(1)), find_players(&store, "").unwrap().len()), (0, 2, 0), "demo games");
     }
 
     #[test]

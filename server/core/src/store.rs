@@ -9,11 +9,13 @@ use std::{
     },
 };
 
-use rusqlite::{Connection, OpenFlags, OptionalExtension, Row, params, params_from_iter, types::Value};
+use rusqlite::{
+    Connection, OpenFlags, OptionalExtension, Row, Transaction, TransactionBehavior, params, params_from_iter, types::Value,
+};
 use serde::{Deserialize, Serialize};
 use shakmaty::Position;
 
-use crate::{chess, pgn::Game};
+use crate::{chess, names, pgn::Game};
 
 #[derive(Debug, thiserror::Error)]
 pub enum StoreError {
@@ -31,6 +33,7 @@ pub enum StoreError {
 
 pub type Result<T> = std::result::Result<T, StoreError>;
 
+/// Version 1. Newer versions are always reached by the steps in [`migrate`], so that old and new databases are the same.
 const SCHEMA: &str = "
 CREATE TABLE collection(
   id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, parent INTEGER REFERENCES collection(id) ON DELETE SET NULL,
@@ -48,8 +51,64 @@ CREATE TABLE position(hash INTEGER NOT NULL, game INTEGER NOT NULL, mv INTEGER, 
 CREATE TABLE explorer(hash INTEGER NOT NULL, mv INTEGER NOT NULL, white INTEGER NOT NULL, draws INTEGER NOT NULL,
   black INTEGER NOT NULL, elo_sum INTEGER NOT NULL, elo_count INTEGER NOT NULL, PRIMARY KEY(hash, mv)) WITHOUT ROWID;
 CREATE TABLE setting(key TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID;
-PRAGMA user_version = 1;
 ";
+
+const VERSION: i64 = 2;
+
+/// The user's games: demo games count only when their folder is asked for.
+pub const OWN: &str = "collection NOT IN (SELECT id FROM collection WHERE sample)";
+
+/// Leaves out games against the computer. The app writes its own name into their site; they stay in the lists, but say
+/// little about the strength and the openings of the user.
+pub const SERIOUS: &str = "site <> 'Lucena Trainer'";
+
+/// The demo games as version 1 stored them (see [`fingerprint`]). Their folder had no mark, only the name "Classics".
+const DEMO: [i64; 12] = [
+    4737738678320798659,
+    5608516136436610112,
+    3303901731050161119,
+    -5686379666268362290,
+    6414463882366249142,
+    -2086442517835856405,
+    -6564968841243454448,
+    6772355107169473527,
+    -5571863107627904614,
+    -3220894285003243694,
+    1123304807277126798,
+    -1221905325578098588,
+];
+
+/// Creates or upgrades the tables. `conn` has to be inside a transaction.
+fn migrate(conn: &Connection, version: i64) -> Result<()> {
+    if version < 1 {
+        conn.execute_batch(SCHEMA)?;
+    }
+    if version < 2 {
+        conn.execute_batch(
+            "ALTER TABLE collection ADD COLUMN sample INTEGER NOT NULL DEFAULT 0;
+             ALTER TABLE game ADD COLUMN white_key TEXT NOT NULL DEFAULT '';
+             ALTER TABLE game ADD COLUMN black_key TEXT NOT NULL DEFAULT '';",
+        )?;
+        let names = |r: &Row<'_>| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?));
+        let games: Vec<_> =
+            conn.prepare("SELECT id, white, black FROM game")?.query_map([], names)?.collect::<rusqlite::Result<_>>()?;
+        let mut q = conn.prepare("UPDATE game SET white_key = ?, black_key = ? WHERE id = ?")?;
+        for (id, white, black) in games {
+            q.execute(params![names::key(&white), names::key(&black), id])?;
+        }
+        // Games that end in a position have no move there; the explorer counts them.
+        conn.execute_batch("CREATE INDEX position_end ON position(hash) WHERE mv IS NULL;")?;
+        let demo = vec!["?"; DEMO.len()].join(",");
+        conn.execute(
+            &format!(
+                "UPDATE collection SET sample = 1 WHERE name = 'Classics'
+                   AND EXISTS(SELECT 1 FROM game WHERE collection = collection.id AND fingerprint IN ({demo}))"
+            ),
+            params_from_iter(DEMO),
+        )?;
+    }
+    Ok(conn.pragma_update(None, "user_version", VERSION)?)
+}
 
 /// Positions seen in more games than this get precomputed totals in reference databases.
 const HOT: usize = 200;
@@ -107,17 +166,22 @@ pub struct Collection {
     pub name: String,
     pub parent: Option<i64>,
     pub games: i64,
+    /// Holds demo games, which are not the user's own.
+    pub sample: bool,
 }
 
 #[derive(Debug, Default, Clone, Deserialize)]
 #[serde(rename_all = "camelCase", default, deny_unknown_fields)]
 pub struct Filter {
     pub collection: Option<i64>,
-    /// Part of either player's name; several spellings are separated by semicolons.
+    /// Words of either player's name, or the whole name in quotes; several spellings are separated by semicolons.
     pub player: Option<String>,
-    /// Restricts `player` to one side: "white" or "black".
+    /// The user, written like `player`. Leaves out no game, but "win", "loss", "own", "opponent" and `color` are then
+    /// meant from this side instead of the side of `player`.
+    pub me: Option<String>,
+    /// Restricts `me`, or else `player`, to one side: "white" or "black".
     pub color: Option<String>,
-    /// "1-0", "0-1", "1/2-1/2", or relative to `player`: "win", "loss".
+    /// "1-0", "0-1", "1/2-1/2", or as seen from `me` or `player`: "win", "loss".
     pub result: Option<String>,
     pub min_elo: Option<u16>,
     pub max_elo: Option<u16>,
@@ -139,9 +203,9 @@ pub enum EloOf {
     #[default]
     Both,
     Any,
-    /// The rating of `player`.
+    /// The rating of `me` or `player`.
     Own,
-    /// The rating of whoever plays against `player`.
+    /// The rating of whoever plays against them.
     Opponent,
 }
 
@@ -156,6 +220,10 @@ pub enum Sort {
     BlackElo,
     /// The stronger of the two players.
     Elo,
+    /// The next three as seen from `me` or `player` of the filter.
+    OwnElo,
+    OpponentElo,
+    Opponent,
     Moves,
     Result,
     Event,
@@ -163,17 +231,36 @@ pub enum Sort {
 }
 
 impl Sort {
+    /// SQL expression and the values bound in it. Unknown values are NULL.
+    fn by(self, filter: &Filter) -> Result<(String, Vec<Value>)> {
+        let [white, black] = match self {
+            Self::OwnElo => ["white_elo", "black_elo"],
+            Self::OpponentElo => ["black_elo", "white_elo"],
+            Self::Opponent => ["nullif(black_key,'')", "nullif(white_key,'')"],
+            _ => return Ok((self.column().to_owned(), Vec::new())),
+        };
+        let view = View::of(filter)?.ok_or_else(|| StoreError::Invalid("this order needs a player".into()))?;
+        let (mut sql, mut args) = (String::from("CASE"), Vec::new());
+        for (side, value) in [("white", white), ("black", black)] {
+            if let Some((test, names)) = view.plays(side) {
+                sql.push_str(&format!(" WHEN {test} THEN {value}"));
+                args.extend(names);
+            }
+        }
+        Ok((sql + " END", args))
+    }
+
     fn column(self) -> &'static str {
         match self {
             Self::Date => "nullif(date,'')",
-            Self::White => "white COLLATE NOCASE",
-            Self::Black => "black COLLATE NOCASE",
-            Self::WhiteElo => "white_elo",
-            Self::BlackElo => "black_elo",
+            Self::White | Self::Opponent => "nullif(white_key,'')",
+            Self::Black => "nullif(black_key,'')",
+            Self::WhiteElo | Self::OwnElo => "white_elo",
+            Self::BlackElo | Self::OpponentElo => "black_elo",
             Self::Elo => "nullif(max(ifnull(white_elo,0),ifnull(black_elo,0)),0)",
             Self::Moves => "plies",
             Self::Result => "result",
-            Self::Event => "event COLLATE NOCASE",
+            Self::Event => "nullif(event,'') COLLATE NOCASE",
             Self::Eco => "nullif(eco,'')",
         }
     }
@@ -253,22 +340,107 @@ fn like(text: &str) -> String {
     out
 }
 
-/// LIKE patterns for names separated by semicolons. Quotes ask for exactly this name, otherwise "Carlsen" also finds
-/// "Carlsen, Magnus".
-fn name_patterns(names: &str) -> Vec<String> {
-    let names = names.split(';').map(str::trim).filter(|n| !n.is_empty());
-    let pattern = |name: &str| match name.strip_prefix('"').and_then(|n| n.strip_suffix('"')) {
-        Some(exact) if !exact.is_empty() => {
-            let pattern = like(exact);
-            pattern[1..pattern.len() - 1].to_owned()
+/// One spelling of a name as SQL tests for `white_key` or `black_key`: of every group at least one has to hold.
+pub struct Name(Vec<Vec<(&'static str, String)>>);
+
+impl Name {
+    /// Exactly this name, apart from capitals.
+    pub fn exact(name: &str) -> Self {
+        Self(vec![vec![("= ?", names::key(name))]])
+    }
+
+    /// Every word occurs in the name, in any order. A single letter has to start a word, as in "Muster, K".
+    pub fn words(name: &str) -> Self {
+        let test = |form: String| {
+            let anywhere = like(&form);
+            let mut chars = form.chars();
+            match (chars.next().filter(|c| c.is_alphabetic()), chars.next()) {
+                (Some(_), None) => vec![
+                    ("LIKE ? ESCAPE '\\'", anywhere[1..].to_owned()),
+                    ("LIKE ? ESCAPE '\\'", format!("% {}", &anywhere[1..])),
+                ],
+                _ => vec![("LIKE ? ESCAPE '\\'", anywhere)],
+            }
+        };
+        Self(names::words(name).into_iter().map(|forms| forms.into_iter().flat_map(test).collect()).collect())
+    }
+
+    /// Names separated by semicolons. Quotes ask for exactly this name, otherwise "Carlsen" also finds "Carlsen, Magnus".
+    pub fn list(names: &str) -> Vec<Self> {
+        let names = names.split(';').map(str::trim).filter(|n| !n.is_empty()).take(20);
+        let one = |name: &str| match name.strip_prefix('"').and_then(|n| n.strip_suffix('"')) {
+            Some(exact) if !exact.trim().is_empty() => Self::exact(exact),
+            _ => Self::words(name),
+        };
+        names.map(one).collect()
+    }
+
+    /// `side` is "white" or "black".
+    pub fn test(&self, side: &str) -> (String, Vec<Value>) {
+        let group = |tests: &Vec<(&str, String)>| {
+            let tests: Vec<_> = tests.iter().map(|(test, _)| format!("{side}_key {test}")).collect();
+            format!("({})", tests.join(" OR "))
+        };
+        let groups: Vec<_> = self.0.iter().map(group).collect();
+        (groups.join(" AND "), self.0.iter().flatten().map(|(_, value)| value.clone().into()).collect())
+    }
+}
+
+/// The trimmed text of a filter field, if there is any.
+fn text(field: &Option<String>) -> Option<&str> {
+    field.as_deref().map(str::trim).filter(|t| !t.is_empty())
+}
+
+/// The player from whose side a game is seen: the user if the filter names one, otherwise the player it looks for.
+struct View {
+    names: Vec<Name>,
+    color: Option<String>,
+    /// The user has one side only, White in a game against oneself.
+    one_side: bool,
+}
+
+impl View {
+    fn of(f: &Filter) -> Result<Option<Self>> {
+        let names = |field| text(field).map(Name::list).filter(|n| !n.is_empty());
+        let (me, player) = (names(&f.me), names(&f.player));
+        let one_side = me.is_some();
+        let Some(names) = me.or(player) else { return Ok(None) };
+        let color = text(&f.color).map(str::to_owned);
+        if color.as_deref().is_some_and(|c| !matches!(c, "white" | "black")) {
+            return Err(StoreError::Invalid("unknown colour filter".into()));
         }
-        _ => like(name),
-    };
-    names.take(20).map(pattern).collect()
+        Ok(Some(Self { names, color, one_side }))
+    }
+
+    fn anyone(names: &[Name], side: &str) -> (String, Vec<Value>) {
+        let (tests, values): (Vec<_>, Vec<_>) = names.iter().map(|n| n.test(side)).unzip();
+        (format!("({})", tests.join(" OR ")), values.concat())
+    }
+
+    /// "Our player has this colour", or nothing if another colour is wanted.
+    fn plays(&self, side: &str) -> Option<(String, Vec<Value>)> {
+        if self.color.as_deref().is_some_and(|c| c != side) {
+            return None;
+        }
+        let (test, mut values) = Self::anyone(&self.names, side);
+        if !self.one_side || side == "white" {
+            return Some((test, values));
+        }
+        let (white, more) = Self::anyone(&self.names, "white");
+        values.extend(more);
+        Some((format!("({test} AND NOT {white})"), values))
+    }
+
+    /// Our player takes part and has the wanted colour.
+    fn takes_part(&self) -> (String, Vec<Value>) {
+        let (tests, values): (Vec<_>, Vec<_>) = ["white", "black"].into_iter().filter_map(|s| self.plays(s)).unzip();
+        (format!("({})", tests.join(" OR ")), values.concat())
+    }
 }
 
 /// WHERE clause and bound values; user input never becomes part of the SQL text.
-fn conditions(f: &Filter) -> Result<(String, Vec<Value>)> {
+/// `own` is the user's database, in which demo games only count when their folder is asked for.
+fn conditions(f: &Filter, own: bool) -> Result<(String, Vec<Value>)> {
     let mut sql = String::from("1=1");
     let mut args: Vec<Value> = Vec::new();
     let mut add = |clause: &str, values: Vec<Value>| {
@@ -276,9 +448,8 @@ fn conditions(f: &Filter) -> Result<(String, Vec<Value>)> {
         sql.push_str(clause);
         args.extend(values);
     };
-    let text = |v: &Option<String>| v.as_deref().map(str::trim).filter(|t| !t.is_empty()).map(str::to_owned);
     if let Some(fen) = text(&f.fen) {
-        let key = chess::key(&chess::parse_fen(&fen)?);
+        let key = chess::key(&chess::parse_fen(fen)?);
         add("id IN (SELECT game FROM position WHERE hash = ?)", vec![key.into()]);
     }
     if let Some(id) = f.collection {
@@ -286,32 +457,31 @@ fn conditions(f: &Filter) -> Result<(String, Vec<Value>)> {
             "collection IN (WITH RECURSIVE tree(id) AS (SELECT ? UNION SELECT c.id FROM collection c JOIN tree ON c.parent = tree.id) SELECT id FROM tree)",
             vec![id.into()],
         );
+    } else if own {
+        add(OWN, vec![]);
     }
-    let names = text(&f.player).map(|p| name_patterns(&p)).filter(|n| !n.is_empty());
-    // "Our player has this colour", limited to the wanted colour.
-    let plays = |side: &str| {
-        let names = names.as_ref().filter(|_| f.color.as_deref().is_none_or(|c| c == side))?;
-        let tests = vec![format!("{side} LIKE ? ESCAPE '\\'"); names.len()];
-        Some((format!("({})", tests.join(" OR ")), names.iter().cloned().map(Value::from).collect::<Vec<_>>()))
-    };
-    if names.is_some() {
-        let (tests, values): (Vec<_>, Vec<_>) = ["white", "black"].into_iter().filter_map(plays).unzip();
-        if tests.is_empty() {
-            return Err(StoreError::Invalid("unknown colour filter".into()));
-        }
-        add(&format!("({})", tests.join(" OR ")), values.concat());
+    let view = View::of(f)?;
+    if let Some(view) = view.as_ref().filter(|v| !v.one_side || v.color.is_some()) {
+        let (test, values) = view.takes_part();
+        add(&test, values);
     }
+    if let Some(player) = text(&f.player).map(Name::list).filter(|n| !n.is_empty() && view.as_ref().is_some_and(|v| v.one_side)) {
+        let [(white, mut values), (black, more)] = ["white", "black"].map(|side| View::anyone(&player, side));
+        values.extend(more);
+        add(&format!("({white} OR {black})"), values);
+    }
+    let plays = |side: &str| view.as_ref().and_then(|v| v.plays(side));
     if let Some(result) = text(&f.result) {
-        let (white, black) = match result.as_str() {
+        let (white, black) = match result {
             "win" => ("1-0", "0-1"),
             "loss" => ("0-1", "1-0"),
-            "1-0" | "0-1" | "1/2-1/2" | "*" => (result.as_str(), ""),
+            "1-0" | "0-1" | "1/2-1/2" | "*" => (result, ""),
             _ => return Err(StoreError::Invalid("unknown result filter".into())),
         };
         if black.is_empty() {
             add("result = ?", vec![white.to_owned().into()]);
         } else {
-            if names.is_none() {
+            if view.is_none() {
                 return Err(StoreError::Invalid("win and loss need a player".into()));
             }
             let mut tests = Vec::new();
@@ -331,7 +501,7 @@ fn conditions(f: &Filter) -> Result<(String, Vec<Value>)> {
         let limits = [f.min_elo.unwrap_or(0).into(), f.max_elo.unwrap_or(u16::MAX).into()];
         let within = |side: &str| format!("{side}_elo BETWEEN ? AND ?");
         let relative = matches!(f.elo_of, EloOf::Own | EloOf::Opponent);
-        if relative && names.is_none() {
+        if relative && view.is_none() {
             return Err(StoreError::Invalid("own and opponent ratings need a player".into()));
         }
         let mut tests = Vec::new();
@@ -349,22 +519,22 @@ fn conditions(f: &Filter) -> Result<(String, Vec<Value>)> {
         add(&format!("({})", tests.join(if f.elo_of == EloOf::Both { " AND " } else { " OR " })), values);
     }
     if let Some(v) = text(&f.from) {
-        add("date >= ?", vec![v.into()]);
+        add("date >= ?", vec![v.to_owned().into()]);
     }
     if let Some(v) = text(&f.to) {
         // "2026" as upper bound includes all of 2026.
         add("date <> '' AND date <= ?", vec![format!("{v}~").into()]);
     }
     if let Some(v) = text(&f.eco) {
-        add("eco LIKE ? ESCAPE '\\'", vec![like(&v)[1..].to_owned().into()]);
+        add("eco LIKE ? ESCAPE '\\'", vec![like(v)[1..].to_owned().into()]);
     }
     if let Some(v) = text(&f.event) {
         // Broadcast games are often named after their pairing; the tournament is then only in the address
         // ".../broadcast/norway-chess-2026-women/round-1/...". Quotes ask for exactly this tournament.
         let address = "replace(replace(extra, '--', '-'), '-', ' ') LIKE ? ESCAPE '\\'";
         let quoted = v.strip_prefix('"').and_then(|t| t.strip_suffix('"')).filter(|t| !t.is_empty());
-        let (compare, name) = quoted.map_or(("LIKE ? ESCAPE '\\'", like(&v)), |t| ("= ?", t.to_owned()));
-        let part = like(&quoted.unwrap_or(&v).replace('-', " "));
+        let (compare, name) = quoted.map_or(("LIKE ? ESCAPE '\\'", like(v)), |t| ("= ?", t.to_owned()));
+        let part = like(&quoted.unwrap_or(v).replace('-', " "));
         let part =
             if quoted.is_some() { format!("%/broadcast/{}/%", &part[1..part.len() - 1]) } else { format!("%/broadcast/{part}") };
         // The longest word alone rules out almost every game and is much cheaper to look for.
@@ -391,10 +561,17 @@ impl Store {
         let store = Self::with(path, false);
         let conn = store.connect()?;
         let version: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
-        match version {
-            0 => conn.execute_batch(&format!("BEGIN; {SCHEMA} COMMIT;"))?,
-            1 => {}
-            v => return Err(StoreError::Invalid(format!("database version {v} is newer than this program"))),
+        if !(0..=VERSION).contains(&version) {
+            return Err(StoreError::Invalid(format!("database version {version} is newer than this program")));
+        }
+        if version < VERSION {
+            let tx = Transaction::new_unchecked(&conn, TransactionBehavior::Immediate)?;
+            // Asked again under the lock, in case another program was faster.
+            let version = tx.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+            if version < VERSION {
+                migrate(&tx, version)?;
+            }
+            tx.commit()?;
         }
         store.put_back(conn);
         Ok(store)
@@ -404,7 +581,10 @@ impl Store {
     pub fn open_reference(path: &Path) -> Result<Self> {
         let store = Self::with(path, true);
         let conn = store.connect()?;
-        conn.query_row("SELECT count(*) FROM collection", [], |r| r.get::<_, i64>(0))?;
+        let version: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+        if version != VERSION {
+            return Err(StoreError::Invalid(format!("this reference database has version {version} instead of {VERSION}")));
+        }
         store.put_back(conn);
         Ok(store)
     }
@@ -481,10 +661,11 @@ impl Store {
     pub fn collections(&self) -> Result<Vec<Collection>> {
         self.read(|c| {
             let mut q = c.prepare_cached(
-                "SELECT c.id, c.name, c.parent, (SELECT count(*) FROM game g WHERE g.collection = c.id) FROM collection c ORDER BY c.id",
+                "SELECT c.id, c.name, c.parent, (SELECT count(*) FROM game g WHERE g.collection = c.id), c.sample
+                 FROM collection c ORDER BY c.id",
             )?;
             let rows = q.query_map([], |r| {
-                Ok(Collection { id: r.get(0)?, name: r.get(1)?, parent: r.get(2)?, games: r.get(3)? })
+                Ok(Collection { id: r.get(0)?, name: r.get(1)?, parent: r.get(2)?, games: r.get(3)?, sample: r.get(4)? })
             })?;
             Ok(rows.collect::<rusqlite::Result<_>>()?)
         })
@@ -500,6 +681,11 @@ impl Store {
             c.execute("INSERT INTO collection(name, parent) VALUES (?, ?)", params![name, parent])?;
             Ok(c.last_insert_rowid())
         })
+    }
+
+    /// Marks a collection as demo games, whatever its name becomes.
+    pub fn mark_sample(&self, id: i64) -> Result<()> {
+        self.write(|c| found(c.execute("UPDATE collection SET sample = 1 WHERE id = ?", [id])?))
     }
 
     pub fn rename_collection(&self, id: i64, name: &str) -> Result<()> {
@@ -562,9 +748,11 @@ impl Store {
             return Ok(ids.clone());
         }
         let changes = self.inner.changes.load(Ordering::SeqCst);
-        let (clause, args) = conditions(filter)?;
+        let (clause, mut args) = conditions(filter, !self.inner.read_only)?;
+        let (order, more) = sort.by(filter)?;
+        args.extend(more);
         let dir = if descending { "DESC" } else { "ASC" };
-        let sql = format!("SELECT id FROM game WHERE {clause} ORDER BY {} {dir} NULLS LAST, id {dir}", sort.column());
+        let sql = format!("SELECT id FROM game WHERE {clause} ORDER BY {order} {dir} NULLS LAST, id {dir}");
         let ids: Vec<i64> = self.read(|c| {
             Ok(c.prepare_cached(&sql)?.query_map(params_from_iter(&args), |r| r.get(0))?.collect::<rusqlite::Result<_>>()?)
         })?;
@@ -650,7 +838,7 @@ impl Store {
         let pos = chess::parse_fen(fen)?;
         let key = chess::key(&pos);
         let filter = Filter { fen: None, ..filter.clone() };
-        let (clause, args) = conditions(&filter)?;
+        let (clause, args) = conditions(&filter, !self.inner.read_only)?;
         let plain = clause == "1=1";
         self.read(|c| {
             let mut stats: HashMap<u16, [i64; 5]> = HashMap::new();
@@ -683,7 +871,14 @@ impl Store {
                 })
                 .collect();
             moves.sort_by(|a, b| (b.white + b.draws + b.black).cmp(&(a.white + a.draws + a.black)).then_with(|| a.san.cmp(&b.san)));
-            let total = moves.iter().map(|m| m.white + m.draws + m.black).sum();
+            // Finished games that end here belong to the total as well, like in the atlas.
+            let mut ended = c.prepare_cached(&format!(
+                "SELECT count(*) FROM position p INDEXED BY position_end CROSS JOIN game ON game.id = p.game
+                 WHERE p.hash = ? AND p.mv IS NULL AND result <> '*' AND {clause}"
+            ))?;
+            let all = std::iter::once(Value::from(key)).chain(args.iter().cloned());
+            let ended: i64 = ended.query_row(params_from_iter(all), |r| r.get(0))?;
+            let total = ended + moves.iter().map(|m| m.white + m.draws + m.black).sum::<i64>();
             let sql = if plain && total > HOT as i64 * 50 {
                 // Newest games by id; sorting hundreds of thousands of rows would be slow.
                 format!("SELECT {ROW} FROM game WHERE id IN (SELECT game FROM position WHERE hash = ? ORDER BY game DESC LIMIT 8) AND {clause} ORDER BY date DESC")
@@ -749,8 +944,8 @@ fn insert_game(c: &Connection, collection: i64, g: &Game, print: i64) -> Result<
     let extra = if g.extra.is_empty() { None } else { serde_json::to_string(&g.extra).ok() };
     c.prepare_cached(
         "INSERT INTO game(collection, white, black, white_elo, black_elo, result, date, event, site, round, eco,
-           time_control, plies, extra, start_fen, moves, annotated, fingerprint)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+           time_control, plies, extra, start_fen, moves, annotated, fingerprint, white_key, black_key)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )?
     .execute(params![
         collection,
@@ -770,7 +965,9 @@ fn insert_game(c: &Connection, collection: i64, g: &Game, print: i64) -> Result<
         g.start_fen,
         chess::pack(&g.moves),
         g.annotated,
-        print
+        print,
+        names::key(&g.white),
+        names::key(&g.black)
     ])?;
     Ok(c.last_insert_rowid())
 }
@@ -887,7 +1084,8 @@ pub struct ReferenceBuilder {
 impl ReferenceBuilder {
     pub fn create(path: &Path, name: &str, max_ply: usize) -> Result<Self> {
         let conn = Connection::open(path)?;
-        conn.execute_batch(&format!("PRAGMA journal_mode = OFF; PRAGMA synchronous = OFF; {SCHEMA} BEGIN;"))?;
+        conn.execute_batch("PRAGMA journal_mode = OFF; PRAGMA synchronous = OFF; BEGIN;")?;
+        migrate(&conn, 0)?;
         // A fixed timestamp keeps the build reproducible.
         conn.execute("INSERT INTO collection(id, name, created) VALUES (1, ?, '')", [name])?;
         Ok(Self { conn, positions: Vec::new(), results: vec![(0, 0)], max_ply })
@@ -1063,6 +1261,193 @@ mod tests {
         assert_eq!(find("\"100% Bot\""), 1);
     }
 
+    fn add(s: &Store, collection: i64, pgn: &str) {
+        let games: Vec<_> = read_all(pgn).into_iter().map(|g| g.unwrap()).collect();
+        s.insert(collection, &games, false).unwrap();
+    }
+
+    fn whites(s: &Store, filter: &Filter, sort: Sort, descending: bool) -> Vec<String> {
+        s.list(filter, sort, descending, 50, 0).unwrap().games.into_iter().map(|g| g.white).collect()
+    }
+
+    #[test]
+    fn names_are_found_without_accents_and_in_any_order() {
+        let (s, id) = store();
+        add(
+            &s,
+            id,
+            "[White \"Özdemir, Ali\"]\n\n1. e4 *\n\n[White \"Muster,Kim\"]\n\n1. d4 *\n\n[White \"Müller, Erik\"]\n\n1. c4 *\n\n[White \"Ozdemir, Ali\"]\n\n1. b4 *\n",
+        );
+        let find = |t: &str| count(&s, Filter { player: Some(t.into()), ..Filter::default() });
+        assert_eq!(["özdemir", "Özdemir", "OZDEMIR", "oezdemir"].map(find), [2, 2, 2, 1]);
+        assert_eq!(["mueller", "muller", "MÜLLER", "erik mull"].map(find), [1; 4]);
+        assert_eq!(["Kim Muster", "muster kim", "Muster, K", "k. muster"].map(find), [1; 4]);
+        assert_eq!(["Muster, U", "kim erik"].map(find), [0, 0], "a letter starts a word, and all words belong to one player");
+        assert_eq!(["\"özdemir, ALI\"", "\"ozdemir, ali\"", "\"Kim Muster\"", "\"Muster,Kim\""].map(find), [1, 1, 0, 1]);
+        assert_eq!(find("kim muster; \"müller, erik\""), 2);
+        let sorted = whites(&s, &Filter::default(), Sort::White, false);
+        let names = ["100% Bot", "Morphy, Paul", "Müller, Erik", "Muster, Kim", "Other", "Ozdemir, Ali", "Özdemir, Ali"];
+        assert_eq!(sorted, names);
+    }
+
+    /// Muster plays White against Rick, Black against Rick and Ada, and against himself; one game is without him.
+    fn club() -> Store {
+        let (s, id) = store();
+        s.delete_games(&[1, 2, 3]).unwrap();
+        let game = |white: &str, black: &str, elo: [&str; 2], result: &str| {
+            format!(
+                "[White \"{white}\"]\n[Black \"{black}\"]\n[WhiteElo \"{}\"]\n[BlackElo \"{}\"]\n\n1. e4 {result}\n\n",
+                elo[0], elo[1]
+            )
+        };
+        let me = "Muster, Kim";
+        add(&s, id, &game(me, "Rick, A", ["1500", "1900"], "1-0"));
+        add(&s, id, &game("Rick, A", me, ["1950", "1600"], "1-0"));
+        add(&s, id, &game("Ada", me, ["1700", "?"], "0-1"));
+        add(&s, id, &game(me, me, ["1400", "1450"], "0-1"));
+        add(&s, id, &game("Rick, A", "Zoe", ["1990", "2100"], "1-0"));
+        s
+    }
+
+    fn ids(s: &Store, filter: &Filter, sort: Sort, descending: bool) -> Vec<i64> {
+        s.list(filter, sort, descending, 50, 0).unwrap().games.into_iter().map(|g| g.id).collect()
+    }
+
+    #[test]
+    fn games_are_ordered_from_the_side_of_the_player() {
+        let s = club();
+        let player = Filter { player: Some("\"muster, kim\"".into()), ..Filter::default() };
+        let me = Filter { me: Some("\"nobody\"; kim muster".into()), ..Filter::default() };
+        // Game 3 has no own rating, game 5 is not the user's: both stay at the end in either direction.
+        assert_eq!(ids(&s, &player, Sort::OwnElo, true), [2, 1, 4, 3]);
+        assert_eq!(ids(&s, &player, Sort::OwnElo, false), [4, 1, 2, 3]);
+        assert_eq!(ids(&s, &player, Sort::OpponentElo, true), [2, 1, 3, 4]);
+        assert_eq!(ids(&s, &player, Sort::Opponent, false), [3, 4, 1, 2]);
+        assert_eq!(ids(&s, &me, Sort::OpponentElo, true), [2, 1, 3, 4, 5]);
+        assert_eq!(ids(&s, &me, Sort::Opponent, true), [2, 1, 4, 3, 5]);
+        assert_eq!(ids(&s, &me, Sort::Opponent, false), [3, 4, 1, 2, 5]);
+        let black = Filter { color: Some("black".into()), ..player };
+        assert_eq!(ids(&s, &black, Sort::OwnElo, false), [4, 2, 3]);
+        for sort in [Sort::OwnElo, Sort::OpponentElo, Sort::Opponent] {
+            assert!(matches!(s.list(&Filter::default(), sort, true, 1, 0), Err(StoreError::Invalid(_))));
+        }
+    }
+
+    #[test]
+    fn the_user_is_the_point_of_view_but_no_filter() {
+        let s = club();
+        let me = || Filter { me: Some("\"Muster, Kim\"".into()), ..Filter::default() };
+        let list = |f: Filter| ids(&s, &f, Sort::Date, false);
+        let some = |t: &str| Some(t.to_owned());
+        assert_eq!(list(me()), [1, 2, 3, 4, 5]);
+        // Against oneself White counts, so game 4 is a loss with White.
+        assert_eq!(list(Filter { result: some("win"), ..me() }), [1, 3]);
+        assert_eq!(list(Filter { result: some("loss"), ..me() }), [2, 4]);
+        assert_eq!(list(Filter { color: some("white"), ..me() }), [1, 4]);
+        assert_eq!(list(Filter { color: some("black"), ..me() }), [2, 3]);
+        assert_eq!(list(Filter { min_elo: Some(1), elo_of: EloOf::Own, ..me() }), [1, 2, 4]);
+        assert_eq!(list(Filter { min_elo: Some(1800), elo_of: EloOf::Opponent, ..me() }), [1, 2]);
+
+        let rick = || Filter { player: some("rick"), ..me() };
+        assert_eq!(list(rick()), [1, 2, 5]);
+        assert_eq!(list(Filter { color: some("white"), ..rick() }), [1], "the colour is the user's");
+        assert_eq!(list(Filter { color: some("black"), ..rick() }), [2]);
+        assert_eq!(list(Filter { result: some("win"), ..rick() }), [1]);
+        assert_eq!(list(Filter { max_elo: Some(1550), elo_of: EloOf::Own, ..rick() }), [1]);
+        assert_eq!(ids(&s, &rick(), Sort::OpponentElo, false), [1, 2, 5]);
+        assert_eq!(list(Filter { result: some("win"), me: some(" "), ..rick() }), [2, 5], "an empty name is none");
+    }
+
+    #[test]
+    fn demo_games_only_count_in_their_folder() {
+        let (s, id) = store();
+        let demo = s.create_collection("Demo", None).unwrap();
+        s.mark_sample(demo).unwrap();
+        s.rename_collection(demo, "Klassiker").unwrap();
+        s.move_games(&[1], demo).unwrap();
+        assert_eq!(s.collections().unwrap().iter().map(|c| c.sample).collect::<Vec<_>>(), [false, true]);
+        assert_eq!(s.ids(&Filter::default()).unwrap().len(), 2);
+        assert_eq!(s.ids(&Filter { collection: Some(id), ..Filter::default() }).unwrap().len(), 2);
+        assert_eq!(s.ids(&Filter { collection: Some(demo), ..Filter::default() }).unwrap(), [1]);
+        let start = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+        assert_eq!(s.explorer(start, &Filter::default()).unwrap().total, 2);
+        assert_eq!(s.explorer(start, &Filter { collection: Some(demo), ..Filter::default() }).unwrap().total, 1);
+    }
+
+    #[test]
+    fn games_that_end_in_a_position_count_there() {
+        let (s, _) = store();
+        let after = "rnbqkbnr/pp1ppppp/8/2p5/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2";
+        let out = s.explorer(after, &Filter::default()).unwrap();
+        assert_eq!((out.total, out.moves.len(), out.games.len()), (1, 0, 1));
+    }
+
+    #[test]
+    fn a_database_of_version_1_is_upgraded_to_the_same_as_a_new_one() {
+        let path = temp_dir("upgrade").join("db.sqlite");
+        let old = Connection::open(&path).unwrap();
+        old.execute_batch(SCHEMA).unwrap();
+        old.execute_batch(
+            "INSERT INTO collection(id, name) VALUES (1, 'My games'), (2, 'Classics'), (3, 'Other');
+             INSERT INTO setting VALUES ('player', '[\"Müller, Jo\"]');",
+        )
+        .unwrap();
+        let mut game = old
+            .prepare(
+                "INSERT INTO game(collection, white, black, result, date, event, site, round, eco, time_control, plies, moves,
+                   annotated, fingerprint) VALUES (?, ?, 'B', '1-0', '', '', '', '', '', '', 1, ?, ?, ?)",
+            )
+            .unwrap();
+        let e4 = chess::pack(&read_all("1. e4 *").remove(0).unwrap().moves);
+        for (collection, white, print) in [(1, "Müller,Jo", 7), (2, "Morphy, Paul", DEMO[0]), (3, "Morphy, Paul", DEMO[1])] {
+            game.execute(params![collection, white, e4, "1. e4 { [%clk 1:00] }", print]).unwrap();
+        }
+        drop(game);
+        old.execute_batch("INSERT INTO position VALUES (5, 1, 9), (6, 1, NULL); PRAGMA user_version = 1;").unwrap();
+        drop(old);
+
+        let new = Store::open(&temp_dir("upgrade").join("db.sqlite")).unwrap();
+        // The second time nothing is left to do.
+        for _ in 0..2 {
+            let s = Store::open(&path).unwrap();
+            let schema = |s: &Store| {
+                s.read(|c| {
+                    let mut q = c.prepare("SELECT name, sql FROM sqlite_master ORDER BY name")?;
+                    let rows = q.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?)))?;
+                    let version: i64 = c.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+                    Ok((version, rows.collect::<rusqlite::Result<Vec<_>>>()?))
+                })
+                .unwrap()
+            };
+            assert_eq!(schema(&s), schema(&new));
+            assert_eq!(schema(&s).0, 2);
+            let folders: Vec<_> = s.collections().unwrap().into_iter().map(|c| (c.name, c.games, c.sample)).collect();
+            assert_eq!(folders, [("My games".into(), 1, false), ("Classics".into(), 1, true), ("Other".into(), 1, false)]);
+            assert_eq!(s.setting("player").unwrap().as_deref(), Some("[\"Müller, Jo\"]"));
+            assert_eq!(
+                whites(&s, &Filter { player: Some("jo mueller".into()), ..Filter::default() }, Sort::White, true),
+                ["Müller,Jo"]
+            );
+            assert!(s.pgn(1).unwrap().contains("1. e4 { [%clk 1:00] } 1-0"));
+            let left: i64 = s.read(|c| Ok(c.query_row("SELECT count(*) FROM position", [], |r| r.get(0))?)).unwrap();
+            assert_eq!(left, 2);
+        }
+    }
+
+    #[test]
+    fn a_folder_of_own_games_named_classics_is_no_demo_and_newer_databases_are_refused() {
+        let path = temp_dir("upgrade").join("db.sqlite");
+        let old = Connection::open(&path).unwrap();
+        old.execute_batch(&format!("{SCHEMA} INSERT INTO collection(name) VALUES ('Classics'); PRAGMA user_version = 1;"))
+            .unwrap();
+        assert!(!Store::open(&path).unwrap().collections().unwrap()[0].sample);
+        old.execute_batch("PRAGMA user_version = 3;").unwrap();
+        assert!(matches!(Store::open(&path), Err(StoreError::Invalid(_))));
+        let reference = temp_dir("upgrade").join("old.sqlite");
+        Connection::open(&reference).unwrap().execute_batch(&format!("{SCHEMA} PRAGMA user_version = 1;")).unwrap();
+        assert!(matches!(Store::open_reference(&reference), Err(StoreError::Invalid(_))));
+    }
+
     #[test]
     fn broadcasts_are_found_by_their_address() {
         let (s, c) = store();
@@ -1148,9 +1533,9 @@ mod tests {
             "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
             "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1",
         ] {
-            let [a, b] =
-                [&reference, &live].map(|s| serde_json::to_value(s.explorer(fen, &Filter::default()).unwrap().moves).unwrap());
-            assert_eq!(a, b);
+            let [a, b] = [&reference, &live].map(|s| s.explorer(fen, &Filter::default()).unwrap());
+            assert_eq!((a.total, b.total), (260, 260));
+            assert_eq!(serde_json::to_value(a.moves).unwrap(), serde_json::to_value(b.moves).unwrap());
         }
         assert_eq!(
             reference.explorer("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1", &Filter::default()).unwrap().moves[0]

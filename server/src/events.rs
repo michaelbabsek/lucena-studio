@@ -22,7 +22,7 @@ use shakmaty::{Chess, Position};
 use crate::{
     api::{App, Failure, Opening, Reply, blocking},
     chess,
-    store::{Result, Store, StoreError},
+    store::{OWN, Result, Store, StoreError},
 };
 
 pub fn routes() -> Router<App> {
@@ -1076,7 +1076,7 @@ fn catalog(store: &Store) -> Result<Catalog> {
     let ranges = (0..).map(|i| i * step).take_while(|from| *from <= highest).collect();
     let games = parallel(ranges, |from: i64| {
         store.read(|conn| {
-            let sql = format!("SELECT {COLUMNS} FROM game WHERE id >= ? AND id < ? AND event NOT LIKE 'Rated % game'");
+            let sql = format!("SELECT {COLUMNS} FROM game WHERE id >= ? AND id < ? AND event NOT LIKE 'Rated % game' AND {OWN}");
             let mut q = conn.prepare_cached(&sql)?;
             Ok(q.query_map([from, from + step], game)?.collect::<rusqlite::Result<_>>()?)
         })
@@ -1296,6 +1296,21 @@ mod tests {
 
     fn table_of(games: &[Game]) -> Table {
         table("club masters", &games.iter().collect::<Vec<_>>())
+    }
+
+    #[test]
+    fn demo_games_are_no_tournament() {
+        let store = Store::open(&crate::store::temp_dir("events").join("db.sqlite")).unwrap();
+        for (name, event) in [("Mine", "Club Masters"), ("Demo", "New York")] {
+            let folder = store.create_collection(name, None).unwrap();
+            let pgn = format!("[Event \"{event}\"]\n[White \"A\"]\n[Black \"B\"]\n[Date \"2026.05.01\"]\n\n1. e4 1-0\n");
+            let games: Vec<_> = crate::pgn::read_all(&pgn).into_iter().map(|g| g.unwrap()).collect();
+            store.insert(folder, &games, false).unwrap();
+        }
+        let names = |s: &Store| catalog(s).unwrap().entries.into_iter().map(|e| e.summary.name).collect::<Vec<_>>();
+        assert_eq!(names(&store).len(), 2);
+        store.mark_sample(2).unwrap();
+        assert_eq!(names(&store), ["Club Masters"]);
     }
 
     #[test]

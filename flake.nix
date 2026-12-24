@@ -16,6 +16,11 @@
       packages = forSystems (pkgs: own:
         let
           data = pkgs.callPackage ./nix/data.nix { inherit (own) indexer; };
+          macos = pkgs.callPackage ./nix/macos.nix {
+            inherit (own) server web;
+            inherit data version;
+            references = [ own.broadcasts own.lichess ];
+          };
           app = { name, references }: pkgs.writeShellApplication {
             inherit name;
             text = ''
@@ -38,13 +43,14 @@
             inherit version;
             src = lib.fileset.toSource {
               root = ./server;
-              fileset = lib.fileset.unions [ ./server/Cargo.toml ./server/Cargo.lock ./server/rustfmt.toml ./server/deny.toml ./server/core ./server/src ./server/demo ];
+              fileset = lib.fileset.unions [ ./server/Cargo.toml ./server/Cargo.lock ./server/rustfmt.toml ./server/deny.toml ./server/core ./server/src ./server/tests ./server/demo ];
             };
             cargoLock.lockFile = ./server/Cargo.lock;
             # nixpkgs' setup hook switches to a system SQLite; use the source pinned in Cargo.lock instead.
             postConfigure = "export LIBSQLITE3_SYS_USE_PKG_CONFIG=0";
             cargoTestFlags = [ "--workspace" ];
             nativeCheckInputs = [ pkgs.stockfish ];
+            __darwinAllowLocalNetworking = true; # the tests start the program on 127.0.0.1
             preCheck = "export LUCENA_TEST_STOCKFISH=${lib.getExe' pkgs.stockfish "stockfish"}";
             meta.mainProgram = "lucena";
           };
@@ -72,14 +78,28 @@
 
           inherit (data.references) broadcasts lichess;
 
-          default = app {
-            name = "lucena-trainer";
-            references = [ "${own.broadcasts}/broadcasts.sqlite" "${own.lichess}/lichess.sqlite" ];
-          };
+          default =
+            let
+              program = app {
+                name = "lucena-trainer";
+                references = [ "${own.broadcasts}/broadcasts.sqlite" "${own.lichess}/lichess.sqlite" ];
+              };
+            in
+            if pkgs.stdenv.hostPlatform.isDarwin then program
+            else pkgs.callPackage ./nix/linux.nix { inherit program; };
 
           # Same program without the large reference databases, used by the browser tests.
           slim = app { name = "lucena-trainer-slim"; references = [ ]; };
+        } // lib.optionalAttrs pkgs.stdenv.hostPlatform.isDarwin {
+          app = macos.bundle;
+          inherit (macos) dmg;
+          dmg-public = macos.dmgPublic;
         });
+
+      darwinModules.default = { lib, pkgs, ... }: {
+        imports = [ ./nix/module.nix ];
+        programs.lucena-trainer.package = lib.mkDefault self.packages.${pkgs.stdenv.hostPlatform.system}.app;
+      };
 
       apps = forSystems (pkgs: own: {
         # Browser tests need a real browser and an open port, so they run outside the build sandbox.
@@ -114,6 +134,24 @@
           });
           meta.description = "Checks all dependencies for known vulnerabilities (needs network)";
         };
+      } // lib.optionalAttrs pkgs.stdenv.hostPlatform.isDarwin {
+        # Apple's codesign and hdiutil do not work in the build sandbox.
+        mac-checks = {
+          type = "app";
+          program = lib.getExe (pkgs.writeShellApplication {
+            name = "lucena-mac-checks";
+            text = ''
+              export PATH=${lib.makeBinPath [ pkgs.python3 pkgs.cctools ]}:$PATH
+              python3 ${./desktop/macos}/check_bundle.py --version ${version} --apple \
+                "${own.app}/Applications/Lucena Trainer.app" --dmg "${own.dmg}/${own.dmg.fileName}"
+              python3 ${./desktop/macos}/check_bundle.py --version ${version} --apple \
+                "${own.dmg-public.bundle}/Applications/Lucena Trainer.app" --dmg "${own.dmg-public}/${own.dmg-public.fileName}"
+              bash ${./nix/check-installer.sh} ${lib.getExe (pkgs.callPackage ./nix/installer.nix { })} \
+                "${own.app}/Applications/Lucena Trainer.app"
+            '';
+          });
+          meta.description = "Checks signature, disk image and installer with Apple's tools";
+        };
       });
 
       checks = forSystems (pkgs: own: {
@@ -129,6 +167,24 @@
           installPhase = "touch $out";
           dontFixup = true;
         });
+        scripts = pkgs.runCommand "lucena-scripts" { nativeBuildInputs = [ pkgs.shellcheck pkgs.nodejs_24 pkgs.python3 ]; } ''
+          cd ${lib.fileset.toSource { root = ./.; fileset = lib.fileset.unions [ ./scripts ./desktop ./nix ./data ]; }}
+          shellcheck scripts/*.sh desktop/macos/*.sh nix/*.sh
+          node --check scripts/data.mjs
+          python3 -c 'import ast, pathlib; [ast.parse(p.read_text()) for p in pathlib.Path("desktop").rglob("*.py")]'
+          touch $out
+        '';
+        versions = assert lib.assertMsg
+          (version == (lib.importJSON ./web/package.json).version && version == (lib.importTOML ./server/core/Cargo.toml).package.version)
+          "server, core and web have different versions"; pkgs.emptyFile;
+      } // lib.optionalAttrs pkgs.stdenv.hostPlatform.isDarwin {
+        bundle = pkgs.runCommand "lucena-bundle-check" { nativeBuildInputs = [ pkgs.python3 pkgs.cctools pkgs.rcodesign ]; } ''
+          python3 ${./desktop/macos}/check_bundle.py --version ${version} "${own.app}/Applications/Lucena Trainer.app"
+          python3 ${./desktop/macos}/check_bundle.py --version ${version} "${own.dmg-public.bundle}/Applications/Lucena Trainer.app"
+          touch $out
+        '';
+        self-test-builds = own.app.selfTest.shell;
+        module = import ./nix/check-module.nix { inherit pkgs; module = self.darwinModules.default; };
       });
 
       devShells = forSystems (pkgs: own: {

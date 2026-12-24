@@ -8,7 +8,11 @@ use std::{
 use pgn_reader::{KnownOutcome, Nag, Outcome, RawComment, RawTag, Reader, SanPlus, Skip, Visitor};
 use shakmaty::{CastlingMode, Chess, Color, Position};
 
-use crate::chess;
+use crate::{
+    chess,
+    movetext::{self, Problem},
+    names,
+};
 
 #[derive(Debug, Default, Clone)]
 pub struct Game {
@@ -58,6 +62,10 @@ struct Movetext {
     text: String,
     annotated: bool,
     error: Option<String>,
+    /// Beginning of a comment that did not fit into the buffer of the reader.
+    comment: Vec<u8>,
+    /// The result was read; prose after it does no harm.
+    over: bool,
 }
 
 struct Importer {
@@ -73,6 +81,13 @@ impl Movetext {
     fn space(&mut self) {
         if !self.text.is_empty() && !self.text.ends_with('(') {
             self.text.push(' ');
+        }
+    }
+
+    fn fail(&mut self, what: &str, text: &str) {
+        if let Some(level) = self.stack.last().filter(|_| self.error.is_none()) {
+            let color = if level.pos.turn() == Color::White { "." } else { "..." };
+            self.error = Some(format!("{what} {}{color} {text}", level.pos.fullmoves()));
         }
     }
 }
@@ -108,8 +123,8 @@ impl Visitor for Importer {
         let text = clean(&value.decode());
         let game = &mut tags.game;
         match name {
-            b"White" => game.white = text,
-            b"Black" => game.black = text,
+            b"White" => game.white = names::tidy(&text),
+            b"Black" => game.black = names::tidy(&text),
             b"WhiteElo" => game.white_elo = text.parse().ok().filter(|e| *e > 0),
             b"BlackElo" => game.black_elo = text.parse().ok().filter(|e| *e > 0),
             b"Result" => game.result = text,
@@ -149,6 +164,8 @@ impl Visitor for Importer {
             text: String::new(),
             annotated: false,
             error: tags.error,
+            comment: Vec::new(),
+            over: false,
         })
     }
 
@@ -163,8 +180,7 @@ impl Visitor for Importer {
         }
         let Some(level) = m.stack.last_mut() else { return ControlFlow::Continue(()) };
         let Ok(mv) = san.san.to_move(&level.pos) else {
-            let color = if level.pos.turn() == Color::White { "." } else { "..." };
-            m.error = Some(format!("illegal move {}{color} {san}", level.pos.fullmoves()));
+            m.fail("illegal move", &san.to_string());
             return ControlFlow::Continue(());
         };
         if keep {
@@ -194,9 +210,27 @@ impl Visitor for Importer {
         ControlFlow::Continue(())
     }
 
+    /// Long comments may come in pieces; cutting them could tear a command like "[%cal ...]" apart.
+    fn partial_comment(&mut self, m: &mut Movetext, comment: RawComment<'_>) -> ControlFlow<Self::Output> {
+        if self.keep_annotations {
+            m.comment.extend(comment.as_bytes());
+        }
+        ControlFlow::Continue(())
+    }
+
     fn comment(&mut self, m: &mut Movetext, comment: RawComment<'_>) -> ControlFlow<Self::Output> {
+        if let Some(problem) = Problem::parse(comment.as_bytes()) {
+            match problem {
+                _ if m.over => {}
+                Problem::Unreadable(text) => m.fail("unreadable move", &text),
+                Problem::Mixed(text) => m.fail("German and English piece letters are mixed at", &text),
+            }
+            return ControlFlow::Continue(());
+        }
+        let mut whole = std::mem::take(&mut m.comment);
+        whole.extend(comment.as_bytes());
         if self.keep_annotations && m.error.is_none() {
-            let text = String::from_utf8_lossy(comment.as_bytes()).replace(['{', '}'], "");
+            let text = String::from_utf8_lossy(&whole).replace(['{', '}'], "");
             let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
             if !text.is_empty() {
                 m.space();
@@ -241,6 +275,7 @@ impl Visitor for Importer {
             Outcome::Known(KnownOutcome::Draw) => "1/2-1/2",
             Outcome::Unknown => "*",
         };
+        m.over |= m.stack.len() == 1;
         if text != "*" || m.game.result.is_empty() {
             m.game.result = text.into();
         }
@@ -278,7 +313,7 @@ pub fn read<R: Read, E: From<std::io::Error>>(
     keep_annotations: bool,
     mut each: impl FnMut(Result<Game, Broken>) -> Result<(), E>,
 ) -> Result<(), E> {
-    let mut reader = Reader::new(input);
+    let mut reader = Reader::new(movetext::Movetext::new(input));
     let mut visitor = Importer { keep_annotations };
     let mut failures = 0;
     while failures < MAX_FAILURES {
@@ -332,6 +367,46 @@ mod tests {
         let games = read_all("[White \"A\"]\n\n1. e4 e5 2. Ke3 *\n\n[White \"C\"]\n\n1. d4 *\n");
         assert_eq!(games[0].as_ref().unwrap_err().reason, "illegal move 2. Ke3");
         assert!(games[1].is_ok());
+    }
+
+    const ENGLISH: &str =
+        "[White \"A\"]\n\n1. e4 {Sf3 is next} e5 2. Nf3 Nc6 3. Bb5 a6 (3... Nf6 4. O-O Nxe4 5. Qe2) 4. Rg1 Nf6 1-0\n";
+
+    #[test]
+    fn reads_german_moves() {
+        let german = ENGLISH.replace("Nf3", "Sf3").replace("Nc6", "Sc6").replace("Nf6", "Sf6").replace("Nxe4", "Sxe4");
+        let german = german.replace("Bb5", "Lb5").replace("Rg1", "Tg1").replace("Qe2", "De2").replace("O-O", "0-0");
+        let [a, b] = [ENGLISH, &german].map(|t| read_all(t).remove(0).unwrap());
+        assert_eq!((a.moves.len(), &a.moves, &a.annotated), (8, &b.moves, &b.annotated));
+        let promotion = "[FEN \"3n3k/2P5/8/8/8/8/8/K7 w - - 0 1\"]\n\n";
+        let of = |moves: &str| read_all(&format!("{promotion}{moves} *")).remove(0).unwrap().moves;
+        assert_eq!([of("1. c8=D"), of("1. c8D"), of("1. cxd8=S")], [of("1. c8=Q"), of("1. c8=Q"), of("1. cxd8=N")]);
+    }
+
+    #[test]
+    fn unreadable_moves_are_never_skipped() {
+        let reason = |moves: &str| read_all(&format!("{moves}\n")).remove(0).unwrap_err().reason;
+        assert_eq!(reason("1. e4 e5 2. Cf3 Cc6 3. Fb5 1-0"), "unreadable move 2. Cf3");
+        assert_eq!(reason("1. e4 o-o 1-0"), "unreadable move 1... o-o");
+        assert_eq!(reason("1. e4 (1. Xy) e5 1-0"), "unreadable move 1. Xy");
+        assert_eq!(reason("1. Sf3 Nf6 *"), "German and English piece letters are mixed at 1... Nf6");
+        // Signs, a note on capturing in passing and words after the result are no moves.
+        let harmless = "1. e4+= Nf6 +- 2. e5 d5 3. exd6 e.p. cxd6 1-0 Black lost on time";
+        assert_eq!(read_all(harmless).remove(0).unwrap().moves.len(), 6);
+    }
+
+    #[test]
+    fn long_comments_stay_in_one_piece() {
+        // Longer than the buffer of the reader, which hands such comments over in parts.
+        let arrows = format!("[%cal {}]", vec!["Ga1a2"; 9000].join(","));
+        let game = read_all(&format!("1. e4 {{ {arrows} }} e5 *")).remove(0).unwrap();
+        assert!(game.annotated.unwrap().contains(&arrows));
+    }
+
+    #[test]
+    fn names_have_a_space_after_the_comma() {
+        let game = read_all("[White \"Muster,Kim\"]\n[Black \"Muster ,  K\"]\n\n1. e4 *").remove(0).unwrap();
+        assert_eq!([game.white, game.black], ["Muster, Kim", "Muster, K"]);
     }
 
     #[test]

@@ -1,0 +1,134 @@
+{
+  "references": [
+    {
+      "id": "broadcasts",
+      "name": "Broadcasts 2026",
+      "minElo": 2000,
+      "maxPly": 40,
+      "files": [
+        {
+          "url": "https://database.lichess.org/broadcast/lichess_db_broadcast_2026-04.pgn.zst",
+          "hash": "sha256-l7A286NjmuO+WcFQix4Yx2rBsuj62kWH0bXFqTxDjV0="
+        },
+        {
+          "url": "https://database.lichess.org/broadcast/lichess_db_broadcast_2026-05.pgn.zst",
+          "hash": "sha256-0hKYf3lypwJogJ/2xyas/4vwmHFhqs12R7Fg+FZPalM="
+        },
+        {
+          "url": "https://database.lichess.org/broadcast/lichess_db_broadcast_2026-06.pgn.zst",
+          "hash": "sha256-ZZBdYRwNeNkKtXzZ7dOCH0EZtGwitUif1+Jlp0xnZ7M="
+        },
+        {
+          "url": "https://database.lichess.org/broadcast/lichess_db_broadcast_2026-07.pgn.zst",
+          "hash": "sha256-cU0OuZ+Z/KjXkRQgOLbFm1ympRszOb04kakvS9/8vww="
+        },
+        {
+          "url": "https://database.lichess.org/broadcast/lichess_db_broadcast_2026-08.pgn.zst",
+          "hash": "sha256-4ifDXDIH663nVIScGCWYLicXroLAEwE9iWd44nvndyQ="
+        },
+        {
+          "url": "https://database.lichess.org/broadcast/lichess_db_broadcast_2026-09.pgn.zst",
+          "hash": "sha256-J6OdA1dnowkBuJYC8z8qeyfUq1AlhCBxFl+gefj/8d8="
+        },
+        {
+          "url": "https://database.lichess.org/broadcast/lichess_db_broadcast_2026-10.pgn.zst",
+          "hash": "sha256-2cDHjH7YzSAHI8mXKwGhzTX9hWjdS2Mk+8w+58BzdMk="
+        },
+        {
+          "url": "https://database.lichess.org/broadcast/lichess_db_broadcast_2026-11.pgn.zst",
+          "hash": "sha256-toA9u2iTRK2kX9BWKk+SGgs0RZaRh3Sh3dwJUDl3gS0="
+        }
+      ]
+    },
+    {
+      "id": "lichess",
+      "name": "Lichess 2013",
+      "minElo": 0,
+      "maxPly": 30,
+      "files": [
+        {
+          "url": "https://database.lichess.org/standard/lichess_db_standard_rated_2013-01.pgn.zst",
+          "hash": "sha256-qkCzZx+jzxBy6xgoks2QsOHgA6SllDSS9kt35/P9FjU="
+        }
+      ]
+    }
+  ],
+  "openings": [
+    {
+      "url": "https://raw.githubusercontent.com/lichess-org/chess-openings/48a8c0e733facfdc9a3723fe882e51ec28014074/a.tsv",
+      "hash": "sha256-MoLkyRVSiaKSJPmoX7oN7LRu+jXC+l45Zi0qxI+w95M="
+    },
+    {
+      "url": "https://raw.githubusercontent.com/lichess-org/chess-openings/48a8c0e733facfdc9a3723fe882e51ec28014074/b.tsv",
+      "hash": "sha256-J0SjiQh5vZ3OeQkxR/5bbDqdnUKjOIr2mOZ7aCm+HEg="
+    },
+    {
+      "url": "https://raw.githubusercontent.com/lichess-org/chess-openings/48a8c0e733facfdc9a3723fe882e51ec28014074/c.tsv",
+      "hash": "sha256-RHu9SxXWgGexUPrxK/ZqoUsYWCz4DXNqqnwAgRMYBu8="
+    },
+    {
+      "url": "https://raw.githubusercontent.com/lichess-org/chess-openings/48a8c0e733facfdc9a3723fe882e51ec28014074/d.tsv",
+      "hash": "sha256-HPQFeors6U8nuz8nitQQ7ihEgxpkI2Tuzqr6CR28zto="
+    },
+    {
+      "url": "https://raw.githubusercontent.com/lichess-org/chess-openings/48a8c0e733facfdc9a3723fe882e51ec28014074/e.tsv",
+      "hash": "sha256-SMb2ZFsDGlk3yDhoOd66sOLkiDclFoe6GvtjaWd/hUY="
+    }
+  ],
+  "networks": [
+    {
+      "url": "https://raw.githubusercontent.com/CSSLab/maia-chess/749204cf5979ce7f8b0412e804a4ee7c83c49ff8/maia_weights/maia-1100.pb.gz",
+      "hash": "sha256-4c8c0Mlrik+monX0uf1U7R/+v5/kRkG5/O3tMQ6WGcQ="
+    },
+    {
+      "url": "https://raw.githubusercontent.com/CSSLab/maia-chess/749204cf5979ce7f8b0412e804a4ee7c83c49ff8/maia_weights/maia-1200.pb.gz",
+      "hash": "sha256-6tS6lT8jOucymZ68HitnU3gUhSfrz60vCsvF5MIk2Y4="
+    },
+    {
+      "url": "https://raw.githubusercontent.com/CSSLab/maia-chess/749204cf5979ce7f8b0412e804a4ee7c83c49ff8/maia_weights/maia-1300.pb.gz",
+      "hash": "sha256-Nhlfh79HYYNLqgv4dHKxhQmnJhqdfW8ahEMmE2mnM/I="
+    },
+    {
+      "url": "https://raw.githubusercontent.com/CSSLab/maia-chess/749204cf5979ce7f8b0412e804a4ee7c83c49ff8/maia_weights/maia-1400.pb.gz",
+      "hash": "sha256-1TU+pnZjVtrS0okgxmkvN6XzCWN2fxoxBdM7TQrwEeg="
+    },
+    {
+      "url": "https://raw.githubusercontent.com/CSSLab/maia-chess/749204cf5979ce7f8b0412e804a4ee7c83c49ff8/maia_weights/maia-1500.pb.gz",
+      "hash": "sha256-NatvIEIdWeHfOxfFpQFpR69MZ2E2jvhARKmpx2GamgA="
+    },
+    {
+      "url": "https://raw.githubusercontent.com/CSSLab/maia-chess/749204cf5979ce7f8b0412e804a4ee7c83c49ff8/maia_weights/maia-1600.pb.gz",
+      "hash": "sha256-0snllIWBrPS5/AsecgxdwP5kzoDPxKI50/ikLhF2yHY="
+    },
+    {
+      "url": "https://raw.githubusercontent.com/CSSLab/maia-chess/749204cf5979ce7f8b0412e804a4ee7c83c49ff8/maia_weights/maia-1700.pb.gz",
+      "hash": "sha256-0nfqzXktNAowq7Rk3GUSclTmXKxXq8oX+sxGmIm5ZHg="
+    },
+    {
+      "url": "https://raw.githubusercontent.com/CSSLab/maia-chess/749204cf5979ce7f8b0412e804a4ee7c83c49ff8/maia_weights/maia-1800.pb.gz",
+      "hash": "sha256-ADGtfEJWsf0J++vShBjWRNaLJs0qRd9JZ8z1x+ycSWU="
+    },
+    {
+      "url": "https://raw.githubusercontent.com/CSSLab/maia-chess/749204cf5979ce7f8b0412e804a4ee7c83c49ff8/maia_weights/maia-1900.pb.gz",
+      "hash": "sha256-4vVl9C182fEiVX5txOuE5buu3O2h1ATcSF02EcfJehI="
+    },
+    {
+      "url": "https://storage.lczero.org/files/networks-contrib/t1-256x10-distilled-swa-2432500.pb.gz",
+      "hash": "sha256-vCemyuitNvK5qApq2dq7DW/aJbHn9IGnm8NZ4U9WNAY="
+    }
+  ],
+  "fonts": [
+    {
+      "name": "InterTight-wght.ttf",
+      "installAs": "InterTight.woff2",
+      "url": "https://raw.githubusercontent.com/google/fonts/0b58fb370093f9a9f4ff785d94405710b79de67c/ofl/intertight/InterTight%5Bwght%5D.ttf",
+      "hash": "sha256-uBtz3LZN88IwyrreffbFdzv4YyM/JMnuUQh1GfH4i28="
+    },
+    {
+      "name": "InterVariable.woff2",
+      "installAs": "Inter.woff2",
+      "url": "https://rsms.me/inter/font-files/InterVariable.woff2?v=4.1",
+      "hash": "sha256-aTt31PMu6bi/yZVYm1+tXpmt8oMnOGYfVAL5l4QpqOM="
+    }
+  ]
+}

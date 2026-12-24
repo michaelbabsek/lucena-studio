@@ -21,8 +21,8 @@ use shakmaty::{Chess, Position};
 
 use crate::{
     api::{App, Opening, Reply, bad, blocking},
-    chess,
-    store::{Result, Store, StoreError},
+    chess, names,
+    store::{OWN, Result, SERIOUS, Store, StoreError},
 };
 
 /// Half-moves kept for the opening tree.
@@ -118,11 +118,6 @@ struct Index {
     events: Vec<String>,
 }
 
-/// Same spelling apart from capitals. The filter of the game list compares names in the same way.
-fn fold(name: &str) -> String {
-    name.trim().to_ascii_lowercase()
-}
-
 /// Time controls come as "180+2" (seconds), "15+10" (minutes) or free text; a clear word in the event wins.
 fn speed(event: &str, control: &str) -> Option<Speed> {
     let event = event.to_ascii_lowercase();
@@ -154,7 +149,8 @@ impl Index {
         store.read(|c| {
             let mut q = c.prepare_cached(&format!(
                 "SELECT id, white, black, white_elo, black_elo, result, date, event, time_control, plies,
-                   CASE WHEN start_fen IS NULL THEN substr(moves, 1, {}) ELSE x'' END FROM game",
+                   CASE WHEN start_fen IS NULL THEN substr(moves, 1, {}) ELSE x'' END FROM game
+                 WHERE {OWN} AND {SERIOUS}",
                 PLIES * 2
             ))?;
             let mut rows = q.query([])?;
@@ -165,7 +161,8 @@ impl Index {
                         *n += 1;
                         return Ok(*id);
                     }
-                    let search = fold(name);
+                    // Same spelling apart from capitals, like a name in quotes in the filter of the game list.
+                    let search = names::key(name);
                     let next = index.players.len() as u32;
                     let id = *index.by_name.entry(search.clone()).or_insert(next);
                     if id == next {
@@ -254,17 +251,24 @@ impl Index {
         self.players = order.iter().filter_map(|i| old[*i as usize].take()).collect();
     }
 
-    fn player(&self, name: &str) -> Result<u32> {
-        self.by_name.get(&fold(name)).copied().ok_or(StoreError::NotFound)
+    /// The entries of one person: whole names, in quotes or not, separated by semicolons. Most games first; unknown
+    /// spellings do not matter as long as one is known.
+    fn person(&self, names: &str) -> Result<Vec<u32>> {
+        let whole = |n: &str| names::key(n.strip_prefix('"').and_then(|n| n.strip_suffix('"')).unwrap_or(n));
+        let mut ids: Vec<u32> = names.split(';').filter_map(|n| self.by_name.get(&whole(n.trim())).copied()).collect();
+        ids.sort_unstable();
+        ids.dedup();
+        if ids.is_empty() { Err(StoreError::NotFound) } else { Ok(ids) }
     }
 
-    /// The games of one player as seen from that side, oldest first.
-    fn of(&self, id: u32, from: Day) -> impl DoubleEndedIterator<Item = View<'_>> {
-        self.players[id as usize]
-            .games
-            .iter()
-            .map(move |i| View::new(&self.games[*i as usize], id))
-            .filter(move |v| v.game.day >= from)
+    /// The games of one person as seen from that side, oldest first.
+    fn of(&self, person: &[u32], from: Day) -> impl DoubleEndedIterator<Item = View<'_>> {
+        let mut games: Vec<u32> = person.iter().flat_map(|id| &self.players[*id as usize].games).copied().collect();
+        // Games are numbered by date. One between two spellings of the same person counts once.
+        games.sort_unstable();
+        games.dedup();
+        let views: Vec<_> = games.into_iter().map(|i| View::new(&self.games[i as usize], person)).collect();
+        views.into_iter().filter(move |v| v.game.day >= from)
     }
 }
 
@@ -303,8 +307,8 @@ struct View<'a> {
 }
 
 impl<'a> View<'a> {
-    fn new(game: &'a Entry, player: u32) -> Self {
-        Self { game, side: usize::from(game.players[0] != player) }
+    fn new(game: &'a Entry, person: &[u32]) -> Self {
+        Self { game, side: usize::from(!person.contains(&game.players[0])) }
     }
 
     fn own(self) -> u16 {
@@ -439,17 +443,21 @@ fn rating(elo: u16) -> Option<u16> {
 
 /// Every typed word must occur; names in which a word starts like the query come first, then the most frequent.
 fn find<'a>(index: &'a Index, query: &str, min_elo: u16, limit: usize) -> Vec<Suggestion<'a>> {
-    let query = fold(query);
-    let words: Vec<&str> = query.split([' ', ',']).filter(|w| !w.is_empty()).collect();
+    let words = names::words(query);
     let (mut first, mut rest) = (Vec::new(), Vec::new());
     for p in &index.players {
         if first.len() >= limit {
             break;
         }
-        if p.peak < min_elo || matches!(p.search.as_str(), "" | "?") || !words.iter().all(|w| p.search.contains(w)) {
+        if p.peak < min_elo
+            || matches!(p.search.as_str(), "" | "?")
+            || !words.iter().all(|w| w.iter().any(|w| p.search.contains(w)))
+        {
             continue;
         }
-        let starts = |w: &&str| p.search.split([' ', ',', '-', '_']).any(|part| part.starts_with(*w)) || p.search.starts_with(*w);
+        let part =
+            |w: &String| p.search.split([' ', ',', '-', '_', '\n']).any(|part| part.starts_with(w)) || p.search.starts_with(w);
+        let starts = |w: &Vec<String>| w.iter().any(part);
         let hit = Suggestion { name: &p.name, games: p.games.len(), elo: rating(p.peak) };
         if words.iter().all(starts) {
             first.push(hit);
@@ -681,9 +689,9 @@ struct Profile<'a> {
     black_openings: Vec<Node>,
 }
 
-fn build<'a>(index: &'a Index, names: &'a HashMap<i64, Opening>, id: u32, from: Day) -> Profile<'a> {
-    let player = &index.players[id as usize];
-    let views: Vec<View<'_>> = index.of(id, from).collect();
+fn build<'a>(index: &'a Index, names: &'a HashMap<i64, Opening>, person: &[u32], from: Day) -> Profile<'a> {
+    let views: Vec<View<'_>> = index.of(person, from).collect();
+    let days: Vec<Day> = index.of(person, Day::default()).map(|v| v.game.day).collect();
     let mut sides = [Tally::default(), Tally::default()];
     let mut versus = [Tally::default(), Tally::default(), Tally::default()];
     let mut total = Tally::default();
@@ -716,15 +724,14 @@ fn build<'a>(index: &'a Index, names: &'a HashMap<i64, Opening>, id: u32, from: 
         .collect();
     opponents.sort_by(|a, b| b.tally.games.cmp(&a.tally.games).then_with(|| b.elo.cmp(&a.elo)).then_with(|| a.name.cmp(b.name)));
     opponents.truncate(10);
-    let day = |i: Option<&u32>| i.map_or(Day::default(), |i| index.games[*i as usize].day);
     let [white, black] = sides;
     let [stronger, equal, weaker] = versus;
     let average_moves = (!views.is_empty()).then(|| (plies as f64 / 2.0 / views.len() as f64 * 10.0).round() / 10.0);
     let tree = |side: usize| Tree::build(names, views.iter().copied().filter(|v| v.side == side));
     Profile {
-        name: &player.name,
-        first: day(player.games.iter().find(|i| index.games[**i as usize].day.0 > 0)),
-        last: day(player.games.last()),
+        name: person.first().map_or("", |id| &index.players[*id as usize].name),
+        first: days.iter().find(|d| d.0 > 0).copied().unwrap_or_default(),
+        last: days.last().copied().unwrap_or_default(),
         from: (from > Day::default()).then_some(from),
         ratings: ratings(views.iter().copied()),
         total,
@@ -791,10 +798,10 @@ async fn profile(State(app): State<App>, Query(q): Query<ProfileQuery>) -> Reply
     let store = app.store(&q.source)?;
     let body = blocking(move || {
         let index = index(&store)?;
-        let id = index.player(&q.name)?;
-        let last = index.players[id as usize].games.last().map_or(Day::default(), |i| index.games[*i as usize].day);
+        let person = index.person(&q.name)?;
+        let last = index.of(&person, Day::default()).next_back().map_or(Day::default(), |v| v.game.day);
         let from = if q.months == 0 { Day::default() } else { last.back(q.months) };
-        text(&build(&index, &app.inner.openings, id, from))
+        text(&build(&index, &app.inner.openings, &person, from))
     });
     Ok(json(body.await?))
 }
@@ -816,10 +823,12 @@ async fn games(State(app): State<App>, Query(q): Query<GamesQuery>) -> Reply<imp
     let store = app.store(&q.source)?;
     let body = blocking(move || {
         let index = index(&store)?;
-        let opponent = q.opponent.as_deref().map(|n| index.player(n)).transpose()?;
-        let games = index.of(index.player(&q.name)?, Day::parse(&q.from)).rev();
-        let wanted =
-            games.filter(|v| opponent.is_none_or(|o| v.opponent() == o) && q.versus.is_none_or(|x| v.versus() == Some(x)));
+        let opponent = q.opponent.as_deref().map(|n| index.person(n)).transpose()?;
+        let person = index.person(&q.name)?;
+        let games = index.of(&person, Day::parse(&q.from)).rev();
+        let wanted = games.filter(|v| {
+            opponent.as_ref().is_none_or(|o| o.contains(&v.opponent())) && q.versus.is_none_or(|x| v.versus() == Some(x))
+        });
         text(&wanted.take(MAX_GAMES).map(|v| line(&index, &app.inner.openings, v)).collect::<Vec<_>>())
     });
     Ok(json(body.await?))
@@ -877,7 +886,7 @@ mod tests {
         let (dir, store, _) = sample("profile");
         let index = index(&store).unwrap();
         let names = HashMap::new();
-        let id = index.player("stein, emil").unwrap();
+        let id = &index.person("stein, emil").unwrap();
         let p = build(&index, &names, id, Day::default());
         assert_eq!(p.name, "Stein, Emil");
         assert_eq!((p.total.games, p.total.win, p.total.draw, p.total.loss), (3, 0, 1, 2));
@@ -914,6 +923,67 @@ mod tests {
     }
 
     #[test]
+    fn spellings_join_and_demo_games_do_not_count() {
+        let (dir, store, collection) = sample("spellings");
+        let add = |folder, name: &str| {
+            let mut games = Vec::new();
+            pgn::read::<_, std::io::Error>(format!("[White \"{name}\"]\n\n1. e4 *").as_bytes(), true, |g| {
+                games.extend(g);
+                Ok(())
+            })
+            .unwrap();
+            store.insert(folder, &games, false).unwrap();
+        };
+        add(collection, "Özdemir,Ali");
+        add(collection, "ÖZDEMIR, Ali");
+        let demo = store.create_collection("Demo", None).unwrap();
+        store.mark_sample(demo).unwrap();
+        add(demo, "Özdemir, Ali");
+        let index = index(&store).unwrap();
+        for q in ["ali özdemir", "ozdemir", "oezdemir"] {
+            assert_eq!(find(&index, q, 0, 10).iter().map(|s| s.games).collect::<Vec<_>>(), [2], "{q}");
+        }
+        assert_eq!(index.of(&index.person("özdemir, ali").unwrap(), Day::default()).count(), 2);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn several_names_of_one_person_share_a_profile() {
+        let (dir, store, _) = sample("person");
+        let index = index(&store).unwrap();
+        let names = HashMap::new();
+        let person = index.person("Nobody; \"berg, anna\"; Bergmann, Jo").unwrap();
+        let p = build(&index, &names, &person, Day::default());
+        assert_eq!((p.name, p.total.games, p.total.win, p.total.draw), ("Berg, Anna", 3, 2, 1));
+        assert_eq!((p.white.games, p.black.games, p.opponent_count), (1, 2, 1));
+        assert!(p.first == Day::parse("2023") && p.last == Day::parse("2025-04-02"));
+        // Games between the names count once, with White.
+        let both = index.person("Stein, Emil; Berg, Anna").unwrap();
+        let p = build(&index, &names, &both, Day::default());
+        assert_eq!((p.total.games, p.white.games, p.black.games), (3, 3, 0));
+        assert!(matches!(index.person("Nobody; Berg"), Err(StoreError::NotFound)));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn games_against_the_computer_leave_the_profile_alone() {
+        let (dir, store, collection) = sample("computer");
+        let game = "[Site \"Lucena Trainer\"]\n[White \"Berg, Anna\"]\n[Black \"Maia 1500\"]\n[BlackElo \"1500\"]\n\n1. e4 0-1\n";
+        let mut games = Vec::new();
+        pgn::read::<_, std::io::Error>(game.as_bytes(), true, |g| {
+            games.extend(g);
+            Ok(())
+        })
+        .unwrap();
+        store.insert(collection, &games, false).unwrap();
+        assert_eq!(store.ids(&crate::store::Filter::default()).unwrap().len(), 4, "the list has all games");
+        let index = index(&store).unwrap();
+        assert_eq!(index.of(&index.person("Berg, Anna").unwrap(), Day::default()).count(), 2);
+        assert!(find(&index, "maia", 0, 10).is_empty());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
     fn time_controls() {
         let is = |event, control, want: Option<Speed>| assert!(speed(event, control) == want, "{event} {control}");
         is("Rated Bullet game", "60+0", Some(Speed::Bullet));
@@ -946,7 +1016,7 @@ mod tests {
             game(4, 20260104, 2754, Some(Speed::Rapid)),
             game(5, 20260105, 2765, None),
         ];
-        let lines = ratings(games.iter().map(|g| View::new(g, 0)));
+        let lines = ratings(games.iter().map(|g| View::new(g, &[0])));
         let elos: Vec<Vec<u16>> = lines.iter().map(|l| l.points.iter().map(|p| p.elo).collect()).collect();
         assert_eq!(elos, [vec![2754, 2754, 2765], vec![2700, 2700]]);
     }

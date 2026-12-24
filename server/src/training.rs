@@ -28,7 +28,8 @@ use crate::{
     api::{App, Failure, Reply, bad, blocking},
     chess,
     engine::{self, Kind, Line},
-    store::StoreError,
+    names,
+    store::{OWN, SERIOUS, StoreError},
 };
 
 /// `hash` is the position before the mistake. The same mistake in several games is one exercise.
@@ -295,11 +296,11 @@ fn replay(source: &Source) -> Result<(Vec<Chess>, Vec<Move>), StoreError> {
     Ok((positions, moves))
 }
 
-/// Which games belong to the training: `?1` holds the user's names as JSON, NULL stands for the demo games.
-const OWN_WHITE: &str = "CASE WHEN ?1 IS NULL THEN g.collection IN (SELECT id FROM collection WHERE name = 'Classics')
-  ELSE lower(g.white) IN (SELECT lower(value) FROM json_each(?1)) END";
-const OWN_BLACK: &str = "CASE WHEN ?1 IS NULL THEN g.collection IN (SELECT id FROM collection WHERE name = 'Classics')
-  ELSE lower(g.black) IN (SELECT lower(value) FROM json_each(?1)) END";
+/// Which games belong to the training: `?1` holds the keys of the user's names as JSON, NULL stands for the demo games.
+const OWN_WHITE: &str = "(?1 IS NULL) = (g.collection IN (SELECT id FROM collection WHERE sample))
+  AND (?1 IS NULL OR g.white_key IN (SELECT value FROM json_each(?1)))";
+const OWN_BLACK: &str = "(?1 IS NULL) = (g.collection IN (SELECT id FROM collection WHERE sample))
+  AND (?1 IS NULL OR g.black_key IN (SELECT value FROM json_each(?1)))";
 
 /// Games with a side that was not searched yet, newest first.
 fn unsearched(c: &Connection, names: Option<&str>, limit: u32) -> Result<Vec<Source>, StoreError> {
@@ -506,7 +507,10 @@ fn own_names(c: &Connection) -> Result<Vec<String>, StoreError> {
 fn names_json(c: &Connection, deck: Deck) -> Result<Option<String>, StoreError> {
     match deck {
         Deck::Classics => Ok(None),
-        Deck::Mine => Ok(Some(serde_json::json!(own_names(c)?).to_string())),
+        Deck::Mine => {
+            let keys: Vec<_> = own_names(c)?.iter().map(|n| names::key(n)).collect();
+            Ok(Some(serde_json::json!(keys).to_string()))
+        }
     }
 }
 
@@ -709,19 +713,16 @@ fn summary(c: &Connection, q: &DeckQuery, day: i64) -> Result<Overview, StoreErr
     let names = names_json(c, q.deck)?;
     let mut out = Overview { names: own_names(c)?, today: day, ..Overview::default() };
 
-    let mut query = c.prepare_cached(
+    let mut query = c.prepare_cached(&format!(
         "SELECT name, count(*) AS n FROM (
-           SELECT white AS name, collection FROM game UNION ALL SELECT black, collection FROM game)
-         WHERE name NOT IN ('', '?') AND collection NOT IN (SELECT id FROM collection WHERE name = 'Classics')
-         GROUP BY name ORDER BY n DESC, name LIMIT 30",
-    )?;
+           SELECT white AS name, collection, site FROM game UNION ALL SELECT black, collection, site FROM game)
+         WHERE name NOT IN ('', '?') AND {OWN} AND {SERIOUS}
+         GROUP BY name ORDER BY n DESC, name LIMIT 30"
+    ))?;
     let rows = query.query_map([], |r| Ok(Suggestion { name: r.get(0)?, games: r.get(1)? }))?;
     out.suggestions = rows.collect::<rusqlite::Result<_>>()?;
-    out.classics = c.query_row(
-        "SELECT count(*) FROM game WHERE collection IN (SELECT id FROM collection WHERE name = 'Classics')",
-        [],
-        |r| r.get(0),
-    )?;
+    out.classics =
+        c.query_row("SELECT count(*) FROM game WHERE collection IN (SELECT id FROM collection WHERE sample)", [], |r| r.get(0))?;
     let searched = |white: u8| format!("EXISTS(SELECT 1 FROM training_scan s WHERE s.game = g.id AND s.white = {white})");
     (out.games, out.searched) = c
         .prepare_cached(&format!(
@@ -1013,6 +1014,41 @@ mod tests {
                 assert_eq!(s.suggestions[0].name, "Me");
                 c.execute("UPDATE setting SET value = '\"B\"' WHERE key = 'player'", [])?;
                 assert_eq!(own_names(c)?, ["B"], "a single name works too");
+                Ok(())
+            })
+            .unwrap();
+    }
+
+    #[test]
+    fn demo_games_are_known_by_their_mark() {
+        let store = store();
+        store.rename_collection(2, "Klassiker").unwrap();
+        let demo = store.create_collection("Classics", None).unwrap();
+        store.move_games(&[13], demo).unwrap();
+        store
+            .write(|c| {
+                assert_eq!(unsearched(c, None, 100)?.len(), 12);
+                let s = summary(c, &query(Deck::Mine), 5)?;
+                assert_eq!((s.games, s.classics), (3, 12), "an own folder may have any name");
+                Ok(())
+            })
+            .unwrap();
+        store.move_games(&[13], 2).unwrap();
+        assert_eq!(store.write(|c| summary(c, &query(Deck::Mine), 5)).unwrap().games, 2);
+    }
+
+    #[test]
+    fn games_against_the_computer_give_exercises_but_no_name() {
+        let store = store();
+        let game = "[Site \"Lucena Trainer\"]\n[White \"Me\"]\n[Black \"Maia 1500\"]\n\n1. e4 e5 2. Ke2 0-1\n";
+        store.insert(1, &[read_all(game).remove(0).unwrap()], true).unwrap();
+        store
+            .write(|c| {
+                assert!(unsearched(c, names_json(c, Deck::Mine)?.as_deref(), 10)?.iter().any(|s| s.id == 16));
+                let s = summary(c, &query(Deck::Mine), 5)?;
+                assert_eq!(s.games, 4);
+                assert!(s.suggestions.iter().all(|n| n.name != "Maia 1500"));
+                assert_eq!(s.suggestions[0].games, 2, "neither does the game count for the own name");
                 Ok(())
             })
             .unwrap();
