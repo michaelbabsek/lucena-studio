@@ -41,6 +41,8 @@
 - **SQL** uses bound values only. No `unwrap` outside tests; `unsafe` is forbidden.
 - **Windows** use no portal popups (menu, dialog, tooltip), because a window may live in its own browser window:
   use native `<select>`, `title` or expand inside the window.
+- **Versions** follow Semantic Versioning (`docs/releasing.md`). Every release has an entry in `CHANGELOG.md`, a tag
+  `v<version>` and the disk image; a published version is never changed.
 
 ## How the interface works
 

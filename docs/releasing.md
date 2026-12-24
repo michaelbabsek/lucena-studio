@@ -5,6 +5,18 @@
 `server/Cargo.toml`, `server/core/Cargo.toml` and `web/package.json` carry the same version; `nix flake check` compares
 them, and the app takes it from there. Update `server/Cargo.lock` with `cargo check`.
 
+The version follows [Semantic Versioning](https://semver.org). What users rely on are their data, the command line
+options, the format of the engine list and the scripts:
+
+| Part  | Raise it when |
+| ----- | ------------- |
+| Major | something of this no longer works as before, for example an option or a data format is dropped |
+| Minor | there is something new, also when the database gets a new version that is upgraded by itself |
+| Patch | only errors are fixed |
+
+Before 1.0.0, a change that would raise the major version raises the minor version. A published version is never
+changed: a mistake gets a new patch version.
+
 ## Build and check
 
 ```sh
@@ -42,6 +54,20 @@ cat /tmp/lucena-result/result.txt    # and pictures of the windows
 - **Attribution.** `LICENSE` and `THIRD_PARTY.md` are inside the app. The "Broadcasts 2026" database is under
   CC BY-SA 4.0 with attribution to Lichess.
 - **Tell people about the first start**: System Settings → Privacy & Security → Open Anyway, as in the README.
+
+## Publish
+
+1. Raise the version, describe the changes in [CHANGELOG.md](../CHANGELOG.md), run all checks above, commit and push.
+2. Tag the commit and attach the image without the unlicensed network, together with its checksum:
+
+```sh
+git tag -a v<version> -m "Lucena Trainer <version>" && git push origin v<version>
+nix build .#dmg-public
+cp result/*.dmg . && shasum -a 256 *.dmg > SHA256SUMS
+gh release create v<version> --verify-tag --title "Lucena Trainer <version>" --notes-file NOTES.md *.dmg SHA256SUMS
+```
+
+GitHub adds the source of the tag itself.
 
 ## Notarize (optional)
 

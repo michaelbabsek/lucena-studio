@@ -24,8 +24,9 @@ There are three ways. All of them give you the same program.
 3. Go to **System Settings → Privacy & Security**, scroll down to the message about Lucena Trainer and choose
    **Open Anyway**. This is needed once per version.
 
-Engines, networks, openings and both reference databases are inside; nothing is downloaded later. No DMG at hand?
-[Build one](#build-the-dmg).
+Engines, networks, openings and both reference databases are inside; nothing is downloaded later. The image is attached
+to each [release](https://github.com/chrisbabsek/lucena-trainer/releases); you can also
+[build it](#build-the-dmg) yourself.
 
 ### 2. With Nix
 
