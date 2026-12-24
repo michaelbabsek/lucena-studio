@@ -1,0 +1,17 @@
+[package]
+name = "maia3-uci"
+version = "0.2.0"
+edition = "2024"
+license = "AGPL-3.0-only"
+publish = false
+description = "Runs the Maia-3 networks as a UCI engine"
+
+[dependencies]
+shakmaty.workspace = true
+
+[dev-dependencies]
+serde.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

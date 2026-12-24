@@ -25,6 +25,8 @@ export interface Analysis {
   /** Position and engine the results belong to. */
   fen: string;
   engine: string;
+  /** Strength asked for, if the engine has a choice. */
+  elo?: number;
   lines: Line[];
   chances: Chance[];
   /** Best line of every depth so far. */
@@ -40,10 +42,12 @@ export interface Request {
   lines: number;
   threads: number;
   depth?: number;
+  elo?: number;
 }
 
 const NOTHING: Analysis = { fen: "", engine: "", lines: [], chances: [], trace: [], threads: 0 };
 const REMEMBERED = 200;
+const nameOf = (engine: string, { fen, elo }: Request) => `${engine} ${elo ?? ""} ${fen}`;
 
 /**
  * Merges new lines by rank, so that a partial update keeps the other variations visible. A search that starts over
@@ -114,9 +118,9 @@ export function useEngine(engine: string | undefined, running: boolean, request:
       const job = sent.current;
       if (!job || job.id !== event.id) return;
       if (event.type === "done") return setBusy(false);
-      const { fen, lines } = job.request;
-      const name = `${engine} ${fen}`;
-      const now = known.current.get(name) ?? { ...NOTHING, fen, engine };
+      const { fen, lines, elo } = job.request;
+      const name = nameOf(engine, job.request);
+      const now = known.current.get(name) ?? { ...NOTHING, fen, engine, elo };
       const next = { ...now };
       if (event.type === "started") {
         setReady(true);
@@ -157,7 +161,7 @@ export function useEngine(engine: string | undefined, running: boolean, request:
 
   return {
     /** Results of another position until the first ones of this position arrive. */
-    analysis: known.current.get(`${engine} ${request?.fen}`) ?? analysis,
+    analysis: (engine && request && known.current.get(nameOf(engine, request))) || analysis,
     busy,
     error,
     /** False while the process is still loading. */

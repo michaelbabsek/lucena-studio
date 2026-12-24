@@ -76,6 +76,9 @@
     }
   ],
   "networks": [
+    { "url": "https://huggingface.co/UofTCSSLab/Maia3-79M/resolve/a107d6ceb7b298cb04ae1da4edffe2939858b894/maia3-79m.pt", "hash": "sha256-P8YYHV23ibRaFTBXMhSHV65076PgAo6BujNbRi2sRcI=" },
+    { "url": "https://huggingface.co/UofTCSSLab/Maia3-23M/resolve/51a0145a8178046f7de23119160b136672deeb2b/maia3-23m.pt", "hash": "sha256-vObNGvXwOZrH7tM/q7emou9hk2YsJ0DyYr+Tr3v7NWk=" },
+    { "url": "https://huggingface.co/UofTCSSLab/Maia3-5M/resolve/b6559de2398d7140b985f28fd2c19fb5e47ddabe/maia3-5m.pt", "hash": "sha256-uhQgiymS2FUC9ftQGTSr9qqus1Xp8/35DjJpEfViUk8=" },
     {
       "url": "https://raw.githubusercontent.com/CSSLab/maia-chess/749204cf5979ce7f8b0412e804a4ee7c83c49ff8/maia_weights/maia-1100.pb.gz",
       "hash": "sha256-4c8c0Mlrik+monX0uf1U7R/+v5/kRkG5/O3tMQ6WGcQ="

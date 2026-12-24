@@ -5,6 +5,7 @@ import { useEngines, useSources } from "@/lib/data";
 import { header } from "@/lib/game";
 import { type Key, useI18n } from "@/lib/i18n";
 import { useBoard } from "@/lib/state";
+import { nameWith } from "@/lib/strength";
 import type { PanelParams } from "@/panels/types";
 import { cn } from "@/lib/cn";
 import { Chip } from "@/ui/chip";
@@ -17,7 +18,10 @@ function useTitle(params: PanelParams): string {
   const { t } = useI18n();
   const engines = useEngines().data;
   const board = useBoard(params.board ?? 0);
-  if (params.kind === "engine") return engines?.find((e) => e.id === params.engine)?.name ?? t("workspace.kind.engine");
+  if (params.kind === "engine") {
+    const engine = engines?.find((e) => e.id === params.engine);
+    return engine ? nameWith(engine, params.elo) : t("workspace.kind.engine");
+  }
   if (params.kind === "board") {
     const [white, black] = [header(board.tree, "White"), header(board.tree, "Black")];
     if (white || black) return `${surname(white) || "?"} – ${surname(black) || "?"}`;

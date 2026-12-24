@@ -34,6 +34,9 @@ pub struct Definition {
     /// Playing strength a policy network imitates.
     #[serde(default)]
     pub rating: Option<u16>,
+    /// Lowest and highest rating of a network whose strength can be set.
+    #[serde(default)]
+    pub elo: Option<[u16; 2]>,
     pub command: PathBuf,
     #[serde(default)]
     pub args: Vec<String>,
@@ -87,6 +90,8 @@ pub struct Analyse {
     #[serde(default = "default_hash")]
     pub hash: u32,
     pub depth: Option<u16>,
+    /// Strength for engines that let one choose it.
+    pub elo: Option<u16>,
 }
 
 fn one() -> u16 {
@@ -96,6 +101,8 @@ fn one() -> u16 {
 fn default_hash() -> u32 {
     256
 }
+
+const DEFAULT_ELO: u16 = 1500;
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
@@ -302,6 +309,7 @@ async fn session(
     let mut lines: BTreeMap<u16, Line> = BTreeMap::new();
     let mut policy: Vec<Chance> = Vec::new();
     let mut applied = (0, 0, 0);
+    let mut strength = None;
     let mut stopping: Option<Instant> = None;
     let mut due: Option<Instant> = None;
     let mut flushed = Instant::now();
@@ -377,6 +385,11 @@ async fn session(
                 }
                 engine.ready().await?;
                 applied = wanted;
+            }
+            let elo = def.elo.map(|[low, high]| r.elo.unwrap_or(DEFAULT_ELO).max(low).min(high));
+            if let Some(elo) = elo.filter(|_| elo != strength) {
+                engine.send(&format!("setoption name Elo value {elo}")).await?;
+                strength = Some(elo);
             }
             engine.send(&job.command).await?;
             engine
@@ -515,6 +528,7 @@ done
             family: "stockfish".into(),
             kind,
             rating: None,
+            elo: None,
             command: "/bin/sh".into(),
             args: vec![path.to_string_lossy().into_owned()],
             options: BTreeMap::new(),
@@ -530,6 +544,7 @@ done
             threads: 2,
             hash: 64,
             depth: None,
+            elo: None,
         })
     }
 
@@ -593,6 +608,36 @@ done
         }
     }
 
+    #[tokio::test]
+    async fn strength_is_set_within_the_limits_of_the_network() {
+        let dir = crate::store::temp_dir("engine-elo");
+        let script = dir.join("elo.sh");
+        let answer = r#"while read -r line; do
+  case "$line" in
+    uci) echo uciok ;;
+    isready) echo readyok ;;
+    "setoption name Elo value "*) elo=${line##* } ;;
+    go*) echo "info string e2e4  (P: ${elo%00}.00%)"; echo "bestmove e2e4" ;;
+  esac
+done"#;
+        std::fs::write(&script, answer).unwrap();
+        let args = vec![script.to_string_lossy().into_owned()];
+        let def = Definition { elo: Some([600, 2600]), args, ..fake(Kind::Policy) };
+        let (tx, requests) = mpsc::channel(8);
+        let (events, mut rx) = mpsc::channel(32);
+        tokio::spawn(run(def, Budget::new(1, 1).seat().unwrap(), requests, events));
+        for (id, elo, used) in [(1, None, 15.0), (2, Some(2600), 26.0), (3, Some(9000), 26.0), (4, Some(1), 6.0)] {
+            let Request::Analyse(request) = analyse(id, &[]) else { unreachable!() };
+            tx.send(Request::Analyse(Analyse { elo, ..request })).await.unwrap();
+            loop {
+                if let Event::Policy { id: of, moves } = next(&mut rx).await {
+                    assert_eq!((of, moves[0].percent), (id, used));
+                    break;
+                }
+            }
+        }
+    }
+
     #[test]
     fn budget_is_shared() {
         let budget = Budget::new(4, 3);
@@ -613,6 +658,7 @@ done
                 threads: 1,
                 hash: 16,
                 depth: None,
+                elo: None,
             })
             .is_err()
         };

@@ -13,9 +13,9 @@ There are three ways. All of them give you the same program.
 
 | Way | Runs on | You need | Takes |
 | --- | ------- | -------- | ----- |
-| [1. App (DMG)](#1-app-dmg) | Mac with Apple Silicon, macOS 14 or later | nothing else | 260 MB download, 390 MB installed |
-| [2. With Nix](#2-with-nix) | Mac with Apple Silicon, Linux (x86_64, aarch64) | Nix with flakes | 250 MB of data, plus build tools |
-| [3. Without Nix](#3-without-nix) | macOS, Linux | Rust, Node.js, pnpm | about 4 minutes and 1 GB; quick start 1 minute |
+| [1. App (DMG)](#1-app-dmg) | Mac with Apple Silicon, macOS 14 or later | nothing else | 620 MB download, 810 MB installed |
+| [2. With Nix](#2-with-nix) | Mac with Apple Silicon, Linux (x86_64, aarch64) | Nix with flakes | 680 MB of data, plus build tools |
+| [3. Without Nix](#3-without-nix) | macOS, Linux | Rust, Node.js, pnpm | about 5 minutes and 1.5 GB; quick start 1 minute |
 
 ### 1. App (DMG)
 
@@ -95,7 +95,8 @@ read-only reference databases are built from them.
 | Lichess tournament broadcasts, April to November 2026    | 184 MB   |
 | Lc0 network T1-256x10                                    | 37 MB    |
 | Rated Lichess games, January 2013                        | 18 MB    |
-| Maia networks, 1100 to 1900                              | 12 MB    |
+| Maia 3 networks 79M, 23M and 5M                         | 428 MB   |
+| Maia 1 networks, 1100 to 1900                            | 12 MB    |
 | Opening names and the Inter Tight font                   | small    |
 
 The two databases take about 230 MB on disk. "Broadcasts 2026" holds games in which both players are rated 2000
@@ -135,11 +136,12 @@ The page's content security policy allows no other hosts. Everything else works 
 - Import of PGN files, also ZIP and GZ and with German piece letters, and from Lichess and Chess.com; export of single
   games, selections and everything
 - Opening explorer over your games, the reference databases and Lichess Masters
-- Stockfish, Lc0 and Maia side by side
+- Stockfish, Lc0 and Maia side by side. Maia 3 plays and predicts like people rated 600 to 2600 on Lichess, with three
+  networks to choose from
 - Game report: evaluation curve, move marks and the point where the game leaves known paths
 - Training on your own mistakes, with spaced repetition
 - Repertoire gaps: common replies you have no answer to
-- Moves by playing strength: what the Maia networks of different ratings would play
+- Moves by playing strength: what people rated 600 to 2600 would play, according to Maia
 - Player profiles, tournaments and an opening atlas
 - Play against a human-like opponent and practise endgames
 - Command palette for games, openings, positions and windows (⌘K or Ctrl-K)
@@ -152,12 +154,15 @@ The page's content security policy allows no other hosts. Everything else works 
 [
   { "id": "stockfish", "name": "Stockfish", "family": "stockfish", "kind": "search", "command": "/path/to/stockfish" },
   { "id": "maia-1500", "name": "Maia 1500", "family": "maia", "kind": "policy", "rating": 1500,
-    "command": "/path/to/lc0", "args": ["--weights={dir}/maia-1500.pb.gz", "--verbose-move-stats=true"] }
+    "command": "/path/to/lc0", "args": ["--weights={dir}/maia-1500.pb.gz", "--verbose-move-stats=true"] },
+  { "id": "maia3-5m", "name": "Maia 3 5M", "family": "maia", "kind": "policy", "elo": [600, 2600],
+    "command": "/path/to/maia3-uci", "args": ["{dir}/maia3-5m.pt"] }
 ]
 ```
 
-`kind` is `search` for normal analysis or `policy` for move prediction. Optional fields are `rating`, `args` and
-`options` (UCI options as strings). Functions that evaluate whole games need a search engine of the family
+`kind` is `search` for normal analysis or `policy` for move prediction. Optional fields are `rating` (the fixed
+strength of a network), `elo` (lowest and highest strength, set with the UCI option `Elo`), `args` and `options` (UCI
+options as strings). Functions that evaluate whole games need a search engine of the family
 `stockfish`. Engines are programs that run with your rights, so only list ones you trust.
 
 ```sh

@@ -7,6 +7,7 @@ import { formatScore } from "@/lib/engine";
 import { fenAt, mainlineEnd, nodeAt } from "@/lib/game";
 import { useI18n } from "@/lib/i18n";
 import { boards, state, useBoard } from "@/lib/state";
+import { DEFAULT_ELO, humanModels, modelOf } from "@/lib/strength";
 import { Button } from "@/ui/button";
 import { Chip } from "@/ui/chip";
 import { Select } from "@/ui/field";
@@ -16,10 +17,14 @@ import { type Chances, type Judged, type Verdict, markOf, ranges, scale, shownMo
 import { HumanCurve } from "./levels-human";
 import { LevelsTable } from "./levels-table";
 import { BoardSelect, Message, Panel, Toolbar } from "./shared";
+import { ModelSelect } from "./strength";
 import type { PanelProps } from "./types";
 
 const SETTING = "level";
-const DEFAULT = 1500;
+/** Which network answers. */
+const NETWORK = "levels-network";
+/** Distance of the levels of an adjustable network, as in server/src/level.rs. */
+const STEP = 200;
 
 /** The best move of a Stockfish window on this board, which usually searches deeper than the server's check. */
 function useBestHint(board: number, fen: string): string | undefined {
@@ -33,12 +38,16 @@ export default function LevelsPanel({ params, update }: PanelProps) {
   const fen = fenAt(board.tree, board.path);
   const engines = useEngines();
   const saved = useRemote(SETTING, () => api.setting<number>(SETTING));
-  const { key, chances, verdict } = useChances(board.tree, board.path);
-  const human = useHumanity(board.tree, board.path);
+  const network = useRemote(NETWORK, () => api.setting<string>(NETWORK));
+  const models = humanModels(engines.data ?? []);
+  const ready = network.data !== undefined || network.error !== null;
+  const model = modelOf(models, String(params.options?.network ?? network.data ?? "")) ?? models[0];
+  const { key, chances, verdict } = useChances(ready ? model?.id : undefined, board.tree, board.path);
+  const human = useHumanity(ready ? model?.id : undefined, board.tree, board.path);
   const hint = useBestHint(number, fen);
 
-  const ratings = (engines.data ?? []).flatMap((e) => (e.kind === "policy" && e.rating ? [e.rating] : [])).sort((a, b) => a - b);
-  const wanted = Number(params.options?.level ?? saved.data ?? DEFAULT);
+  const ratings = !model ? [] : model.fixed ? model.fixed.map((e) => e.rating ?? 0) : Array.from({ length: Math.floor((model.max - model.min) / STEP) + 1 }, (_, i) => model.min + i * STEP);
+  const wanted = Number(params.options?.level ?? saved.data ?? DEFAULT_ELO);
   const own = ratings.reduce((best, r, i) => (Math.abs(r - wanted) < Math.abs((ratings[best] ?? 0) - wanted) ? i : best), 0);
   const table = params.options?.view === "table";
   const option = (change: Record<string, string | number>) => update({ options: { ...params.options, ...change } });
@@ -50,7 +59,9 @@ export default function LevelsPanel({ params, update }: PanelProps) {
   };
 
   const current = chances.data?.key === key;
-  const value = chances.data?.value;
+  // Another network may have other levels; its numbers must not meet the old scale.
+  const fits = (levels: number[] | undefined) => levels?.join() === ratings.join();
+  const value = fits(chances.data?.value.levels) ? chances.data?.value : undefined;
   const judged = verdict.data?.key === key ? verdict.data.value : undefined;
   let content;
   if (engines.data && ratings.length === 0) content = <Message>{t("levels.missing")}</Message>;
@@ -74,7 +85,7 @@ export default function LevelsPanel({ params, update }: PanelProps) {
             onOwn={choose}
             onPlay={(uci) => boards.play(number, uci)}
           />
-          {human.data && (
+          {human.data && fits(human.data.levels) && (
             <HumanCurve
               start={board.tree.start}
               nodes={human.nodes}
@@ -101,6 +112,16 @@ export default function LevelsPanel({ params, update }: PanelProps) {
             ))}
           </Select>
         </label>
+        {model && (
+          <ModelSelect
+            models={models}
+            value={model.id}
+            onChange={(m) => {
+              option({ network: m.id });
+              void api.saveSetting(NETWORK, m.id).catch(() => undefined);
+            }}
+          />
+        )}
         <div className="flex gap-1">
           <Button size="icon" aria-pressed={!table} aria-label={t("levels.chart")} title={t("levels.chart")} onClick={() => option({ view: "chart" })}>
             <ChartLine />

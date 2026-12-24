@@ -24,8 +24,9 @@ class FakeSocket {
 }
 
 const engines = [
-  { id: "stockfish", name: "Stockfish", family: "stockfish", kind: "search", rating: null },
-  { id: "maia-1500", name: "Maia 1500", family: "maia", kind: "policy", rating: 1500 },
+  { id: "stockfish", name: "Stockfish", family: "stockfish", kind: "search", rating: null, elo: null },
+  { id: "maia3-79m", name: "Maia 3 79M", family: "maia", kind: "policy", rating: null, elo: [600, 2600] },
+  { id: "maia-1500", name: "Maia 1500", family: "maia", kind: "policy", rating: 1500, elo: null },
 ];
 
 beforeEach(() => {

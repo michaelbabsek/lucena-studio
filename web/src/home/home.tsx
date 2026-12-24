@@ -1,6 +1,7 @@
 import { ArrowRight } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Squares, Wordmark } from "@/brand/logo";
+import type { EngineInfo } from "@/lib/api";
 import { useCollections, useEngines, useRemote, useSources } from "@/lib/data";
 import { fenAt, header, nodeAt } from "@/lib/game";
 import { type Key, useI18n } from "@/lib/i18n";
@@ -187,10 +188,10 @@ function Engine({ family, children }: { family: string; children: ReactNode }) {
   );
 }
 
-/** "Maia 1100–1900" for a family with several strengths. */
-function names(list: { name: string; rating: number | null }[]): string {
-  const ratings = list.map((e) => e.rating).filter((r) => r !== null);
+/** "Maia 600–2600" for a family with several strengths. */
+function names(list: EngineInfo[]): string {
+  const ratings = list.flatMap((e) => e.elo ?? e.rating ?? []);
   const [first] = list;
   if (!first || ratings.length < 2) return first?.name ?? "";
-  return `${first.name.replace(/\s\d+$/, "")} ${Math.min(...ratings)}–${Math.max(...ratings)}`;
+  return `${first.name.replace(/(\s\d+M?)+$/, "")} ${Math.min(...ratings)}–${Math.max(...ratings)}`;
 }

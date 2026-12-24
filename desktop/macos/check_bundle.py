@@ -19,7 +19,7 @@ import tempfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-PROGRAMS = {"MacOS/Lucena Trainer", "MacOS/lucena-server", "Helpers/stockfish", "Helpers/lc0"}
+PROGRAMS = {"MacOS/Lucena Trainer", "MacOS/lucena-server", "Helpers/stockfish", "Helpers/lc0", "Helpers/maia3-uci"}
 MACH_O = {b"\xcf\xfa\xed\xfe", b"\xca\xfe\xba\xbe"}
 ICON_SIZES = [16, 32, 64, 128, 256, 512, 1024, 32, 64, 256, 512]
 

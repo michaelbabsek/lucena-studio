@@ -6,6 +6,7 @@ import { START_FEN, boardInfo, emptyTree, fenAt, isLegalFen } from "@/lib/game";
 import { useI18n } from "@/lib/i18n";
 import { useMe } from "@/lib/me";
 import { boardOf, openDialog, useBoard } from "@/lib/state";
+import { DEFAULT_ELO, atStrength, humanModels, modelOf, nameWith } from "@/lib/strength";
 import { Button } from "@/ui/button";
 import { MiniBoard } from "@/ui/chessboard";
 import { Chip } from "@/ui/chip";
@@ -16,6 +17,7 @@ import { SITE, type Session, type Side, look, normal, other, turnOf } from "./pl
 import { type Exercise, School, exerciseName } from "./play-school";
 import { type Start, begin, drop, loadMatches, matches, occupied, onlyLine, restore } from "./play-session";
 import { BoardSelect, Footer, Message, Panel, Toolbar } from "./shared";
+import { Network, Strength } from "./strength";
 import type { PanelParams, PanelProps } from "./types";
 
 const DEPTHS = [1, 2, 4, 6, 9, 13];
@@ -71,7 +73,10 @@ export default function PlayPanel({ id, params, update }: PanelProps) {
     White: side === "white" ? myName : opponent,
     Black: side === "white" ? opponent : myName,
   });
-  const nameOf = (engine: string) => engines.data?.find((e) => e.id === engine)?.name ?? engine;
+  const nameOf = (id: string, elo?: number) => {
+    const engine = engines.data?.find((e) => e.id === id);
+    return engine ? nameWith(engine, elo) : id;
+  };
   const exercise = (e: Exercise | { fen: string; side: Side }) => {
     const known = "id" in e ? e : undefined;
     request({
@@ -100,12 +105,12 @@ export default function PlayPanel({ id, params, update }: PanelProps) {
 
   const again = (old: Session, switchSides: boolean) => {
     const side = switchSides ? other(old.side) : old.side;
-    const { kind, engine, depth, endgame, goal } = old;
+    const { kind, engine, depth, elo, endgame, goal } = old;
     let line = { tree: emptyTree(old.start), path: [] as readonly number[] };
     const view = look(old, boardOf(number));
     if (view.at !== "gone") line = onlyLine(boardOf(number).tree, view.tip.slice(0, old.from));
     const clock = old.clock && clockOf(String(options.time ?? ""));
-    request({ kind, engine, depth, endgame, goal, side, clock, line, headers: headers(side, nameOf(engine), old.headers.Event ?? "") });
+    request({ kind, engine, depth, elo, endgame, goal, side, clock, line, headers: headers(side, nameOf(engine, elo), old.headers.Event ?? "") });
   };
 
   const school = options.view === "endgames";
@@ -166,7 +171,7 @@ export default function PlayPanel({ id, params, update }: PanelProps) {
       <>
         {gone && !session.over && (
           <div className="flex flex-wrap items-center gap-2 border-b border-border bg-muted px-3 py-2">
-            <p className="min-w-40 flex-1">{t("play.gone", { name: known ? exerciseName(known, t) : nameOf(session.engine), number })}</p>
+            <p className="min-w-40 flex-1">{t("play.gone", { name: known ? exerciseName(known, t) : nameOf(session.engine, session.elo), number })}</p>
             <Button
               size="small"
               onClick={() => {
@@ -192,7 +197,7 @@ export default function PlayPanel({ id, params, update }: PanelProps) {
             set={set}
             engines={engines.data ?? []}
             failed={engines.error?.message}
-            onStart={(setup) => request({ ...setup, kind: "game", headers: headers(setup.side, nameOf(setup.engine), t("play.event")) })}
+            onStart={(setup) => request({ ...setup, kind: "game", headers: headers(setup.side, nameOf(setup.engine, setup.elo), t("play.event")) })}
           />
         )}
       </>
@@ -238,15 +243,20 @@ interface SetupProps {
   set: (change: Record<string, string | number | boolean>) => void;
   engines: EngineInfo[];
   failed?: string;
-  onStart: (start: Pick<Start, "side" | "engine" | "depth" | "clock" | "line">) => void;
+  onStart: (start: Pick<Start, "side" | "engine" | "depth" | "elo" | "clock" | "line">) => void;
 }
 
 function Setup({ number, options, set, engines, failed, onStart }: SetupProps) {
   const { t } = useI18n();
   const board = useBoard(number);
-  const maias = engines.filter((e) => e.family === "maia").sort((a, b) => (a.rating ?? 0) - (b.rating ?? 0));
+  const models = humanModels(engines);
   const stockfish = engines.find((e) => e.family === "stockfish");
-  const chosen = engines.find((e) => e.id === options.engine && (e.family === "maia" || e.family === "stockfish")) ?? maias.find((e) => e.rating === 1500) ?? maias[0] ?? stockfish;
+  const model = modelOf(models, String(options.engine ?? "")) ?? modelOf(models, String(options.human ?? "")) ?? models[0];
+  const human = model && atStrength(model, Number(options.elo ?? DEFAULT_ELO));
+  const against = options.engine === stockfish?.id || !human ? stockfish : engines.find((e) => e.id === human.engine);
+  const elo = against?.elo ? human?.elo : undefined;
+  const name = against && nameWith(against, elo);
+  const play = (choice: { engine: string; elo: number }) => set({ ...choice, human: choice.engine });
   const depth = Number(options.depth ?? 4);
   const color = (options.color ?? "random") as Color;
   const time = String(options.time ?? "");
@@ -255,11 +265,12 @@ function Setup({ number, options, set, engines, failed, onStart }: SetupProps) {
   const fromBoard = usable && options.from === "board";
 
   const start = () => {
-    if (!chosen) return;
+    if (!against) return;
     onStart({
       side: color === "random" ? (Math.random() < 0.5 ? "white" : "black") : color,
-      engine: chosen.id,
-      depth: chosen.family === "stockfish" ? depth : undefined,
+      engine: against.id,
+      depth: against === stockfish ? depth : undefined,
+      elo,
       clock: clockOf(time),
       line: fromBoard ? onlyLine(board.tree, board.path) : { tree: emptyTree(), path: [] },
     });
@@ -272,22 +283,19 @@ function Setup({ number, options, set, engines, failed, onStart }: SetupProps) {
         <div className="grid max-w-2xl gap-5">
           <section className="grid gap-3">
             <h3 className="heading">{t("play.opponent")}</h3>
-            {maias.length > 0 && (
-              <Choice chip="maia" name="Maia" text={t("play.maiaHint")}>
-                <div className="grid grid-cols-5 gap-1 @md:grid-cols-9">
-                  {maias.map((e) => (
-                    <Button key={e.id} className="px-0" aria-pressed={chosen?.id === e.id} aria-label={e.name} onClick={() => set({ engine: e.id })}>
-                      {e.rating}
-                    </Button>
-                  ))}
+            {human && (
+              <Choice chip="maia" name="Maia" text={t("play.maiaHint")} chosen={against !== stockfish} onChoose={() => play(human)}>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <Strength engines={engines} engine={human.engine} elo={human.elo} onChange={play} className="flex-1 basis-48" />
+                  <Network engines={engines} engine={human.engine} elo={human.elo} onChange={play} />
                 </div>
               </Choice>
             )}
             {stockfish && (
-              <Choice chip="stockfish" name={stockfish.name} text={t("play.stockfishHint")}>
+              <Choice chip="stockfish" name={stockfish.name} text={t("play.stockfishHint")} chosen={against === stockfish} onChoose={() => set({ engine: stockfish.id })}>
                 <div className="grid grid-cols-6 gap-1 @md:max-w-72">
                   {DEPTHS.map((d) => (
-                    <Button key={d} className="px-0" aria-pressed={chosen === stockfish && depth === d} aria-label={t("play.depth", { depth: d })} onClick={() => set({ engine: stockfish.id, depth: d })}>
+                    <Button key={d} className="px-0" aria-pressed={against === stockfish && depth === d} aria-label={t("play.depth", { depth: d })} onClick={() => set({ engine: stockfish.id, depth: d })}>
                       {d}
                     </Button>
                   ))}
@@ -329,9 +337,9 @@ function Setup({ number, options, set, engines, failed, onStart }: SetupProps) {
       </div>
       <Footer className="min-h-12 px-3">
         <span className="min-w-0 flex-1 truncate">
-          {chosen && t("play.summary", { name: chosen.family === "stockfish" ? `${chosen.name}, ${t("play.depth", { depth })}` : chosen.name })}
+          {name && t("play.summary", { name: against === stockfish ? `${name}, ${t("play.depth", { depth })}` : name })}
         </span>
-        <Button variant="default" size="large" disabled={!chosen} onClick={start}>
+        <Button variant="default" size="large" disabled={!against} onClick={start}>
           {t("play.start")}
         </Button>
       </Footer>
@@ -339,14 +347,15 @@ function Setup({ number, options, set, engines, failed, onStart }: SetupProps) {
   );
 }
 
-function Choice({ chip, name, text, children }: { chip: string; name: string; text: string; children: ReactNode }) {
+function Choice({ chip, name, text, chosen, onChoose, children }: { chip: string; name: string; text: string; chosen: boolean; onChoose: () => void; children: ReactNode }) {
   return (
-    <div className="grid gap-1.5">
-      <p className="text-muted-foreground">
-        <Chip kind={chip} className="mr-1.5" />
-        <b className="font-semibold text-foreground">{name}</b> {text}
-      </p>
-      {children}
+    <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2.5 gap-y-1.5">
+      <Button aria-pressed={chosen} onClick={onChoose}>
+        <Chip kind={chip} />
+        {name}
+      </Button>
+      <p className="text-pretty text-muted-foreground">{text}</p>
+      <div className={cn("col-span-2", !chosen && "opacity-60")}>{children}</div>
     </div>
   );
 }

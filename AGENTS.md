@@ -5,6 +5,7 @@
 | Path                  | Content                                                                              |
 | --------------------- | ------------------------------------------------------------------------------------ |
 | `server/core/`        | `lucena-core`: chess helpers, PGN, SQLite storage, and the `lucena-index` builder    |
+| `server/maia3/`       | `maia3-uci`: runs the Maia 3 networks, a separate program under AGPL-3.0             |
 | `server/src/`         | axum server: `api.rs` (router, errors), `engine.rs` (UCI), one module per feature    |
 | `web/src/panels/`     | One file per window kind; `types.ts` is the contract, `registry.ts` the list         |
 | `web/src/workspace/`  | Docking, menu bar, layouts, session, and the file explorer beside the windows        |
@@ -86,7 +87,7 @@ changes made to the data go into `THIRD_PARTY.md`.
 
 ## Add an engine
 
-Add an entry to `data/engines.json` (fields as in the README). `{stockfish}`, `{lc0}` and `{networks}` are filled in
+Add an entry to `data/engines.json` (fields as in the README). `{stockfish}`, `{lc0}`, `{maia3}` and `{networks}` are filled in
 by `nix/data.nix`, `scripts/data.mjs` and `desktop/macos/bundle.py`; a new program needs its place in all three.
 Network files go to `networks` in `data/sources.json`. Record
 the licence of engine and network in `THIRD_PARTY.md`. A new `family` also needs a `--data-*` colour, verified as

@@ -10,13 +10,15 @@ where the licence was read.
 | [Stockfish](https://stockfishchess.org) 19 | separate program (nixpkgs) | GPL-3.0-or-later (nixpkgs metadata says GPL-3.0-only) | `Copying.txt` and file headers of the source |
 | [Lc0](https://lczero.org) 0.32.1 | separate program (nixpkgs) | GPL-3.0-or-later | `COPYING` and file headers of the source, nixpkgs metadata |
 | [Maia-1](https://github.com/CSSLab/maia-chess) networks 1100 to 1900, Computational Social Science Lab, University of Toronto | downloaded at build time | GPL-3.0 | `LICENSE` of the repository at the pinned revision |
+| [Maia-3](https://github.com/CSSLab/maia3) networks [79M](https://huggingface.co/UofTCSSLab/Maia3-79M), [23M](https://huggingface.co/UofTCSSLab/Maia3-23M) and [5M](https://huggingface.co/UofTCSSLab/Maia3-5M), Computational Social Science Lab, University of Toronto | downloaded at build time | AGPL-3.0 | 79M: model card. 23M and 5M: the model card refers to the licence of the repository, which is AGPL-3.0 |
+| `maia3-uci` in [server/maia3](server/maia3), rebuilt after the code of [Maia-3](https://github.com/CSSLab/maia3) | separate program, part of this repository | AGPL-3.0 | `LICENSE` of the original at commit `1e13597` |
 | Lc0 network `t1-256x10-distilled-swa-2432500` from [storage.lczero.org](https://storage.lczero.org/files/networks-contrib/) | downloaded at build time | **not stated** | No licence found for this file; see [discussion 2430](https://github.com/orgs/LeelaChessZero/discussions/2430) |
 
 The T1 network is fetched from the Lc0 project's server and is not part of this repository. Do not redistribute it,
 for example in a disk image or through a public binary cache, without clarifying its terms. `nix build .#dmg-public`
 and `scripts/make-dmg.sh --public` build a disk image without it.
 
-The Mac app contains Stockfish and Lc0 as separate programs, and the [Abseil](https://github.com/abseil/abseil-cpp)
+The Mac app contains Stockfish, Lc0 and maia3-uci as separate programs, and the [Abseil](https://github.com/abseil/abseil-cpp)
 libraries that Lc0 uses (Apache-2.0, nixpkgs metadata).
 
 ## Game and opening data

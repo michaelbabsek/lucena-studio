@@ -2,7 +2,7 @@
 
 ## Version
 
-`server/Cargo.toml`, `server/core/Cargo.toml` and `web/package.json` carry the same version; `nix flake check` compares
+`server/Cargo.toml`, `server/core/Cargo.toml`, `server/maia3/Cargo.toml` and `web/package.json` carry the same version; `nix flake check` compares
 them, and the app takes it from there. Update `server/Cargo.lock` with `cargo check`.
 
 The version follows [Semantic Versioning](https://semver.org). What users rely on are their data, the command line
@@ -49,7 +49,8 @@ cat /tmp/lucena-result/result.txt    # and pictures of the windows
 - **Licences.** For the Lc0 network `t1-256x10-distilled-swa-2432500` no licence is stated
   ([THIRD_PARTY.md](../THIRD_PARTY.md)). `.#dmg` contains it and is meant for your own Macs; `.#dmg-public` leaves it
   and the engine entry "Lc0" out. Maia keeps working.
-- **Source.** Lucena Trainer, Stockfish, Lc0 and the Maia networks are under the GPL. Publish the image next to the
+- **Source.** Lucena Trainer, Stockfish, Lc0 and the Maia 1 networks are under the GPL, `maia3-uci` and the Maia 3
+  networks under the AGPL. Publish the image next to the
   source of the same version. nixpkgs at the revision in `flake.lock` names the exact source of the engines.
 - **Attribution.** `LICENSE` and `THIRD_PARTY.md` are inside the app. The "Broadcasts 2026" database is under
   CC BY-SA 4.0 with attribution to Lichess.

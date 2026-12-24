@@ -8,7 +8,7 @@ usage() {
   cat <<'TEXT'
 usage: scripts/setup.sh [--minimal]
 
-Builds the program and downloads engine networks and game collections (about 250 MB, checked against
+Builds the program and downloads engine networks and game collections (about 680 MB, checked against
 data/sources.json). Start it with scripts/run.sh afterwards. Run it again after an update of the source or after
 installing an engine; finished steps are skipped.
 
@@ -63,7 +63,7 @@ if [ "${#minimal[@]}" -eq 0 ]; then
     if [ "$(uname)" = Darwin ]; then echo "  brew install stockfish"; else echo "  for example: sudo apt install stockfish"; fi
   fi
   if ! command -v lc0 >/dev/null 2>&1; then
-    echo "Lc0 is not installed, so Maia and Lc0 are left out."
+    echo "Lc0 is not installed, so Lc0 and the older Maia 1 are left out. Maia 3 works without it."
     if [ "$(uname)" = Darwin ]; then echo "  brew install lc0"; else echo "  see https://lczero.org/play/download/"; fi
   fi
 fi

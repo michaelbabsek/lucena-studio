@@ -39,7 +39,7 @@ export function arrow(e: KeyboardEvent, value: number, last: number): number | n
   return Math.min(last, Math.max(0, next));
 }
 
-const LEFT = 36;
+const LEFT = 42;
 const RIGHT = 74;
 const TOP = 12;
 const BOTTOM = 26;

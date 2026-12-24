@@ -82,8 +82,8 @@ the source or when you have installed an engine; what is done already is skipped
 
 | | Full | `--minimal` |
 | --- | --- | --- |
-| Download | about 250 MB, plus packages | a few MB, plus packages |
-| Analysis | Stockfish, Maia, Lc0 (as far as installed) | Stockfish, if installed |
+| Download | about 680 MB, plus packages | a few MB, plus packages |
+| Analysis | Maia 3, and Stockfish, Maia 1, Lc0 (as far as installed) | Stockfish, if installed |
 | Reference databases | both | none; the explorer shows your games and Lichess Masters |
 
 One difference to the other ways: JetBrains Mono, used for small headings, is left out, so your system's monospaced

@@ -47,10 +47,12 @@ async function post<T>(path: string, line: Line, signal: AbortSignal): Promise<T
 }
 
 interface Line {
+  engine?: string;
   start?: string;
   moves: string[];
 }
-const lineOf = (tree: Tree, nodes: MoveNode[]): Line => ({
+const lineOf = (engine: string | undefined, tree: Tree, nodes: MoveNode[]): Line => ({
+  ...(engine && { engine }),
   ...(tree.start === START_FEN ? {} : { start: tree.start }),
   moves: nodes.map((n) => n.uci),
 });
@@ -68,8 +70,8 @@ function useSettled(value: string, delay: number): string {
 /** Results carry the key they were made for, because `useRemote` keeps the previous data while loading. */
 const tagged = <T>(path: string, key: string, line: Line) => async (signal: AbortSignal) => ({ key, value: await post<T>(path, line, signal) });
 
-export function useChances(tree: Tree, path: Path) {
-  const line = lineOf(tree, nodesAlong(tree, path));
+export function useChances(engine: string | undefined, tree: Tree, path: Path) {
+  const line = lineOf(engine, tree, nodesAlong(tree, path));
   const key = JSON.stringify(line);
   const chances = useRemote(key, tagged<Chances>("", key, line));
   // Stockfish needs a moment, so stepping through a game quickly does not start it.
@@ -79,9 +81,9 @@ export function useChances(tree: Tree, path: Path) {
 }
 
 /** The whole line through the current position, up to its end. */
-export function useHumanity(tree: Tree, path: Path) {
+export function useHumanity(engine: string | undefined, tree: Tree, path: Path) {
   const nodes = nodesAlong(tree, mainlineEnd(tree, path));
-  const line = lineOf(tree, nodes);
+  const line = lineOf(engine, tree, nodes);
   const key = useSettled(JSON.stringify(line), 150);
   const remote = useRemote(nodes.length ? key : null, (signal) => post<Humanity>("/game", JSON.parse(key) as Line, signal));
   return { nodes, data: remote.data?.plies.length === nodes.length ? remote.data : undefined, error: remote.error };

@@ -210,6 +210,8 @@ static void Tests(void) {
   Check(@"stockfish", [stockfish containsString:@"\"pv\""], stockfish);
   NSString *maia = Script(page, [kEngine stringByAppendingString:@"return run('maia-1500');"]);
   Check(@"maia", [maia containsString:@"percent"], [maia substringToIndex:MIN(maia.length, 300)]);
+  NSString *maia3 = Script(page, [kEngine stringByAppendingString:@"return run('maia3-79m');"]);
+  Check(@"maia 3", [maia3 containsString:@"percent"], [maia3 substringToIndex:MIN(maia3.length, 300)]);
 
   Script(page, @"await navigator.clipboard.writeText('e4 e5');");
   __block NSString *copied;

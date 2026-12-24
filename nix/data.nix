@@ -1,6 +1,6 @@
 # Game collections, opening names and engine networks. `data/sources.json` pins every download by hash and is
 # shared with `scripts/data.mjs`, which does the same without Nix.
-{ lib, fetchurl, runCommand, writeText, zstd, stockfish, lc0, indexer }:
+{ lib, fetchurl, runCommand, writeText, zstd, stockfish, lc0, indexer, maia3 }:
 let
   sources = lib.importJSON ../data/sources.json;
 
@@ -38,6 +38,7 @@ in
   engines = engineList {
     "{stockfish}" = lib.getExe' stockfish "stockfish";
     "{lc0}" = lib.getExe' lc0 "lc0";
+    "{maia3}" = lib.getExe maia3;
     "{networks}" = "${networks}";
   };
 }

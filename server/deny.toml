@@ -1,4 +1,4 @@
-# cargo-deny 0.22. Run with `nix run .#audit` or `cargo deny check` in this folder.
+# cargo-deny 0.22. Run with `nix run .#audit` or `cargo deny --workspace check` in this folder.
 
 [graph]
 targets = ["aarch64-apple-darwin", "aarch64-unknown-linux-gnu", "x86_64-unknown-linux-gnu"]
@@ -15,6 +15,8 @@ version = 2
 # Only licences that occur in Cargo.lock, all compatible with GPL-3.0-or-later.
 allow = ["MIT", "Apache-2.0", "BSD-3-Clause", "GPL-3.0-or-later", "Unicode-3.0", "Zlib"]
 confidence-threshold = 0.9
+# A separate program that the server starts; see server/maia3 and THIRD_PARTY.md.
+exceptions = [{ crate = "maia3-uci", allow = ["AGPL-3.0-only"] }]
 
 [bans]
 wildcards = "deny"

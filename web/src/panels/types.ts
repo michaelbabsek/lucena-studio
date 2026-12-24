@@ -7,6 +7,8 @@ export interface PanelParams {
   board?: number;
   /** Engine id for engine windows. */
   engine?: string;
+  /** Playing strength for engines that let one choose it. */
+  elo?: number;
   /** Explorer: "mine", "masters" (live) or the id of a reference database. */
   source?: string;
   lines?: number;

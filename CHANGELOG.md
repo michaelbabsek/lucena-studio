@@ -3,6 +3,17 @@
 Versions follow [Semantic Versioning](https://semver.org); [docs/releasing.md](docs/releasing.md#version) says what
 that means here.
 
+## 0.2.0 – 2026-12-24
+
+- Maia 3: the playing strength is a slider from 600 to 2600 instead of nine steps from 1100 to 1900, in the engine
+  window, for the opponent in "Play" and in "Moves by playing strength" (now 600 to 2600 in steps of 200)
+- Three networks to choose from: 79M (most accurate, the default), 23M and 5M (fastest). The nine networks of Maia 1
+  remain as a fourth choice
+- Existing windows with Maia 1100 to 1900 switch to Maia 3 with the same strength once; layouts stay as they are
+- Without Nix, Maia no longer needs Lc0
+
+The download grows by about 400 MB because of the networks.
+
 ## 0.1.0 – 2026-12-24
 
 The first release.

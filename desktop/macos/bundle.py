@@ -177,6 +177,7 @@ def build(args: argparse.Namespace) -> None:
     install_binary(args.server, contents / "MacOS/lucena-server", frameworks)
     install_binary(args.stockfish, contents / "Helpers/stockfish", frameworks)
     install_binary(args.lc0, contents / "Helpers/lc0", frameworks)
+    install_binary(args.maia3, contents / "Helpers/maia3-uci", frameworks)
 
     # copyfile leaves out read-only modes, times and extended attributes of the source.
     for name in ("web", "openings", "networks", "references"):
@@ -187,10 +188,12 @@ def build(args: argparse.Namespace) -> None:
         path.chmod(0o755 if path.is_dir() else 0o644)
     for path in args.notice:
         shutil.copyfile(path, resources / path.name)
+    shutil.copyfile(args.maia3_licence, resources / "LICENSE-maia3-uci")
     engines = args.engines.read_text()
     for name, value in {
         "{stockfish}": "{dir}/../Helpers/stockfish",
         "{lc0}": "{dir}/../Helpers/lc0",
+        "{maia3}": "{dir}/../Helpers/maia3-uci",
         "{networks}": "{dir}/networks",
         "{stockfishName}": args.stockfish_name,
         "{lc0Name}": args.lc0_name,
@@ -224,7 +227,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
     new = commands.add_parser("build", help="assemble an app and sign it ad hoc")
-    for name in ("shell", "server", "stockfish", "lc0", "web", "openings", "networks", "references", "engines", "icon", "out"):
+    for name in ("shell", "server", "stockfish", "lc0", "maia3", "maia3-licence", "web", "openings", "networks", "references", "engines", "icon", "out"):
         new.add_argument(f"--{name}", type=Path, required=True)
     for name in ("version", "stockfish-name", "lc0-name"):
         new.add_argument(f"--{name}", required=True)

@@ -1,7 +1,7 @@
 # The macOS app and its disk image. `desktop/macos/bundle.py` puts the parts together, also without Nix
 # (scripts/make-dmg.sh).
 { lib, stdenv, stdenvNoCC, runCommand, symlinkJoin, python3, rcodesign, resvg, xorriso, stockfish, lc0
-, version, server, web, data, references }:
+, version, server, maia3, web, data, references }:
 let
   shell = { selfTest ? false }: stdenv.mkDerivation {
     pname = "lucena-shell";
@@ -25,6 +25,7 @@ let
         ../web/public/icon.svg
         ../LICENSE
         ../THIRD_PARTY.md
+        ../server/maia3/LICENSE
       ];
     };
     nativeBuildInputs = [ python3 rcodesign resvg stdenv.cc.bintools.bintools ];
@@ -37,9 +38,10 @@ let
         --shell ${final.passthru.shell}/bin/lucena-shell --server ${lib.getExe server} \
         --stockfish ${lib.getExe' stockfish "stockfish"} --stockfish-name "Stockfish ${stockfish.version}" \
         --lc0 ${lib.getExe' lc0 "lc0"} --lc0-name "Lc0 ${lc0.version}" \
+        --maia3 ${lib.getExe maia3} \
         --web ${web} --openings ${data.openings} --networks ${data.networks} \
         --references ${symlinkJoin { name = "lucena-references"; paths = references; }} \
-        --engines data/engines.json --icon web/public/icon.svg --notice LICENSE --notice THIRD_PARTY.md \
+        --engines data/engines.json --icon web/public/icon.svg --notice LICENSE --notice THIRD_PARTY.md --maia3-licence server/maia3/LICENSE \
         ${lib.optionalString public "--public"} --out "$out/Applications/Lucena Trainer.app"
       runHook postInstall
     '';

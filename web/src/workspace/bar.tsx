@@ -225,12 +225,12 @@ function DetachTarget() {
   );
 }
 
-/** Strengths of the same engine are chosen in its window; here it appears once, with its middle strength. */
+/** Network and strength are chosen in the window; here every kind of engine appears once. */
 function perFamily(engines: EngineInfo[]) {
   return [...new Set(engines.map((e) => e.family))].flatMap((family) => {
     const all = engines.filter((e) => e.family === family);
-    const engine = all[Math.floor(all.length / 2)];
-    return engine ? [{ engine, name: all.length > 1 ? engine.name.replace(/\s\d+$/, "") : engine.name }] : [];
+    const engine = all.find((e) => e.elo) ?? all[Math.floor(all.length / 2)];
+    return engine ? [{ engine, name: all.length > 1 ? engine.name.replace(/(\s\d+M?)+$/, "") : engine.name }] : [];
   });
 }
 

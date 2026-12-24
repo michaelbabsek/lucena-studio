@@ -638,7 +638,7 @@ async fn engines(State(app): State<App>) -> impl IntoResponse {
         .inner
         .engines
         .iter()
-        .map(|e| json!({ "id": e.id, "name": e.name, "family": e.family, "kind": e.kind, "rating": e.rating }))
+        .map(|e| json!({ "id": e.id, "name": e.name, "family": e.family, "kind": e.kind, "rating": e.rating, "elo": e.elo }))
         .collect();
     Json(list)
 }

@@ -39,6 +39,7 @@ python3 "$root/desktop/macos/bundle.py" build --version "$version" \
   --shell "$out/lucena-shell" --server "$root/server/target/release/lucena" \
   --stockfish "$(command -v stockfish)" --stockfish-name "$(name stockfish)" \
   --lc0 "$(command -v lc0)" --lc0-name "$(name lc0)" \
+  --maia3 "$root/server/target/release/maia3-uci" --maia3-licence "$root/server/maia3/LICENSE" \
   --web "$resources/web" --openings "$resources/openings" --networks "$resources/networks" \
   --references "$resources/references" --engines "$root/data/engines.json" \
   --icon "$root/web/public/icon.svg" --notice "$root/LICENSE" --notice "$root/THIRD_PARTY.md" \

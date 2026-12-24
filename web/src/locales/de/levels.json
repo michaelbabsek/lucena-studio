@@ -21,7 +21,7 @@
   "levels.chance": "spielen {percent} mit {level}",
   "levels.chanceRare": "überrascht: nur {percent} mit {level}",
   "levels.similar": "am ehesten wie {level}",
-  "levels.similarHint": "Das Netz, das die Züge dieser Seite am besten vorhersagt. Eine einzelne Partie ist nur ein Hinweis, keine Wertungszahl.",
+  "levels.similarHint": "Die Stufe, die die Züge dieser Seite am besten vorhersagt. Eine einzelne Partie ist nur ein Hinweis, keine Wertungszahl.",
   "levels.missing": "Dieses Fenster braucht die Maia-Netze, und die sind nicht installiert.",
   "levels.starting": "Die Maia-Netze starten…",
   "levels.over": "Hier ist die Partie zu Ende. Geh einen Zug zurück und sieh, was Menschen spielen würden.",

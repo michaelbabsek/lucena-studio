@@ -1,7 +1,8 @@
-//! What players of different strength choose in a position (all Maia networks side by side).
+//! What players of different strength choose in a position.
 //!
-//! One node per network takes a few milliseconds, starting the process takes much longer. So the processes
-//! stay alive between questions and end by themselves after a while without work.
+//! Either one network that can imitate every strength (Maia 3), or a series of networks with one strength each
+//! (Maia 1). An answer takes a few milliseconds, starting the process takes much longer. So the processes stay
+//! alive between questions and end by themselves after a while without work.
 
 use std::{
     collections::HashMap,
@@ -28,6 +29,10 @@ use crate::{
 const IDLE: Duration = Duration::from_secs(180);
 const ANSWER: Duration = Duration::from_secs(40);
 const MAX_LEVELS: u16 = 16;
+/// Distance of the levels for a network whose strength can be set.
+const STEP: u16 = 200;
+/// Stands for the networks with a fixed strength.
+const FIXED: &str = "maia-1";
 const MAX_PLIES: usize = 600;
 /// Positions per cache generation; two generations are kept.
 const REMEMBERED: usize = 4_000;
@@ -49,6 +54,8 @@ pub fn routes() -> Router<App> {
 struct Played {
     start: Option<String>,
     moves: Vec<String>,
+    /// Id of a network whose strength can be set, or `FIXED`. Without it the first one in the engine list.
+    engine: Option<String>,
 }
 
 /// Percent per level, in the order of `Chances::levels`.
@@ -147,15 +154,24 @@ impl Pool {
         if pos.legal_moves().is_empty() {
             return Ok(Arc::new(Chances { levels, moves: Vec::new() }));
         }
-        let key = format!("{}|{}", start.unwrap_or_default(), moves.join(" "));
+        let source = networks.first().map_or("", |d| if d.elo.is_some() { &d.id } else { FIXED });
+        let key = format!("{source}|{}|{}", start.unwrap_or_default(), moves.join(" "));
         if let Some(known) = self.cache.lock().unwrap_or_else(PoisonError::into_inner).get(&key) {
             return Ok(known);
         }
-        let request =
-            Analyse { id: 0, start: start.map(Into::into), moves: moves.to_vec(), lines: 1, threads: 1, hash: 16, depth: None };
+        let request = Analyse {
+            id: 0,
+            start: start.map(Into::into),
+            moves: moves.to_vec(),
+            lines: 1,
+            threads: 1,
+            hash: 16,
+            depth: None,
+            elo: None,
+        };
         let mut tasks = JoinSet::new();
         for (level, def) in networks.iter().cloned().enumerate() {
-            let (pool, request) = (self.clone(), request.clone());
+            let (pool, request) = (self.clone(), Analyse { elo: def.rating, ..request.clone() });
             tasks.spawn(async move { (level, pool.ask(&def, &request).await) });
         }
         let mut answers = vec![Vec::new(); networks.len()];
@@ -224,8 +240,18 @@ fn peak(choice: &Choice) -> f32 {
     choice.percent.iter().copied().fold(0.0, f32::max)
 }
 
-fn networks(app: &App) -> Vec<Definition> {
-    let mut list: Vec<_> = app.inner.engines.iter().filter(|e| e.kind == Kind::Policy && e.rating.is_some()).cloned().collect();
+/// One definition per level. Those of an adjustable network share its id and thereby its process, which is told all
+/// levels at the start, so that it can evaluate them together.
+fn networks(engines: &[Definition], wanted: Option<&str>) -> Vec<Definition> {
+    let policy = || engines.iter().filter(|e| e.kind == Kind::Policy);
+    let mut adjustable = policy().filter(|e| wanted.is_none_or(|w| w == e.id));
+    if let Some((def, [low, high])) = adjustable.find_map(|e| Some((e, e.elo?))) {
+        let levels: Vec<_> = (low..=high).step_by(STEP.into()).take(MAX_LEVELS.into()).collect();
+        let mut def = def.clone();
+        def.options.insert("Levels".into(), levels.iter().map(u16::to_string).collect::<Vec<_>>().join(" "));
+        return levels.into_iter().map(|level| Definition { rating: Some(level), ..def.clone() }).collect();
+    }
+    let mut list: Vec<_> = policy().filter(|e| e.rating.is_some()).cloned().collect();
     list.sort_by_key(|e| e.rating);
     list.truncate(usize::from(MAX_LEVELS));
     list
@@ -259,7 +285,8 @@ async fn position(
 ) -> Reply<Json<Chances>> {
     let (positions, moves) = replay(&played)?;
     let pos = &positions[moves.len()];
-    let chances = pool.chances(&networks(&app), played.start.as_deref(), &moves, pos).await?;
+    let chances =
+        pool.chances(&networks(&app.inner.engines, played.engine.as_deref()), played.start.as_deref(), &moves, pos).await?;
     Ok(Json(Arc::unwrap_or_clone(chances)))
 }
 
@@ -286,7 +313,8 @@ async fn verdict(
 ) -> Reply<Json<Verdict>> {
     let (positions, moves) = replay(&played)?;
     let pos = &positions[moves.len()];
-    let chances = pool.chances(&networks(&app), played.start.as_deref(), &moves, pos).await?;
+    let chances =
+        pool.chances(&networks(&app.inner.engines, played.engine.as_deref()), played.start.as_deref(), &moves, pos).await?;
     let mut fens = vec![chess::to_fen(pos)];
     let mut names = Vec::new();
     for choice in chances.moves.iter().filter(|c| peak(c) >= NOTICEABLE).take(JUDGED) {
@@ -324,7 +352,7 @@ async fn game(
     Json(played): Json<Played>,
 ) -> Reply<Json<Humanity>> {
     let (positions, moves) = replay(&played)?;
-    let networks = networks(&app);
+    let networks = networks(&app.inner.engines, played.engine.as_deref());
     let mut plies = Vec::with_capacity(moves.len());
     for (i, uci) in moves.iter().enumerate() {
         let chances = pool.chances(&networks, played.start.as_deref(), &moves[..i], &positions[i]).await?;
@@ -367,6 +395,7 @@ done
             family: "maia".into(),
             kind: Kind::Policy,
             rating: Some(rating),
+            elo: None,
             command: "/bin/sh".into(),
             args: args.iter().map(|a| a.to_string_lossy().into_owned()).collect(),
             options: BTreeMap::new(),
@@ -374,7 +403,7 @@ done
     }
 
     fn played(moves: &[&str]) -> Played {
-        Played { start: None, moves: moves.iter().map(|m| (*m).to_owned()).collect() }
+        Played { start: None, moves: moves.iter().map(|m| (*m).to_owned()).collect(), engine: None }
     }
 
     #[tokio::test]
@@ -401,13 +430,31 @@ done
     }
 
     #[test]
+    fn levels_come_from_one_adjustable_network_or_from_several() {
+        let dir = crate::store::temp_dir("level-choice");
+        let adjustable = |id: &str| Definition { id: id.into(), rating: None, elo: Some([600, 2600]), ..fake(&dir, 0, "") };
+        let all = [fake(&dir, 1900, ""), fake(&dir, 1100, ""), adjustable("large"), adjustable("small")];
+        let chosen = |engines: &[Definition], wanted: Option<&str>| {
+            let list = networks(engines, wanted);
+            (list[0].id.clone(), list.iter().filter_map(|d| d.rating).collect::<Vec<_>>())
+        };
+        let full: Vec<u16> = (3..=13).map(|n| n * 200).collect();
+        assert_eq!(chosen(&all, None), ("large".into(), full.clone()));
+        assert_eq!(chosen(&all, Some("small")), ("small".into(), full));
+        assert_eq!(chosen(&all, Some(FIXED)), ("maia-1100".into(), vec![1100, 1900]));
+        assert_eq!(chosen(&all[..2], None), ("maia-1100".into(), vec![1100, 1900]));
+        assert_eq!(networks(&all, None)[3].options["Levels"], "600 800 1000 1200 1400 1600 1800 2000 2200 2400 2600");
+        assert!(networks(&[], None).is_empty());
+    }
+
+    #[test]
     fn lines_are_checked_and_normalised() {
         let (positions, moves) = replay(&played(&["e2e4", "e7e5", "g1f3", "g8f6", "f1c4", "f8c5", "e1h1"])).ok().unwrap();
         assert_eq!((positions.len(), moves[6].as_str()), (8, "e1g1"));
         assert_eq!(standard(&positions[6], "e1h1").unwrap(), "e1g1");
         assert!(replay(&played(&["e2e5"])).is_err());
         assert!(replay(&played(&["e2e4\nquit"])).is_err());
-        assert!(replay(&Played { start: Some("nonsense".into()), moves: vec![] }).is_err());
+        assert!(replay(&Played { start: Some("nonsense".into()), moves: vec![], engine: None }).is_err());
     }
 
     #[test]

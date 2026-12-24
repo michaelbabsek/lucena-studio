@@ -6,6 +6,7 @@ import { type Line, useEngine } from "@/lib/engine";
 import { START_FEN, boardInfo, describeLine, fenAt, nodeAt, nodesAlong } from "@/lib/game";
 import { type Key, useI18n } from "@/lib/i18n";
 import { type Board, boards, openDialog, useBoard } from "@/lib/state";
+import { nameWith } from "@/lib/strength";
 import { Button } from "@/ui/button";
 import { Chip } from "@/ui/chip";
 import { San } from "@/ui/san";
@@ -35,6 +36,7 @@ function useOpponent(number: number, session: Session, board: Board) {
     lines: school ? 1 : 4,
     threads: school ? 2 : 1,
     depth: school ? REFEREE.depth : session.depth,
+    elo: session.elo,
   };
   const { analysis, error, restart } = useEngine(session.engine, !session.over && view.at !== "gone", request);
 
@@ -137,7 +139,7 @@ export function Match({ panel, number, session, title, idea, onAgain, onNext, on
   }, [number]);
 
   const opponent = engines?.find((e) => e.id === session.engine);
-  const name = opponent?.name ?? session.engine;
+  const name = opponent ? nameWith(opponent, session.elo) : session.engine;
   const nodes = useMemo(() => (view.at === "gone" ? [] : nodesAlong(board.tree, view.tip)), [board.tree, view.at, session.moves]);
   const last = nodes.at(-1);
   const away = view.at === "away" && !session.over;

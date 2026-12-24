@@ -1,52 +1,10 @@
 import { cn } from "@/lib/cn";
-import type { EngineInfo } from "@/lib/api";
 import type { Chance } from "@/lib/engine";
 import { describeLine } from "@/lib/game";
 import { useI18n } from "@/lib/i18n";
 import { Chip } from "@/ui/chip";
-import { Select } from "@/ui/field";
 import { San } from "@/ui/san";
 import { movesOf } from "./engine-lines";
-
-interface StrengthProps {
-  engines: EngineInfo[];
-  value: string;
-  onChange: (id: string) => void;
-}
-
-/** Playing strength of the model: a row of buttons in a wide window, a list in the toolbar of a narrow one. */
-export function StrengthRow({ engines, value, onChange }: StrengthProps) {
-  const { t } = useI18n();
-  return (
-    <div role="group" aria-label={t("engine.strength")} className="flex shrink-0 items-center gap-0.5 border-b border-border px-2.5 py-1 @max-sm:hidden">
-      <span className="heading mr-2 @max-md:hidden">{t("engine.strength")}</span>
-      {engines.map((e) => (
-        <button
-          key={e.id}
-          type="button"
-          aria-pressed={e.id === value}
-          onClick={() => onChange(e.id)}
-          className="h-6 min-w-0 flex-1 cursor-pointer rounded-md text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring aria-pressed:bg-selected aria-pressed:font-semibold aria-pressed:text-foreground"
-        >
-          {e.rating}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-export function StrengthSelect({ engines, value, onChange }: StrengthProps) {
-  const { t } = useI18n();
-  return (
-    <Select className="@sm:hidden" aria-label={t("engine.strength")} title={t("engine.strength")} value={value} onChange={(e) => onChange(e.target.value)}>
-      {engines.map((e) => (
-        <option key={e.id} value={e.id}>
-          {e.rating}
-        </option>
-      ))}
-    </Select>
-  );
-}
 
 const row = "grid h-7 shrink-0 grid-cols-[minmax(100px,1fr)_56px_minmax(0,2.4fr)] items-center whitespace-nowrap gap-3 border-b border-border px-2.5";
 

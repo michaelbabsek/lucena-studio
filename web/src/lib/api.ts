@@ -67,7 +67,10 @@ export interface EngineInfo {
   name: string;
   family: string;
   kind: "search" | "policy";
+  /** Strength of a network that has only one. */
   rating: number | null;
+  /** Lowest and highest strength of a network where it can be chosen. */
+  elo: [number, number] | null;
 }
 export interface JobState {
   imported: number;

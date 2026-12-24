@@ -90,6 +90,36 @@ test("analyses with Stockfish and plays against Maia", async ({ app, url }) => {
   await expect.poll(pgn, { timeout: 30_000 }).toMatch(/1\. e4 [a-hN]\S+/);
 });
 
+test("sets the strength of Maia from 600 to 2600 and moves old windows to the new network", async ({ app, url }) => {
+  const strength = app.getByRole("slider", { name: "Playing strength" });
+  const popular = app.getByRole("list", { name: "What people play here" }).getByRole("listitem");
+  const tab = (name: string) => app.locator("[data-tour=tab]", { hasText: name });
+  await expect(tab("Maia 3 (1500)")).toBeVisible();
+  await expect(popular.filter({ hasText: "e4" })).toContainText("%", { timeout: 30_000 });
+  const share = () => popular.filter({ hasText: "e4" }).innerText();
+  const before = await share();
+  await strength.fill("2600");
+  await expect(tab("Maia 3 (2600)")).toBeVisible();
+  await expect.poll(share).not.toBe(before);
+  await strength.fill("600");
+  await expect(tab("Maia 3 (600)")).toBeVisible();
+  // The older networks remain, with their smaller range.
+  await app.getByRole("combobox", { name: "Network" }).selectOption("maia-1");
+  await expect(tab("Maia 1100")).toBeVisible();
+  await expect(strength).toHaveAttribute("max", "1900");
+
+  // A workspace saved by version 0.1.0, which only knew those.
+  await app.waitForTimeout(1500);
+  const saved = await (await app.request.get(`${url}/api/settings/workspace`)).text();
+  expect(saved).toContain('"engine":"maia-1100"');
+  const old = saved.replaceAll("maia-1100", "maia-1700").replace('"version":3', '"version":2');
+  await app.goto("about:blank");
+  await app.request.put(`${url}/api/settings/workspace`, { data: old, headers: { "content-type": "application/json", origin: url } });
+  await app.goto(url);
+  await expect(tab("Maia 3 (1700)")).toBeVisible();
+  await expect(strength).toHaveValue("1700");
+});
+
 test("remembers boards, layouts, language and colours", async ({ app }) => {
   await openLayout(app, "Play");
   await app.getByRole("button", { name: "Window", exact: true }).click();

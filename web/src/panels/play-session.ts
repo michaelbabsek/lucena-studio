@@ -77,7 +77,7 @@ export function onlyLine(tree: Tree, path: Path): { tree: Tree; path: Path } {
   return line;
 }
 
-export interface Start extends Pick<Session, "kind" | "side" | "engine" | "depth" | "clock" | "endgame" | "goal" | "headers"> {
+export interface Start extends Pick<Session, "kind" | "side" | "engine" | "depth" | "elo" | "clock" | "endgame" | "goal" | "headers"> {
   line: { tree: Tree; path: Path };
 }
 

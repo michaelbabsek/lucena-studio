@@ -118,11 +118,12 @@ for (const { installAs, ...font } of sources.fonts) {
 
 const stockfish = program("stockfish");
 const lc0 = minimal ? undefined : program("lc0");
-await rm(join(resources, "networks"), { recursive: true, force: true });
-if (lc0) await folder("networks", sources.networks);
+const built = join(root, "server/target/release/maia3-uci");
+const maia3 = !minimal && existsSync(built) ? built : undefined;
 const places = {
   "{stockfish}": stockfish,
   "{lc0}": lc0,
+  "{maia3}": maia3,
   "{networks}": "{dir}/networks",
   "{stockfishName}": stockfish && (nameOf(stockfish) ?? "Stockfish"),
   "{lc0Name}": lc0 && (nameOf(lc0) ?? "Lc0"),
@@ -131,6 +132,9 @@ const fill = (text) => Object.entries(places).reduce((t, [from, to]) => t.replac
 const engines = JSON.parse(await readFile(join(root, "data/engines.json"), "utf8"))
   .filter((engine) => places[engine.command])
   .map((engine) => ({ ...engine, name: fill(engine.name), command: fill(engine.command), ...(engine.args && { args: engine.args.map(fill) }) }));
+// Only the networks of the engines that are there.
+const used = JSON.stringify(engines);
+await folder("networks", sources.networks.filter(({ url }) => used.includes(`/${basename(url)}"`)));
 await writeFile(join(resources, "engines.json"), `${JSON.stringify(engines, null, 2)}\n`);
 console.log(`  engines: ${engines.map((e) => e.name).join(", ") || "none"}`);
 

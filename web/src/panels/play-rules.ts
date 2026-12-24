@@ -22,6 +22,8 @@ export interface Session {
   engine: string;
   /** Search depth of a throttled Stockfish. */
   depth?: number;
+  /** Rating of an opponent whose strength can be chosen. */
+  elo?: number;
   headers: Record<string, string>;
   start: string;
   /** From the start of the tree, including what had been played before the game began. */

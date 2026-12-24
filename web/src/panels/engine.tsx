@@ -6,15 +6,17 @@ import { type Analysis, type Line, type Request, formatScore, useEngine } from "
 import { START_FEN, boardInfo, describeLine, fenAt } from "@/lib/game";
 import { useI18n } from "@/lib/i18n";
 import { boardOf, boards, notify, state, useBoard } from "@/lib/state";
+import { DEFAULT_ELO, nameWith } from "@/lib/strength";
 import { Button } from "@/ui/button";
 import { MiniBoard } from "@/ui/chessboard";
 import { Chip } from "@/ui/chip";
 import { Select } from "@/ui/field";
 import { San } from "@/ui/san";
-import { Comparison, HumanMoves, StrengthRow, StrengthSelect } from "./engine-human";
+import { Comparison, HumanMoves } from "./engine-human";
 import { LineRow, Trace, moveFocus } from "./engine-lines";
 import { countMoves, errorKind, fenAfter, lastMove, movesTo, outcomeOf, placePreview, threatFen } from "./engine-logic";
 import { BoardSelect, Footer, Message, Panel, Toolbar } from "./shared";
+import { Network, Strength } from "./strength";
 import type { PanelProps } from "./types";
 
 const DEPTHS = [10, 14, 18, 20, 22, 24, 26, 28, 30, 35, 40];
@@ -61,6 +63,7 @@ function Session({ id, params, update, engine, engines }: PanelProps & { engine:
   const running = params.running ?? false;
   const count = params.lines ?? (human ? 5 : 3);
   const threads = params.threads ?? 1;
+  const elo = engine.elo ? (params.elo ?? DEFAULT_ELO) : undefined;
   const { tree, path, flipped } = useBoard(number);
   const position = fenAt(tree, path);
   const outcome = useMemo(() => outcomeOf(position), [position]);
@@ -78,13 +81,13 @@ function Session({ id, params, update, engine, engines }: PanelProps & { engine:
 
   const request = useMemo<Request | null>(() => {
     if (outcome) return null;
-    const work = human ? { lines: 1, threads: 1 } : { lines: count, threads, depth: params.depth };
+    const work = human ? { lines: 1, threads: 1, elo } : { lines: count, threads, depth: params.depth };
     if (threat) return { fen, start: fen, moves: [], ...work };
     return { fen, start: tree.start === START_FEN ? undefined : tree.start, moves: movesTo(tree, path), ...work };
-  }, [outcome, human, count, threads, params.depth, threat, fen, tree, path]);
+  }, [outcome, human, elo, count, threads, params.depth, threat, fen, tree, path]);
   const { analysis: live, busy, error, ready, restart } = useEngine(engine.id, running, request);
 
-  const held = pointed && pointed.analysis.fen === fen && pointed.analysis.engine === engine.id ? pointed : null;
+  const held = pointed && pointed.analysis.fen === fen && pointed.analysis.engine === engine.id && pointed.analysis.elo === elo ? pointed : null;
   const analysis = held?.analysis ?? live;
   const current = analysis.fen === fen && analysis.engine === engine.id;
   // For a moment the old results stay, so that nothing flickers while stepping through a game.
@@ -118,7 +121,7 @@ function Session({ id, params, update, engine, engines }: PanelProps & { engine:
     setPointed({ moves, analysis, place });
   };
 
-  const name = engine.name;
+  const name = nameWith(engine, elo);
   const actions = useMemo(
     () => ({
       play: (ucis: string[]) => void boards.play(number, ...ucis),
@@ -141,7 +144,6 @@ function Session({ id, params, update, engine, engines }: PanelProps & { engine:
   const failed = running && error !== null;
   const depth = best && live.fen === fen && !failed ? best.depth : 0;
   const slow = engine.family === "lc0" && running && params.options?.slowNote !== false;
-  const strength = { engines: engines.filter((e) => e.family === engine.family && e.kind === "policy"), value: engine.id, onChange: (value: string) => update({ engine: value }) };
   const unavailable = !running && !current;
 
   return (
@@ -166,7 +168,7 @@ function Session({ id, params, update, engine, engines }: PanelProps & { engine:
             ))}
           </Select>
           {human ? (
-            <StrengthSelect {...strength} />
+            <Network engines={engines} engine={engine.id} elo={elo} onChange={update} />
           ) : (
             <span className="flex">
               <Button size="icon" variant="ghost" aria-pressed={threat} disabled={!opposite} aria-label={t("engine.threat")} title={t(opposite ? "engine.threat" : "engine.noThreat")} onClick={() => setThreatAt(threat ? null : position)}>
@@ -206,7 +208,7 @@ function Session({ id, params, update, engine, engines }: PanelProps & { engine:
             </Setting>
           </div>
         )}
-        {human && <StrengthRow {...strength} />}
+        {human && <Strength engines={engines} engine={engine.id} elo={elo} onChange={update} className="shrink-0 border-b border-border px-2.5 py-1" />}
 
         {failed ? (
           <Message action={{ label: t("engine.restart"), run: restart }}>{t(`engine.error.${errorKind(error)}`, { engine: name, reason: error })}</Message>

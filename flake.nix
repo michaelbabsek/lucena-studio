@@ -15,9 +15,9 @@
     {
       packages = forSystems (pkgs: own:
         let
-          data = pkgs.callPackage ./nix/data.nix { inherit (own) indexer; };
+          data = pkgs.callPackage ./nix/data.nix { inherit (own) indexer maia3; };
           macos = pkgs.callPackage ./nix/macos.nix {
-            inherit (own) server web;
+            inherit (own) server maia3 web;
             inherit data version;
             references = [ own.broadcasts own.lichess ];
           };
@@ -43,7 +43,7 @@
             inherit version;
             src = lib.fileset.toSource {
               root = ./server;
-              fileset = lib.fileset.unions [ ./server/Cargo.toml ./server/Cargo.lock ./server/rustfmt.toml ./server/deny.toml ./server/core ./server/src ./server/tests ./server/demo ];
+              fileset = lib.fileset.unions [ ./server/Cargo.toml ./server/Cargo.lock ./server/rustfmt.toml ./server/deny.toml ./server/core ./server/maia3 ./server/src ./server/tests ./server/demo ];
             };
             cargoLock.lockFile = ./server/Cargo.lock;
             # nixpkgs' setup hook switches to a system SQLite; use the source pinned in Cargo.lock instead.
@@ -62,14 +62,35 @@
             inherit version;
             src = lib.fileset.toSource {
               root = ./server;
-              fileset = lib.fileset.unions [ ./server/Cargo.toml ./server/Cargo.lock ./server/core ];
+              fileset = lib.fileset.unions [ ./server/Cargo.toml ./server/Cargo.lock ./server/core ./server/maia3/Cargo.toml ];
             };
             cargoLock.lockFile = ./server/Cargo.lock;
-            postPatch = "mkdir src && echo 'fn main() {}' > src/main.rs";
+            postPatch = "mkdir src maia3/src && echo 'fn main() {}' | tee src/main.rs > maia3/src/main.rs";
             postConfigure = "export LIBSQLITE3_SYS_USE_PKG_CONFIG=0";
             cargoBuildFlags = [ "--package" "lucena-core" ];
             doCheck = false; # tested with the server
             meta.mainProgram = "lucena-index";
+          };
+
+          # A program of its own, because its licence is not that of the server.
+          maia3 = pkgs.rustPlatform.buildRustPackage {
+            pname = "maia3-uci";
+            inherit version;
+            src = lib.fileset.toSource {
+              root = ./server;
+              fileset = lib.fileset.unions [ ./server/Cargo.toml ./server/Cargo.lock ./server/core/Cargo.toml ./server/maia3 ];
+            };
+            cargoLock.lockFile = ./server/Cargo.lock;
+            postPatch = "mkdir -p src core/src/bin && echo 'fn main() {}' | tee src/main.rs core/src/bin/lucena-index.rs > core/src/lib.rs";
+            cargoBuildFlags = [ "--package" "maia3-uci" ];
+            cargoTestFlags = [ "--package" "maia3-uci" ];
+            # Compares the results of the real networks with those of the published code.
+            preCheck = "export LUCENA_TEST_MAIA3=${data.networks}";
+            meta = {
+              description = "Runs the Maia-3 networks as a UCI engine";
+              license = lib.licenses.agpl3Only;
+              mainProgram = "maia3-uci";
+            };
           };
 
           fonts = pkgs.callPackage ./nix/fonts.nix { };
@@ -128,7 +149,7 @@
             name = "lucena-audit";
             runtimeInputs = [ pkgs.cargo-deny pkgs.cargo pkgs.pnpm_11 pkgs.nodejs_24 ];
             text = ''
-              (cd server && cargo deny check)
+              (cd server && cargo deny --workspace check)
               (cd web && pnpm audit)
             '';
           });
@@ -155,7 +176,7 @@
       });
 
       checks = forSystems (pkgs: own: {
-        inherit (own) server web;
+        inherit (own) server maia3 web;
         lint = own.server.overrideAttrs (old: {
           pname = "lucena-lint";
           nativeBuildInputs = old.nativeBuildInputs ++ [ pkgs.clippy pkgs.rustfmt pkgs.cargo-deny ];
@@ -175,8 +196,12 @@
           touch $out
         '';
         versions = assert lib.assertMsg
-          (version == (lib.importJSON ./web/package.json).version && version == (lib.importTOML ./server/core/Cargo.toml).package.version)
-          "server, core and web have different versions"; pkgs.emptyFile;
+          (lib.all (v: v == version) [
+            (lib.importJSON ./web/package.json).version
+            (lib.importTOML ./server/core/Cargo.toml).package.version
+            (lib.importTOML ./server/maia3/Cargo.toml).package.version
+          ])
+          "server, core, maia3 and web have different versions"; pkgs.emptyFile;
       } // lib.optionalAttrs pkgs.stdenv.hostPlatform.isDarwin {
         bundle = pkgs.runCommand "lucena-bundle-check" { nativeBuildInputs = [ pkgs.python3 pkgs.cctools pkgs.rcodesign ]; } ''
           python3 ${./desktop/macos}/check_bundle.py --version ${version} "${own.app}/Applications/Lucena Trainer.app"
@@ -188,7 +213,7 @@
       });
 
       devShells = forSystems (pkgs: own: {
-        default = let data = pkgs.callPackage ./nix/data.nix { inherit (own) indexer; }; in pkgs.mkShell {
+        default = let data = pkgs.callPackage ./nix/data.nix { inherit (own) indexer maia3; }; in pkgs.mkShell {
           packages = with pkgs; [ cargo rustc clippy rustfmt rust-analyzer cargo-deny nodejs_24 pnpm_11 stockfish lc0 zstd ];
           PLAYWRIGHT_BROWSERS_PATH = pkgs.playwright-driver.browsers;
           PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS = "true";

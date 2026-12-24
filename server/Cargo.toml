@@ -1,6 +1,6 @@
 [package]
 name = "lucena"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.97"
 license = "GPL-3.0-or-later"
@@ -30,7 +30,7 @@ tower = { version = "=0.5.3", features = ["util"] }
 workspace = true
 
 [workspace]
-members = ["core"]
+members = ["core", "maia3"]
 
 [workspace.dependencies]
 pgn-reader = "=0.29.2"

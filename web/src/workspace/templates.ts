@@ -1,6 +1,7 @@
 // The layouts a new installation starts with. Sizes are shares of the workspace.
 import type { DockviewApi } from "dockview-react";
 import type { Key } from "@/lib/i18n";
+import { DEFAULT_ELO } from "@/lib/strength";
 import type { PanelParams } from "@/panels/types";
 import { newId } from "./dock";
 
@@ -36,7 +37,7 @@ export const templates: Record<TemplateId, { name: Key; build: (api: DockviewApi
       const notation = add({ kind: "notation", board: 1 }, { to: board, side: "right", w: 0.56 });
       add({ kind: "report", board: 1 }, { to: notation, side: "within", quiet: true });
       const engine = add(stockfish(1), { to: notation, side: "right", w: 0.28 });
-      const maia = add({ kind: "engine", board: 1, engine: "maia-1500", running: true }, { to: notation, side: "below", h: 0.5 });
+      const maia = add({ kind: "engine", board: 1, engine: "maia3-79m", elo: DEFAULT_ELO, running: true }, { to: notation, side: "below", h: 0.5 });
       add({ kind: "levels", board: 1 }, { to: maia, side: "within", quiet: true });
       const explorer = add({ kind: "explorer", board: 1, source: "broadcasts" }, { to: engine, side: "below", h: 0.5 });
       add({ kind: "games" }, { to: explorer, side: "within", quiet: true });

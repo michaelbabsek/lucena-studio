@@ -6,6 +6,7 @@ import { currentLanguage, languages, setLanguage, text } from "@/lib/i18n";
 import { loadMe } from "@/lib/me";
 import { type Board, type Origin, notify, refresh, state } from "@/lib/state";
 import { createStore } from "@/lib/store";
+import { modernise } from "@/lib/strength";
 import type { PanelParams } from "@/panels/types";
 import { activateShown, countBoards, getDock, view } from "./dock";
 import { firstBoards } from "./first-boards";
@@ -55,7 +56,7 @@ interface SavedBoard {
   dirty: boolean;
 }
 /** Raised when the layouts that come with the program have changed. */
-const VERSION = 2;
+const VERSION = 3;
 interface Saved {
   version?: number;
   files?: Files;
@@ -156,8 +157,12 @@ export async function load() {
     }
     if (Object.keys(boards).length) state.set({ boards, active: saved.activeBoard });
     setLanguage(saved.language);
-    // Supplied layouts that were never saved by the user are taken from this version of the program.
-    const renew = (l: Layout): Layout => (saved && saved.version !== VERSION && l.template && !l.saved ? { id: l.id, name: l.name, template: l.template } : l);
+    const version = saved.version ?? 1;
+    // Supplied layouts that were never saved by the user were rebuilt for version 2; version 3 only replaced a network.
+    const renew = (l: Layout): Layout => {
+      if (version < 2 && l.template && !l.saved) return { id: l.id, name: l.name, template: l.template };
+      return version < 3 ? modernise(l) : l;
+    };
     session.set((s) => ({ layouts: saved?.layouts.length ? saved.layouts.map(renew) : initial(), active: saved?.active ?? s.active, theme: saved?.theme ?? s.theme, recent: saved?.recent ?? [], files: saved?.files ?? s.files }));
   } else {
     setLanguage(browserLanguage());
