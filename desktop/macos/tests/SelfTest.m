@@ -291,7 +291,7 @@ static void Tests(void) {
   id clicked = Script(page, @"const label = (l) => [...document.querySelectorAll('button')].find((b) => l.includes(b.getAttribute('aria-label')));"
                             @"const nav = document.querySelector('nav button'); nav?.click();"
                             @"await new Promise((r) => setTimeout(r, 2000));"
-                            @"const b = label(['Open in own browser window', 'In eigenem Browserfenster öffnen']); b?.click(); return b?.title ?? "
+                            @"const b = label(['Open in its own window', 'In eigenem Fenster öffnen']); b?.click(); return b?.title ?? "
                             @"[...document.querySelectorAll('button')].map((x) => x.getAttribute('aria-label') ?? x.textContent).join('|');");
   __block WKWebView *child;
   BOOL opened = Until(^BOOL {
