@@ -8,3 +8,4 @@ playwright-report/
 web/public/fonts/
 *.sqlite*
 .DS_Store
+.data/

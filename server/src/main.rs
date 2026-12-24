@@ -3,15 +3,12 @@
 mod analysis;
 mod api;
 mod atlas;
-mod chess;
 mod engine;
 mod events;
 mod level;
-mod pgn;
 mod player;
 mod repertoire;
 mod report;
-mod store;
 mod training;
 
 use std::{
@@ -25,7 +22,8 @@ use std::{
 
 use api::{App, Reference};
 use engine::{Definition, Kind};
-use store::{ReferenceBuilder, Store, StoreError};
+use lucena_core::{chess, options, pgn, store};
+use store::{Store, StoreError};
 
 pub const CLASSICS: &str = include_str!("../demo/classics.pgn");
 
@@ -33,7 +31,6 @@ const HELP: &str = "Lucena Trainer
 
 Usage:
   lucena-trainer [--port N] [--data DIR] [--open]
-  lucena-trainer build-reference --name NAME --out FILE [--min-elo N] [--max-ply N]   (PGN on stdin)
 
 Options:
   --port N    port on 127.0.0.1 (default 7327)
@@ -51,7 +48,6 @@ fn main() -> ExitCode {
             print!("{HELP}");
             Ok(())
         }
-        Some("build-reference") => build_reference(&args[1..]),
         _ => serve(&args),
     };
     match result {
@@ -61,54 +57,6 @@ fn main() -> ExitCode {
             ExitCode::FAILURE
         }
     }
-}
-
-/// `--name value` pairs; `flags` take no value. Unknown names are an error.
-fn options(args: &[String], known: &[&str], flags: &[&str]) -> Result<HashMap<String, String>> {
-    let mut out = HashMap::new();
-    let mut args = args.iter();
-    while let Some(name) = args.next() {
-        let key = name.strip_prefix("--").ok_or_else(|| format!("unexpected argument {name}, see --help"))?;
-        let value = if flags.contains(&key) {
-            String::new()
-        } else if known.contains(&key) {
-            args.next().ok_or_else(|| format!("{name} needs a value"))?.clone()
-        } else {
-            return Err(format!("unknown option {name}, see --help").into());
-        };
-        out.insert(key.to_owned(), value);
-    }
-    Ok(out)
-}
-
-fn build_reference(args: &[String]) -> Result<()> {
-    let opts = options(args, &["name", "out", "min-elo", "max-ply"], &[])?;
-    let need = |k: &str| opts.get(k).ok_or_else(|| format!("--{k} is missing"));
-    let min_elo: u16 = opts.get("min-elo").map_or(Ok(0), |v| v.parse())?;
-    let max_ply: usize = opts.get("max-ply").map_or(Ok(40), |v| v.parse())?;
-    let mut builder = ReferenceBuilder::create(&PathBuf::from(need("out")?), need("name")?, max_ply)?;
-    let (mut skipped, mut broken) = (0_u64, 0_u64);
-    pgn::read::<_, StoreError>(std::io::stdin().lock(), false, |game| {
-        let Ok(mut game) = game else {
-            broken += 1;
-            return Ok(());
-        };
-        let strong = |e: Option<u16>| e.unwrap_or(0) >= min_elo;
-        if !(strong(game.white_elo) && strong(game.black_elo))
-            || game.result == "*"
-            || game.start_fen.is_some()
-            || game.moves.len() < 10
-        {
-            skipped += 1;
-            return Ok(());
-        }
-        // Keep the source of each game, drop tags the app does not show.
-        game.extra.retain(|(name, _)| matches!(name.as_str(), "GameURL" | "WhiteTitle" | "BlackTitle"));
-        builder.add(&game)
-    })?;
-    let games = builder.finish()?;
-    eprintln!("{games} games stored, {skipped} filtered out, {broken} unreadable");
-    if games == 0 { Err("no games left".into()) } else { Ok(()) }
 }
 
 fn data_dir() -> Result<PathBuf> {
@@ -206,18 +154,4 @@ fn serve(args: &[String]) -> Result<()> {
         }
         Ok(())
     })
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn command_line() {
-        let parse = |a: &[&str]| options(&a.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>(), &["port"], &["open"]);
-        assert_eq!(parse(&["--port", "1", "--open"]).unwrap()["port"], "1");
-        assert!(parse(&["--port"]).is_err());
-        assert!(parse(&["--nope"]).is_err());
-        assert!(parse(&["serve"]).is_err());
-    }
 }

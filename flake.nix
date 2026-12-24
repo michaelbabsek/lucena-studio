@@ -15,7 +15,7 @@
     {
       packages = forSystems (pkgs: own:
         let
-          data = pkgs.callPackage ./nix/data.nix { inherit (own) server; };
+          data = pkgs.callPackage ./nix/data.nix { inherit (own) indexer; };
           app = { name, references }: pkgs.writeShellApplication {
             inherit name;
             text = ''
@@ -38,14 +38,32 @@
             inherit version;
             src = lib.fileset.toSource {
               root = ./server;
-              fileset = lib.fileset.unions [ ./server/Cargo.toml ./server/Cargo.lock ./server/src ./server/demo ];
+              fileset = lib.fileset.unions [ ./server/Cargo.toml ./server/Cargo.lock ./server/core ./server/src ./server/demo ];
             };
             cargoLock.lockFile = ./server/Cargo.lock;
             # nixpkgs' setup hook switches to a system SQLite; use the source pinned in Cargo.lock instead.
             postConfigure = "export LIBSQLITE3_SYS_USE_PKG_CONFIG=0";
+            cargoTestFlags = [ "--workspace" ];
             nativeCheckInputs = [ pkgs.stockfish ];
             preCheck = "export LUCENA_TEST_STOCKFISH=${lib.getExe' pkgs.stockfish "stockfish"}";
             meta.mainProgram = "lucena";
+          };
+
+          # Builds the reference databases. Contains only the storage crate, so that changes to the server
+          # do not rebuild 200,000 games.
+          indexer = pkgs.rustPlatform.buildRustPackage {
+            pname = "lucena-index";
+            inherit version;
+            src = lib.fileset.toSource {
+              root = ./server;
+              fileset = lib.fileset.unions [ ./server/Cargo.toml ./server/Cargo.lock ./server/core ];
+            };
+            cargoLock.lockFile = ./server/Cargo.lock;
+            postPatch = "mkdir src && echo 'fn main() {}' > src/main.rs";
+            postConfigure = "export LIBSQLITE3_SYS_USE_PKG_CONFIG=0";
+            cargoBuildFlags = [ "--package" "lucena-core" ];
+            doCheck = false; # tested with the server
+            meta.mainProgram = "lucena-index";
           };
 
           fonts = pkgs.callPackage ./nix/fonts.nix { };
@@ -104,8 +122,8 @@
           pname = "lucena-lint";
           nativeBuildInputs = old.nativeBuildInputs ++ [ pkgs.clippy pkgs.rustfmt pkgs.cargo-deny ];
           buildPhase = ''
-            cargo fmt --check
-            cargo clippy --offline --all-targets -- -D warnings
+            cargo fmt --all --check
+            cargo clippy --offline --workspace --all-targets -- -D warnings
           '';
           doCheck = false;
           installPhase = "touch $out";
@@ -114,7 +132,7 @@
       });
 
       devShells = forSystems (pkgs: own: {
-        default = let data = pkgs.callPackage ./nix/data.nix { inherit (own) server; }; in pkgs.mkShell {
+        default = let data = pkgs.callPackage ./nix/data.nix { inherit (own) indexer; }; in pkgs.mkShell {
           packages = with pkgs; [ cargo rustc clippy rustfmt rust-analyzer cargo-deny nodejs_24 pnpm_11 stockfish lc0 zstd ];
           PLAYWRIGHT_BROWSERS_PATH = pkgs.playwright-driver.browsers;
           PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS = "true";

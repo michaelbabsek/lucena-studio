@@ -1,1 +1,9 @@
-{}
+{
+  "board.promotion": "Promote to",
+  "board.piece.k": "King",
+  "board.piece.q": "Queen",
+  "board.piece.r": "Rook",
+  "board.piece.b": "Bishop",
+  "board.piece.n": "Knight",
+  "board.piece.p": "Pawn"
+}

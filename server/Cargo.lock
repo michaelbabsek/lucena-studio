@@ -402,7 +402,7 @@ dependencies = [
  "axum",
  "futures-core",
  "http-body-util",
- "pgn-reader",
+ "lucena-core",
  "rusqlite",
  "serde",
  "serde_json",
@@ -413,6 +413,18 @@ dependencies = [
  "tower-http",
  "tracing",
  "tracing-subscriber",
+]
+
+[[package]]
+name = "lucena-core"
+version = "0.1.0"
+dependencies = [
+ "pgn-reader",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "shakmaty",
+ "thiserror",
 ]
 
 [[package]]

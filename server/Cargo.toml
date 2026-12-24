@@ -8,27 +8,42 @@ publish = false
 description = "Local chess database, explorer and engine host"
 
 [dependencies]
+lucena-core = { path = "core" }
 axum = { version = "=0.8.9", default-features = false, features = ["http1", "json", "query", "tokio", "ws"] }
 futures-core = { version = "=0.3.34", default-features = false }
-pgn-reader = "=0.29.2"
-rusqlite = { version = "=0.44.0", features = ["bundled"] }
-serde = { version = "=1.0.230", features = ["derive"] }
-serde_json = "=1.0.157"
-shakmaty = "=0.30.3"
-thiserror = "=2.0.21"
+rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+shakmaty.workspace = true
+thiserror.workspace = true
 tokio = { version = "=1.54.2", features = ["fs", "io-util", "macros", "net", "process", "rt-multi-thread", "signal", "sync", "time"] }
 tower-http = { version = "=0.7.1", features = ["fs", "set-header"] }
 tracing = "=0.1.45"
 tracing-subscriber = "=0.3.24"
 
 [dev-dependencies]
+lucena-core = { path = "core", features = ["test-util"] }
 http-body-util = "=0.1.5"
 tower = { version = "=0.5.3", features = ["util"] }
 
-[lints.rust]
+[lints]
+workspace = true
+
+[workspace]
+members = ["core"]
+
+[workspace.dependencies]
+pgn-reader = "=0.29.2"
+rusqlite = { version = "=0.44.0", features = ["bundled"] }
+serde = { version = "=1.0.230", features = ["derive"] }
+serde_json = "=1.0.157"
+shakmaty = "=0.30.3"
+thiserror = "=2.0.21"
+
+[workspace.lints.rust]
 unsafe_code = "forbid"
 
-[lints.clippy]
+[workspace.lints.clippy]
 all = { level = "warn", priority = -1 }
 
 [profile.release]

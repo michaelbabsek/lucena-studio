@@ -1,5 +1,5 @@
 # Game collections, opening names and engine networks. Every download is pinned by hash.
-{ lib, fetchurl, runCommand, writeText, zstd, stockfish, lc0, server }:
+{ lib, fetchurl, runCommand, writeText, zstd, stockfish, lc0, indexer }:
 let
   # Tournament broadcasts relayed by Lichess, CC BY-SA 4.0. Lichess sometimes regenerates old months:
   # when a hash stops matching, take the new one from https://database.lichess.org/broadcast/sha256sums.txt
@@ -56,10 +56,10 @@ let
   };
 
   reference = { id, name, files, minElo ? 0, maxPly }: runCommand "lucena-reference-${id}" {
-    nativeBuildInputs = [ zstd server ];
+    nativeBuildInputs = [ zstd indexer ];
   } ''
     mkdir -p $out
-    zstd -dcq ${toString files} | lucena build-reference \
+    zstd -dcq ${toString files} | lucena-index \
       --name "${name}" --min-elo ${toString minElo} --max-ply ${toString maxPly} --out $out/${id}.sqlite
   '';
 in

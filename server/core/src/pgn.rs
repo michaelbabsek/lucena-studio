@@ -299,7 +299,7 @@ pub fn read<R: Read, E: From<std::io::Error>>(
     Ok(())
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "test-util"))]
 pub fn read_all(pgn: &str) -> Vec<Result<Game, Broken>> {
     let mut out = Vec::new();
     read(std::io::Cursor::new(pgn.as_bytes().to_vec()), true, |g| {

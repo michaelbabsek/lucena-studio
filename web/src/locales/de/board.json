@@ -1,1 +1,9 @@
-{}
+{
+  "board.promotion": "Umwandeln in",
+  "board.piece.k": "König",
+  "board.piece.q": "Dame",
+  "board.piece.r": "Turm",
+  "board.piece.b": "Läufer",
+  "board.piece.n": "Springer",
+  "board.piece.p": "Bauer"
+}
