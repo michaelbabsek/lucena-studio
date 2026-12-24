@@ -3,6 +3,7 @@ import type { DockviewApi, SerializedDockview } from "dockview-react";
 import { api } from "@/lib/api";
 import * as game from "@/lib/game";
 import { currentLanguage, languages, setLanguage, text } from "@/lib/i18n";
+import { loadMe } from "@/lib/me";
 import { type Board, notify, refresh, state } from "@/lib/state";
 import { createStore } from "@/lib/store";
 import { getDock, view } from "./dock";
@@ -124,7 +125,7 @@ const browserLanguage = () => navigator.languages.map((l) => l.split("-")[0] ?? 
 export async function load() {
   let saved: Saved | null;
   try {
-    saved = await api.setting<Saved>("workspace");
+    [saved] = await Promise.all([api.setting<Saved>("workspace"), loadMe()]);
   } catch {
     // Starting without the saved workspace would overwrite it later, so wait for the server instead.
     session.set({ online: false });
