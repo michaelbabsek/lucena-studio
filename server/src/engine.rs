@@ -364,6 +364,39 @@ async fn session(
     }
 }
 
+/// Evaluates positions one after the other with a single process, until `next` has no more work.
+/// Used for whole games; `run` serves the interactive windows.
+pub async fn evaluate(
+    def: &Definition,
+    mut seat: Seat,
+    depth: u16,
+    next: impl Fn() -> Option<(usize, Chess)>,
+    results: mpsc::Sender<(usize, Line)>,
+) -> Result<(), EngineError> {
+    seat.grant(1);
+    let mut engine = Process::start(def).await?;
+    engine.send("setoption name Threads value 1").await?;
+    engine.ready().await?;
+    while let Some((index, pos)) = next() {
+        engine.send(&format!("position fen {}", chess::to_fen(&pos))).await?;
+        engine.send(&format!("go depth {}", depth.clamp(1, 40))).await?;
+        let mut best = None;
+        loop {
+            let line = tokio::time::timeout(HANDSHAKE, engine.line()).await.map_err(|_| EngineError::Timeout)??;
+            if line.starts_with("bestmove") {
+                break;
+            }
+            best = parse_info(&line, pos.turn().is_white()).filter(|l| l.rank == 1).or(best);
+        }
+        if let Some(line) = best
+            && results.send((index, line)).await.is_err()
+        {
+            break;
+        }
+    }
+    Ok(())
+}
+
 async fn flush(job: &Option<Job>, lines: &mut BTreeMap<u16, Line>, stale: bool, events: &mpsc::Sender<Event>) {
     let lines = std::mem::take(lines);
     if let Some(job) = job

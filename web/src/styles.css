@@ -97,7 +97,7 @@
 /* Docking: cards on the burgundy table. */
 .dockview-theme-lucena {
   --dv-background-color: transparent;
-  --dv-group-view-background-color: var(--card);
+  --dv-group-view-background-color: transparent;
   --dv-tabs-and-actions-container-background-color: var(--muted);
   --dv-tabs-and-actions-container-height: 31px;
   --dv-tabs-and-actions-container-font-size: 13px;
@@ -120,7 +120,7 @@
   --dv-floating-box-shadow: 0 14px 34px #1a020588;
   --dv-scrollbar-background-color: color-mix(in srgb, var(--muted-foreground) 45%, transparent);
 }
-.dockview-theme-lucena .dv-groupview { border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+.dockview-theme-lucena .dv-groupview { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
 .dockview-theme-lucena .dv-groupview:has([data-board-active="true"]) { border-color: var(--active); box-shadow: 0 0 0 1.5px var(--active); }
 .dockview-theme-lucena .dv-tabs-and-actions-container { border-bottom: 1px solid var(--border); }
 .dockview-theme-lucena .dv-tab { padding: 0; }

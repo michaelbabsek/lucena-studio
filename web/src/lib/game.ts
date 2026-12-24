@@ -216,7 +216,7 @@ export function needsPromotion(fen: string, from: string, to: string): boolean {
 /** SAN for a line of UCI moves, with move numbers, stopping at the first illegal move. */
 export function describeLine(fen: string, line: string[], max = 12): { label: string; san: string; uci: string }[] {
   const pos = position(fen);
-  const out = [];
+  const out: { label: string; san: string; uci: string }[] = [];
   for (const uci of line.slice(0, max)) {
     const move = castling(pos, uci) ?? parseUci(uci);
     if (!move || !pos.isLegal(move)) break;

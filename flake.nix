@@ -114,11 +114,13 @@
       });
 
       devShells = forSystems (pkgs: own: {
-        default = pkgs.mkShell {
+        default = let data = pkgs.callPackage ./nix/data.nix { inherit (own) server; }; in pkgs.mkShell {
           packages = with pkgs; [ cargo rustc clippy rustfmt rust-analyzer cargo-deny nodejs_24 pnpm_11 stockfish lc0 zstd ];
           PLAYWRIGHT_BROWSERS_PATH = pkgs.playwright-driver.browsers;
           PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS = "true";
           LUCENA_FONTS = own.fonts;
+          LUCENA_ENGINES = data.engines;
+          LUCENA_OPENINGS = data.openings;
         };
       });
     };

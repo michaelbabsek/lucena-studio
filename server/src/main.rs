@@ -1,12 +1,16 @@
 //! Lucena Trainer server: serves the web app, stores games and runs chess engines.
 
+mod analysis;
 mod api;
+mod atlas;
 mod chess;
 mod engine;
+mod events;
 mod level;
 mod pgn;
 mod player;
 mod repertoire;
+mod report;
 mod store;
 mod training;
 

@@ -1,0 +1,19 @@
+{
+  "common.language": "English",
+  "common.close": "Close",
+  "common.cancel": "Cancel",
+  "common.save": "Save",
+  "common.delete": "Delete",
+  "common.rename": "Rename",
+  "common.retry": "Try again",
+  "common.loading": "Loading…",
+  "common.failed": "That did not work: {reason}",
+  "common.copied": "Copied to the clipboard.",
+  "common.white": "White",
+  "common.black": "Black",
+  "common.draw": "Draw",
+  "common.games": "Games",
+  "common.board": "Board {number}",
+  "common.boardOf": "Linked board",
+  "common.total": "{count} games"
+}

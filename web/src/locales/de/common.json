@@ -1,0 +1,19 @@
+{
+  "common.language": "Deutsch",
+  "common.close": "Schließen",
+  "common.cancel": "Abbrechen",
+  "common.save": "Speichern",
+  "common.delete": "Löschen",
+  "common.rename": "Umbenennen",
+  "common.retry": "Erneut versuchen",
+  "common.loading": "Wird geladen…",
+  "common.failed": "Das hat nicht geklappt: {reason}",
+  "common.copied": "In die Zwischenablage kopiert.",
+  "common.white": "Weiß",
+  "common.black": "Schwarz",
+  "common.draw": "Remis",
+  "common.games": "Partien",
+  "common.board": "Brett {number}",
+  "common.boardOf": "Verknüpftes Brett",
+  "common.total": "{count} Partien"
+}

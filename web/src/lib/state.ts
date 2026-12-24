@@ -81,6 +81,10 @@ function change(id: number, update: (b: Board) => Partial<Board>) {
 }
 
 export const boards = {
+  /** Adds an empty board without making it the active one. */
+  create(id: number) {
+    state.set((s) => (s.boards[id] ? {} : { boards: { ...s.boards, [id]: fresh() } }));
+  },
   load(id: number, tree: Tree, options: { stored?: number; path?: Path; flipped?: boolean } = {}) {
     change(id, (b) => ({ tree, path: options.path ?? [], stored: options.stored, flipped: options.flipped ?? b.flipped, dirty: false }));
     state.set({ active: id });

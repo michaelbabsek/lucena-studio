@@ -19,7 +19,7 @@ stdenvNoCC.mkDerivation (final: {
     inherit (final) pname version src;
     inherit pnpm;
     fetcherVersion = 5;
-    hash = lib.fakeHash;
+    hash = "sha256-xiWBY1BuqaTc3Gqg6m0i4K5Ly5xBdOXQj9MhXUETLZE=";
   };
   nativeBuildInputs = [ nodejs_24 pnpm pnpmConfigHook ];
   preBuild = "mkdir -p public && cp -r ${fonts} public/fonts";

@@ -197,9 +197,12 @@ impl App {
             .route("/settings/{key}", get(setting).put(set_setting))
             .route("/engines", get(engines))
             .route("/engines/{id}/session", get(engine_session))
+            .merge(crate::atlas::routes())
+            .merge(crate::events::routes())
             .merge(crate::level::routes())
             .merge(crate::player::routes())
             .merge(crate::repertoire::routes())
+            .merge(crate::report::routes())
             .merge(crate::training::routes())
             .fallback(async || Failure(StatusCode::NOT_FOUND, "no such endpoint".into()))
             .with_state(self);
