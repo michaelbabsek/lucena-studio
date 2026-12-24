@@ -12,6 +12,9 @@ export interface Over {
   reason: Reason;
 }
 
+/** The "Site" of games against the computer; the save dialog knows them by it. */
+export const SITE = "Lucena Trainer";
+
 /** One game per board. The moves are stored themselves, so that the board may be used for something else in between. */
 export interface Session {
   kind: "game" | "endgame";

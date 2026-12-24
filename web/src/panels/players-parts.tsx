@@ -25,7 +25,9 @@ export function useFormat() {
   const counts = (x: Pick<Tally, Result>) => RESULTS.map((r) => t(`players.count.${r}`, { count: x[r] })).join(", ");
   const span = (from: string, to: string) => (from === to || !from ? date(to) : `${date(from)} – ${date(to)}`);
   const total = (n: number) => (n === 1 ? t("players.oneGame") : t("common.total", { count: n }));
-  return { ...i18n, total, percent, gain, result, counts, span };
+  const opponents = (n: number) => (n === 1 ? t("players.oneOpponent") : t("players.opponentsHint", { count: n }));
+  const moves = (n: number) => (n === 1 ? t("players.oneMove") : t("players.moves", { count: n }));
+  return { ...i18n, total, opponents, moves, percent, gain, result, counts, span };
 }
 
 /** A block of the page: heading, optional hint, and for charts a switch to the same numbers as a table. */
@@ -130,12 +132,12 @@ export function Legend() {
 
 /** Score compared with what the ratings predict. What may well be chance stays grey. */
 export function Gain({ tally, className }: { tally: Tally; className?: string }) {
-  const { t, gain, percent } = useFormat();
+  const { t, gain, percent, total } = useFormat();
   if (tally.gain === null || tally.expected === null) return <span className={cn("text-muted-foreground", className)}>–</span>;
   const points = Math.round(tally.gain * 100);
   const sure = telling(tally);
   return (
-    <span title={t("players.gainTitle", { expected: percent(tally.expected), gain: gain(tally.gain), games: tally.rated })} className={cn(sure ? (points > 0 ? "font-semibold text-good" : "font-semibold text-destructive") : "text-muted-foreground", className)}>
+    <span title={t("players.gainTitle", { expected: percent(tally.expected), gain: gain(tally.gain), games: total(tally.rated) })} className={cn(sure ? (points > 0 ? "font-semibold text-good" : "font-semibold text-destructive") : "text-muted-foreground", className)}>
       {gain(tally.gain)}
     </span>
   );
@@ -162,7 +164,7 @@ export function SideDot({ white }: { white: boolean }) {
 
 /** Games of one player; a click opens the game on the active board. */
 export function GameList({ source, games, opponent = true, side = true }: { source: string; games: PlayerGame[]; opponent?: boolean; side?: boolean }) {
-  const { t, date } = useFormat();
+  const { date, moves } = useFormat();
   return (
     <ul className="@container">
       {games.map((g) => (
@@ -176,7 +178,7 @@ export function GameList({ source, games, opponent = true, side = true }: { sour
               </span>
             )}
             <span className={cn("min-w-0 flex-[2] truncate text-muted-foreground", opponent && "hidden @lg:block")}>{g.opening ?? g.event}</span>
-            <span className="hidden w-16 text-right text-muted-foreground @md:block">{t("players.moves", { count: Math.ceil(g.plies / 2) })}</span>
+            <span className="hidden w-16 text-right text-muted-foreground @md:block">{moves(Math.ceil(g.plies / 2))}</span>
             <span className="w-24 shrink-0 text-right text-muted-foreground">{date(g.date)}</span>
           </button>
         </li>

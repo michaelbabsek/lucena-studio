@@ -5,13 +5,14 @@ import { type Profile, type Scope, type Tally, leading, meetings, pointsOf, scor
 import { openLine } from "./players-openings";
 import { GameList, ResultBar, Section, focus, useFormat } from "./players-parts";
 
-export function CompareView({ a, b, scope }: { a: Profile; b: Profile; scope: Scope }) {
+export function CompareView({ a, b, scope, months }: { a: Profile; b: Profile; scope: Scope; months: number }) {
   const { t, num, percent, span } = useFormat();
   const { data: games } = useGames(scope.source, a.name, { opponent: b.name, from: scope.from });
   const count = (o: string) => games?.filter((g) => g.outcome === o).length ?? 0;
   const direct = { win: count("win"), draw: count("draw"), loss: count("loss") };
   const shared = a.ratings.filter((r) => b.ratings.some((x) => x.speed === r.speed));
   const speed = leading(shared.length ? shared : a.ratings);
+  const period = (p: Profile) => span(p.from ?? p.first, p.last) + (p.from ? ` (${t("players.upToLast", { count: months })})` : "");
   const lineOf = (p: Profile) => p.ratings.find((r) => r.speed === speed);
   const share = (x: Tally, n: number) => {
     const finished = x.win + x.draw + x.loss;
@@ -40,12 +41,12 @@ export function CompareView({ a, b, scope }: { a: Profile; b: Profile; scope: Sc
     <div className="grid gap-7">
       <div>
         <div className="grid grid-cols-2 gap-x-6 gap-y-3 @md:grid-cols-[1fr_auto_1fr] @md:items-center">
-          <Name profile={a} detail={span(a.from ?? a.first, a.last)} className="text-right" />
+          <Name profile={a} detail={period(a)} className="text-right" />
           <div className="order-last col-span-2 text-center @md:order-none @md:col-span-1">
             <div className="font-display text-[26px] leading-8 font-bold whitespace-nowrap proportional-nums">{games?.length ? `${pointsOf(direct.win, direct.draw)} : ${pointsOf(direct.loss, direct.draw)}` : "– : –"}</div>
             <div className="text-xs text-muted-foreground">{games?.length === 1 ? t("players.directOne") : t("players.direct", { count: games?.length ?? 0 })}</div>
           </div>
-          <Name profile={b} detail={span(b.from ?? b.first, b.last)} />
+          <Name profile={b} detail={period(b)} />
         </div>
         {!!games?.length && <ResultBar tally={direct} className="mx-auto mt-3 max-w-sm" />}
       </div>
@@ -118,7 +119,7 @@ function Name({ profile, detail, className }: { profile: Profile; detail: string
 
 /** Which openings a game between the two would probably reach. */
 function Meeting({ white, black }: { white: Profile; black: Profile }) {
-  const { t, percent } = useFormat();
+  const { t, percent, total } = useFormat();
   const list = meetings(white.whiteOpenings, black.blackOpenings);
   const max = list[0]?.share ?? 1;
   return (
@@ -129,7 +130,7 @@ function Meeting({ white, black }: { white: Profile; black: Profile }) {
             <li key={m.sans.join(" ")}>
               <button
                 type="button"
-                title={t("players.meetingTitle", { white: white.name, whiteScore: percent(scoreOf(m.white)), whiteGames: m.white.games, black: black.name, blackScore: percent(scoreOf(m.black)), blackGames: m.black.games })}
+                title={t("players.meetingTitle", { white: white.name, whiteScore: percent(scoreOf(m.white)), whiteGames: total(m.white.games), black: black.name, blackScore: percent(scoreOf(m.black)), blackGames: total(m.black.games) })}
                 onClick={() => openLine(m.sans, "white")}
                 className={cn("-mx-1 grid w-[calc(100%+8px)] cursor-pointer grid-cols-[minmax(0,1fr)_64px_38px] items-center gap-x-3 rounded-sm px-1 py-1 text-right hover:bg-muted", focus)}
               >

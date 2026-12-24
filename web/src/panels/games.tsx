@@ -4,16 +4,19 @@ import { type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode
 import { copy, fail, openGame } from "@/lib/actions";
 import { type GameRow, type Sort, api } from "@/lib/api";
 import { cn } from "@/lib/cn";
+import { useWidth } from "@/lib/width";
 import { useCollections, useSources } from "@/lib/data";
 import { START_FEN, fenAt } from "@/lib/game";
 import { type Key, useI18n } from "@/lib/i18n";
 import { notify, openDialog, state, useBoard } from "@/lib/state";
 import { Button } from "@/ui/button";
 import { Checkbox, Select } from "@/ui/field";
-import { changeFilter, chips, clean, fileName, filterWords, setScope } from "./games-filters";
+import { asPlayer } from "@/lib/me";
+import { changeFilter, chips, clean, fileName, filterWords, setScope, useOwnGames } from "./games-filters";
 import { DraftInput, FilterForm } from "./games-form";
 import { type Query, useGameRows } from "./games-rows";
 import { ALL, NONE, countSelected, isSelected, mark, toggle } from "./games-selection";
+import { PointsMark, SideMark, ownView, sortFor } from "./games-view";
 import { type Batch, batchIds, endDrag, exportBatch, startDrag, transfer } from "./games-transfer";
 import { buildTree, flatten } from "./library-tree";
 import { Footer, Message, Panel, Toolbar } from "./shared";
@@ -33,7 +36,7 @@ interface Column {
   from?: number;
   until?: number;
   right?: boolean;
-  cell: (game: GameRow, date: (iso: string) => string) => ReactNode;
+  cell: (game: GameRow, date: (iso: string) => string, names: readonly string[]) => ReactNode;
 }
 
 const RESULT: Record<string, string> = { "1-0": "1–0", "0-1": "0–1", "1/2-1/2": "½–½" };
@@ -52,13 +55,24 @@ const COLUMNS: Column[] = [
   { id: "year", label: "games.year", sort: "date", width: "46px", until: 400, right: true, cell: (g) => g.date.slice(0, 4) },
 ];
 
+/** Own games: the user against someone. Games of others in the same folder keep both names. */
+const OWN_COLUMNS: Column[] = [
+  { id: "result", label: "games.res", sort: "result", width: "34px", cell: (g, _, names) => (ownView(g, names) ? <PointsMark points={ownView(g, names)?.points ?? null} /> : (RESULT[g.result] ?? "*")) },
+  { id: "side", width: "12px", cell: (g, _, names) => ((own) => own && <SideMark side={own.side} />)(ownView(g, names)) },
+  { id: "opponent", label: "games.opponent", sort: "opponent", width: "minmax(0,1.6fr)", cell: (g, _, names) => ownView(g, names)?.opponent ?? `${g.white || "?"} – ${g.black || "?"}` },
+  { id: "opponentElo", label: "games.theirElo", sort: "opponentElo", width: "76px", from: 330, right: true, cell: (g, _, names) => ownView(g, names)?.opponentElo },
+  { id: "ownElo", label: "games.myElo", sort: "ownElo", width: "70px", from: 440, right: true, cell: (g, _, names) => ownView(g, names)?.ownElo },
+  ...COLUMNS.filter((c) => !/^(result|white|black)/.test(c.id)),
+];
+
 /** Large values are the interesting ones, names read from A to Z. */
-const DESCENDING: ReadonlySet<Sort> = new Set(["date", "whiteElo", "blackElo", "moves"]);
+const DESCENDING: ReadonlySet<Sort> = new Set(["date", "whiteElo", "blackElo", "opponentElo", "ownElo", "moves"]);
 
 /** How the game went for the player who is searched for. */
 function outcome(game: GameRow, player: string | undefined): string | undefined {
   if (!player || (game.result !== "1-0" && game.result !== "0-1")) return undefined;
-  const has = (name: string) => name.toLowerCase().includes(player.toLowerCase());
+  const wanted = player.replaceAll('"', "").toLowerCase();
+  const has = (name: string) => name.toLowerCase().includes(wanted);
   const [white, black] = [has(game.white), has(game.black)];
   if (white === black) return undefined;
   return white === (game.result === "1-0") ? "text-good" : "text-destructive";
@@ -67,14 +81,15 @@ function outcome(game: GameRow, player: string | undefined): string | undefined 
 export default function GamesPanel({ params, update }: PanelProps) {
   const { t, num, date } = useI18n();
   const scope = state.use((s) => s.selection);
-  const active = state.use((s) => s.active);
   const sources = useSources().data;
   const collections = useCollections().data;
   const tree = useMemo(() => flatten(buildTree(collections ?? [])), [collections]);
 
   const options = params.options ?? {};
   const setOptions = (change: Record<string, string | number | boolean>) => update({ options: { ...options, ...change } });
-  const sort = (options.sort as Sort | undefined) ?? "date";
+  const names = useOwnGames();
+  const own = names.length > 0;
+  const sort = sortFor((options.sort as Sort | undefined) ?? "date", own);
   const descending = options.descending !== false;
   const position = Number(options.position) || undefined;
   const [form, setForm] = useState(false);
@@ -83,10 +98,11 @@ export default function GamesPanel({ params, update }: PanelProps) {
   const linked = useBoard(position ?? 0);
   const fen = useDeferredValue(fenAt(linked.tree, linked.path));
   const liveFen = position && fen !== START_FEN ? fen : undefined;
-  const fixed = useMemo(() => ({ source: scope.source, filter: clean({ ...scope.filter, ...(liveFen && { fen: liveFen }) }) }), [scope, liveFen]);
-  const query: Query = useMemo(() => ({ ...fixed, sort, descending }), [fixed, sort, descending]);
+  const fixed = useMemo(() => ({ source: scope.source, filter: clean({ ...scope.filter, ...(liveFen && { fen: liveFen }) }, own) }), [scope, liveFen, own]);
+  const query: Query = useMemo(() => ({ source: fixed.source, filter: { ...fixed.filter, ...(own && { me: asPlayer(names) }) }, sort, descending }), [fixed, own, names, sort, descending]);
 
   const list = useRef<HTMLDivElement>(null);
+  const [attach, width] = useWidth(list);
   const listId = useId();
   const [range, setRange] = useState<[number, number]>([0, 0]);
   const rows = useGameRows(query, ...range);
@@ -122,14 +138,13 @@ export default function GamesPanel({ params, update }: PanelProps) {
     anchor.current = 0;
   }, [rows.shown]);
 
-  const width = virtual.scrollRect?.width ?? 0;
-  const columns = COLUMNS.filter((c) => width >= (c.from ?? 0) && width < (c.until ?? Infinity));
+  const columns = (own ? OWN_COLUMNS : COLUMNS).filter((c) => width >= (c.from ?? 0) && width < (c.until ?? Infinity));
   const grid: CSSProperties = { gridTemplateColumns: `14px ${columns.map((c) => c.width).join(" ")}` };
 
   const collection = tree.find((c) => c.id === scope.filter.collection);
   const place = scope.source === "mine" ? (collection?.name ?? t("games.allMine")) : (sources?.find((s) => s.id === scope.source)?.name ?? scope.source);
-  const everything = scope.source === "mine" ? (collection?.total ?? tree.reduce((n, c) => n + c.games, 0)) : sources?.find((s) => s.id === scope.source)?.games;
-  const activeChips = chips(scope.filter, date);
+  const everything = scope.source === "mine" ? (collection?.total ?? tree.reduce((n, c) => n + (c.sample ? 0 : c.games), 0)) : sources?.find((s) => s.id === scope.source)?.games;
+  const activeChips = chips(scope.filter, date, own);
   const filtered = activeChips.length > 0 || !!position;
   const count = countSelected(selection, total);
   useEffect(() => {
@@ -189,6 +204,7 @@ export default function GamesPanel({ params, update }: PanelProps) {
     if (e.metaKey || e.ctrlKey) return choose(index, "toggle");
     anchor.current = index;
     setCursor(index);
+    open(index);
   };
 
   const onKeyDown = (e: KeyboardEvent) => {
@@ -247,12 +263,12 @@ export default function GamesPanel({ params, update }: PanelProps) {
         </Select>
         <div className="relative w-36 grow @lg:grow-0">
           <Search aria-hidden="true" className="pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-          <DraftInput type="search" className="pl-7" aria-label={t("games.searchPlayer")} placeholder={t("games.searchPlayer")} value={scope.filter.player ?? ""} onCommit={(player) => changeFilter({ player })} />
+          <DraftInput type="search" className="pl-7" aria-label={t(own ? "games.searchOpponent" : "games.searchPlayer")} placeholder={t(own ? "games.searchOpponent" : "games.searchPlayer")} value={scope.filter.player ?? ""} onCommit={(player) => changeFilter({ player })} />
         </div>
         {position && !form && <Chip label={t("games.chipPosition", { number: position })} onRemove={() => setOptions({ position: 0 })} />}
         {activeChips
           // The open form shows everything but a fixed position; the search field shows the player.
-          .filter((c) => (form ? c.clears.includes("fen") : !c.clears.includes("player") || scope.filter.color))
+          .filter((c) => (form ? c.clears.includes("fen") : !c.clears.includes("player") || (scope.filter.color && !own)))
           .map((c) => (
             <Chip key={c.key} label={t(c.key, c.vars)} onRemove={() => changeFilter(Object.fromEntries(c.clears.map((k) => [k, undefined])))} />
           ))}
@@ -292,7 +308,7 @@ export default function GamesPanel({ params, update }: PanelProps) {
         )
       ) : (
         <div
-          ref={list}
+          ref={attach}
           role="grid"
           aria-label={t("games.listOf", { name: place })}
           aria-rowcount={total + 1}
@@ -352,7 +368,6 @@ export default function GamesPanel({ params, update }: PanelProps) {
                 }}
                 onDragEnd={endDrag}
                 onClick={(e) => click(e, index)}
-                onDoubleClick={(e) => open(index, e.metaKey || e.ctrlKey)}
               >
                 {game ? (
                   <>
@@ -371,9 +386,9 @@ export default function GamesPanel({ params, update }: PanelProps) {
                       }}
                     />
                     {columns.map((c) => {
-                      const value = c.cell(game, date);
+                      const value = c.cell(game, date, names);
                       return (
-                        <span key={c.id} role="gridcell" title={typeof value === "string" && c.width.startsWith("minmax") ? value : undefined} className={cn("truncate", c.right && "text-right", c.id === "result" && outcome(game, scope.filter.player))}>
+                        <span key={c.id} role="gridcell" title={typeof value === "string" && c.width.startsWith("minmax") ? value : undefined} className={cn("truncate", c.right && "text-right", c.id === "result" && !own && outcome(game, scope.filter.player))}>
                           {value}
                         </span>
                       );
@@ -388,7 +403,7 @@ export default function GamesPanel({ params, update }: PanelProps) {
         </div>
       )}
 
-      {target && <Target mine={mine} tree={tree} count={count} onClose={() => setTarget(false)} onChoose={(id, name) => transfer(batch, id, name)} onDone={() => setSelection(NONE)} />}
+      {target && <Target mine={mine} tree={tree.filter((c) => c.id !== scope.filter.collection || !mine)} count={count} onClose={() => setTarget(false)} onChoose={(id, name) => transfer(batch, id, name)} onDone={() => setSelection(NONE)} />}
       {total > 0 && (
         <Footer className="flex-wrap gap-y-1.5">
           {count > 0 && (
@@ -425,11 +440,9 @@ export default function GamesPanel({ params, update }: PanelProps) {
           <div className="ml-auto flex flex-wrap justify-end gap-2">
             {current && (
               <span className="flex">
-                <Button className="rounded-r-none" onClick={() => open(cursor)}>
-                  {t("games.openOn", { number: active })}
-                </Button>
-                <Button className="-ml-px rounded-l-none px-1.5" aria-label={t("games.openNew")} title={t("games.openNew")} onClick={() => open(cursor, true)}>
+                <Button onClick={() => open(cursor, true)}>
                   <Plus />
+                  {t("games.openNew")}
                 </Button>
               </span>
             )}
@@ -470,7 +483,7 @@ function Target({ mine, tree, count, onChoose, onDone, onClose }: TargetProps) {
   const { t } = useI18n();
   const [chosen, setChosen] = useState<number>();
   const [running, setRunning] = useState(false);
-  const target = tree.find((c) => c.id === chosen) ?? tree[0];
+  const target = tree.find((c) => c.id === chosen) ?? (tree.length === 1 ? tree[0] : undefined);
   const go = async () => {
     if (!target) return;
     setRunning(true);
@@ -484,7 +497,8 @@ function Target({ mine, tree, count, onChoose, onDone, onClose }: TargetProps) {
     <div className="flex shrink-0 flex-wrap items-center gap-2 border-t border-border bg-muted/60 px-2.5 py-2">
       <label className="flex min-w-0 flex-1 items-center gap-2">
         <span className="whitespace-nowrap">{t(mine ? "games.moveTo" : "games.copyTo", { count })}</span>
-        <Select autoFocus className="max-w-60 min-w-24 flex-1" value={target?.id} onChange={(e) => setChosen(Number(e.target.value))}>
+        <Select autoFocus className="max-w-60 min-w-24 flex-1" value={target?.id ?? ""} onChange={(e) => setChosen(Number(e.target.value))}>
+          {!target && <option value="">{t("games.chooseFolder")}</option>}
           {tree.map((c) => (
             <option key={c.id} value={c.id}>
               {"\u2003".repeat(c.depth) + c.name}

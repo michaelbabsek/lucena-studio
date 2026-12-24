@@ -42,7 +42,8 @@ const COLUMNS: { id: EventSort | "top"; className: string }[] = [
 const NONE: Partial<ListOptions> = { text: "", minElo: 0, kind: "", period: "" };
 
 export function EventList({ events, sources, source, onSource, options, onOptions, onOpen, scroll }: Props) {
-  const { t, language } = useI18n();
+  const { t } = useI18n();
+  const games = useGames();
   const [ref, width] = useWidth();
   const [filtersOpen, setFiltersOpen] = useState(false);
   const wide = width >= 760;
@@ -162,20 +163,20 @@ export function EventList({ events, sources, source, onSource, options, onOption
       ) : !shown.length ? (
         <Message action={{ label: t("events.reset"), run: () => onOptions(NONE) }}>{t("events.none")}</Message>
       ) : (
-        <Rows key={wide ? "wide" : "narrow"} events={shown} wide={wide} years={bars[0]?.id.length === 4} language={language} onOpen={onOpen} scroll={scroll} />
+        <Rows key={wide ? "wide" : "narrow"} events={shown} wide={wide} years={bars[0]?.id.length === 4} onOpen={onOpen} scroll={scroll} />
       )}
 
       {all && all.length > 0 && (
         <Footer>
-          <span className="truncate">{shown.length === all.length ? t("events.count", { count: all.length }) : t("events.countOf", { count: shown.length, total: all.length })}</span>
-          <span className={cn("ml-auto whitespace-nowrap", width < 260 && "hidden")}>{t("common.total", { count: shown.reduce((n, e) => n + e.games, 0) })}</span>
+          <span className="truncate">{all.length === 1 && shown.length === 1 ? t("events.count.one") : shown.length === all.length ? t("events.count", { count: all.length }) : t("events.countOf", { count: shown.length, total: all.length })}</span>
+          <span className={cn("ml-auto whitespace-nowrap", width < 260 && "hidden")}>{games(shown.reduce((n, e) => n + e.games, 0))}</span>
         </Footer>
       )}
     </div>
   );
 }
 
-const GRID = "grid grid-cols-[minmax(180px,1.7fr)_150px_60px_64px_62px_minmax(160px,1fr)] items-center gap-x-3";
+const GRID = "grid grid-cols-[minmax(180px,1.7fr)_164px_60px_64px_62px_minmax(160px,1fr)] items-center gap-x-3";
 
 function SourceSelect({ sources, source, onSource }: Pick<Props, "sources" | "source" | "onSource">) {
   const { t } = useI18n();
@@ -204,8 +205,8 @@ function SortSelect({ sort, onSort }: { sort: EventSort; onSort: (sort: EventSor
   );
 }
 
-function Rows({ events, wide, years, language, onOpen, scroll }: { events: EventSummary[]; wide: boolean; years: boolean; language: string } & Pick<Props, "onOpen" | "scroll">) {
-  const { t, num } = useI18n();
+function Rows({ events, wide, years, onOpen, scroll }: { events: EventSummary[]; wide: boolean; years: boolean } & Pick<Props, "onOpen" | "scroll">) {
+  const { t, num, language, date } = useI18n();
   const games = useGames();
   const box = useRef<HTMLDivElement>(null);
   const list = useVirtualizer({ count: events.length, getScrollElement: () => box.current, estimateSize: () => (wide ? 31 : 58), overscan: 12, initialOffset: scroll.current });
@@ -240,7 +241,7 @@ function Rows({ events, wide, years, language, onOpen, scroll }: { events: Event
                     <span className="font-semibold">{e.name}</span>
                     {e.games > 1 && <span className="ml-2 text-[12px] text-muted-foreground">{t(`events.kind.${e.kind}`)}</span>}
                   </span>
-                  <span className="text-right whitespace-nowrap text-muted-foreground">{dateRange(e.from, e.to, language, !years)}</span>
+                  <span className="text-right whitespace-nowrap text-muted-foreground">{dateRange(e.from, e.to, { language, date }, !years)}</span>
                   <span className="text-right">{num(e.games)}</span>
                   <span className="text-right">{num(e.players)}</span>
                   <span className="text-right font-semibold">{e.averageElo ?? "–"}</span>
@@ -253,7 +254,7 @@ function Rows({ events, wide, years, language, onOpen, scroll }: { events: Event
                     <span className="font-semibold">{e.averageElo ?? "–"}</span>
                   </span>
                   <span className="flex gap-2 text-[12px] leading-4 text-muted-foreground">
-                    <span className="min-w-0 flex-1 truncate">{dateRange(e.from, e.to, language, !years)}</span>
+                    <span className="min-w-0 flex-1 truncate">{dateRange(e.from, e.to, { language, date }, !years)}</span>
                     <span className="whitespace-nowrap">{games(e.games)}</span>
                   </span>
                   <span className="truncate text-[12px] leading-4 text-muted-foreground">{names}</span>
@@ -278,7 +279,7 @@ function Timeline({ bars, selected, onSelect, wide }: { bars: Period[]; selected
   return (
     <div className="flex h-11 items-stretch gap-[3px]">
       {bars.map(({ id, count }) => {
-        const title = t("events.period", { period: label(id, true), count });
+        const title = t(count === 1 ? "events.period.one" : "events.period", { period: label(id, true), count });
         return (
           <button
             key={id}

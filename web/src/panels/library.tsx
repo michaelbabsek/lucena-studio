@@ -1,31 +1,41 @@
-import { ChevronDown, ChevronRight, Download, Ellipsis, FolderPlus, Pencil, Plus, Search, Trash2, X } from "lucide-react";
+import { ChevronDown, ChevronRight, Download, Ellipsis, FolderPlus, Import, Pencil, Search, Table2, Trash2, UserRound, X } from "lucide-react";
 import { type DragEvent, type KeyboardEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { useFrequentNames } from "@/dialogs/me";
 import { download, fail } from "@/lib/actions";
-import { api } from "@/lib/api";
+import { type Sort, api } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { useCollections, useRemote, useSources } from "@/lib/data";
-import { useI18n } from "@/lib/i18n";
+import { type Key, useI18n } from "@/lib/i18n";
+import { asPlayer, saveMe, useMe } from "@/lib/me";
 import { notify, openDialog, refresh, state } from "@/lib/state";
 import { Button } from "@/ui/button";
 import { Chip } from "@/ui/chip";
-import { Input } from "@/ui/field";
-import { getDock, newId, openPanel } from "@/workspace/dock";
-import { type SavedFilter, type Scope, deleteFilter, fileName, loadSaved, renameFilter, saved, setScope } from "./games-filters";
+import { Input, Select } from "@/ui/field";
+import { Menu, MenuItem } from "@/ui/menu";
+import { openPanel, openTable } from "@/workspace/dock";
+import { FileList } from "./files-list";
+import { type SavedFilter, type Scope, changeFilter, chips, deleteFilter, fileName, loadSaved, renameFilter, saved, setScope } from "./games-filters";
+import { DraftInput } from "./games-form";
+import type { Query } from "./games-rows";
 import { draggedGames, transfer } from "./games-transfer";
+import { sortFor } from "./games-view";
 import { Jobs } from "./library-jobs";
-import { type TreeNode, buildTree, search } from "./library-tree";
+import { type TreeNode, buildTree, flatten } from "./library-tree";
 import { Message, Panel } from "./shared";
-import type { PanelParams, PanelProps } from "./types";
-
-/** Chooses what the game list shows and brings the list up; next to the library if there is none. */
-function show(scope: Scope, library: string) {
-  setScope(scope);
-  const dock = getDock();
-  if (!dock || dock.panels.some((p) => (p.params as PanelParams | undefined)?.kind === "games")) return openPanel("games");
-  dock.addPanel({ id: newId("games"), component: "panel", params: { kind: "games" }, position: { referencePanel: library, direction: "right" } });
-}
+import type { PanelProps } from "./types";
 
 const same = (a: Scope, b: Scope) => a.source === b.source && JSON.stringify(Object.entries(a.filter).sort()) === JSON.stringify(Object.entries(b.filter).sort());
+
+const ORDERS: { id: string; sort: Sort; descending: boolean; label: Key; own?: boolean }[] = [
+  { id: "newest", sort: "date", descending: true, label: "games.newest" },
+  { id: "oldest", sort: "date", descending: false, label: "games.oldest" },
+  { id: "strongest", sort: "opponentElo", descending: true, label: "games.strongest", own: true },
+  { id: "weakest", sort: "opponentElo", descending: false, label: "games.weakest", own: true },
+  { id: "myBest", sort: "ownElo", descending: true, label: "games.myHighest", own: true },
+  { id: "opponent", sort: "opponent", descending: false, label: "games.byOpponent", own: true },
+  { id: "whiteElo", sort: "whiteElo", descending: true, label: "games.byWhiteElo", own: false },
+  { id: "white", sort: "white", descending: false, label: "games.byWhite", own: false },
+];
 
 /** Arrow keys walk through everything that can be opened, across the sections. */
 function walk(e: KeyboardEvent<HTMLElement>) {
@@ -36,124 +46,196 @@ function walk(e: KeyboardEvent<HTMLElement>) {
   e.preventDefault();
 }
 
-export default function LibraryPanel({ id, params, update }: PanelProps) {
-  const { t, num, compact } = useI18n();
+/** The file explorer: folders above, the games of the chosen one below. A click opens a game on the current board. */
+export default function LibraryPanel({ params, update }: PanelProps) {
+  const { t, num, compact, date } = useI18n();
   const scope = state.use((s) => s.selection);
   const collections = useCollections();
   const sources = useSources();
   const filters = saved.use((s) => s.filters);
-  const [wanted, setWanted] = useState("");
+  const names = useMe();
   /** The entry whose actions are unfolded. */
   const [unfolded, setUnfolded] = useState<string | null>(null);
   useEffect(() => void loadSaved(), []);
 
   const options = params.options ?? {};
-  const tree = useMemo(() => buildTree(collections.data ?? []), [collections.data]);
-  const found = useMemo(() => search(tree, wanted), [tree, wanted]);
-  const matches = (name: string) => name.toLowerCase().includes(wanted.trim().toLowerCase());
-  const publicOnes = [...(sources.data ?? []), { id: "masters", name: t("games.masters"), games: null }].filter((s) => matches(s.name));
-  const own = filters.filter((f) => matches(f.name));
+  const set = (change: Record<string, string | number | boolean>) => update({ options: { ...options, ...change } });
+  const all = useMemo(() => collections.data ?? [], [collections.data]);
+  const tree = useMemo(() => buildTree(all.filter((c) => !c.sample)), [all]);
+  const samples = useMemo(() => buildTree(all.filter((c) => c.sample)), [all]);
   const toggleActions = (key: string) => setUnfolded(unfolded === key ? null : key);
   const everything = tree.reduce((n, c) => n + c.total, 0);
+  // A single folder is the same as "My games", so it is not listed twice.
+  const [only] = tree.length === 1 && !tree[0]?.children.length ? tree : [];
 
   // A saved filter that is in use is highlighted instead of its database.
   const filterInUse = filters.some((f) => same(f, scope));
+  const mine = scope.source === "mine";
+  const shown = [...flatten(tree), ...flatten(samples)].find((c) => c.id === scope.filter.collection);
 
-  const folder = (node: TreeNode): ReactNode => {
+  const folder = (node: TreeNode, depth: number): ReactNode => {
     const key = `folder-${node.id}`;
-    const closed = options[key] === true && !wanted;
+    const closed = options[key] === true;
     return (
       <li key={node.id}>
         <Entry
           name={node.name}
           count={num(node.total)}
-          depth={node.depth}
-          current={scope.source === "mine" && scope.filter.collection === node.id && !filterInUse}
-          onOpen={() => show({ source: "mine", filter: { collection: node.id } }, id)}
-          fold={node.children.length ? { closed, toggle: () => update({ options: { ...options, [key]: !closed } }) } : undefined}
+          depth={depth}
+          current={mine && scope.filter.collection === node.id && !filterInUse}
+          onOpen={() => setScope({ source: "mine", filter: { collection: node.id } })}
+          fold={node.children.length ? { closed, toggle: () => set({ [key]: !closed }) } : undefined}
           actions={{ open: unfolded === key, toggle: () => toggleActions(key) }}
           collection={node}
         />
         {unfolded === key && <FolderActions node={node} onDone={() => setUnfolded(null)} />}
-        {node.children.length > 0 && !closed && <ul>{node.children.map(folder)}</ul>}
+        {node.children.length > 0 && !closed && <ul>{node.children.map((c) => folder(c, depth + 1))}</ul>}
       </li>
     );
   };
 
+  const own = mine && names.length > 0;
+  const orders = ORDERS.filter((o) => o.own === undefined || o.own === own);
+  const order = orders.find((o) => o.id === options.order) ?? orders[0];
+  const query: Query = useMemo(
+    () => ({
+      source: scope.source,
+      filter: { ...scope.filter, ...(own && { me: asPlayer(names) }) },
+      sort: sortFor(order?.sort ?? "date", own),
+      descending: order?.descending ?? true,
+    }),
+    [scope, own, names, order],
+  );
+  const name = mine ? (shown?.name ?? t("games.allMine")) : (sources.data?.find((s) => s.id === scope.source)?.name ?? scope.source);
+  const active = chips(scope.filter, date, own).filter((c) => !c.clears.includes("player") || c.clears.length < 2 || scope.filter.color);
+  const clear = Object.keys(scope.filter).some((k) => k !== "collection") ? () => setScope({ source: scope.source, filter: { collection: scope.filter.collection } }) : undefined;
+
   const failed = collections.error ?? sources.error;
+  if (failed) {
+    return (
+      <Panel>
+        <Message action={{ label: t("common.retry"), run: () => (collections.reload(), sources.reload()) }}>{t("common.failed", { reason: failed.message })}</Message>
+      </Panel>
+    );
+  }
   return (
     <Panel>
-      <div className="relative shrink-0 px-2.5 pt-2.5 pb-1">
-        <Search aria-hidden="true" className="pointer-events-none absolute top-1/2 left-5 mt-[3px] size-3.5 -translate-y-1/2 text-muted-foreground" />
-        <Input type="search" className="h-7 pl-7.5" aria-label={t("games.searchDatabases")} placeholder={t("games.searchDatabases")} value={wanted} onChange={(e) => setWanted(e.target.value)} />
-      </div>
-      {failed ? (
-        <Message action={{ label: t("common.retry"), run: () => (collections.reload(), sources.reload()) }}>{t("common.failed", { reason: failed.message })}</Message>
-      ) : (
-        <nav aria-label={t("games.databases")} className="min-h-0 flex-1 overflow-y-auto pb-3" onKeyDown={walk}>
-          {(!wanted || found.length > 0) && (
-            <Section
-              title={t("games.myDatabases")}
-              action={
-                <Button variant="ghost" size="icon" className="-my-1 size-6" aria-label={t("games.newDatabase")} title={t("games.newDatabase")} onClick={() => openDialog({ type: "database" })}>
-                  <Plus />
-                </Button>
-              }
-            >
-              {!wanted && tree.length > 1 && <li><Entry name={t("games.allMine")} count={num(everything)} current={scope.source === "mine" && scope.filter.collection === undefined && !filterInUse} onOpen={() => show({ source: "mine", filter: {} }, id)} /></li>}
-              {found.map(folder)}
-            </Section>
-          )}
-          {publicOnes.length > 0 && (
-            <Section title={t("games.publicDatabases")}>
-              {publicOnes.map((s) => (
-                <li key={s.id}>
-                  <Entry
-                    name={s.name}
-                    chip={s.id}
-                    count={s.games === null ? t("games.live") : compact(s.games)}
-                    title={s.games === null ? t("games.mastersHint") : t("common.total", { count: s.games })}
-                    current={s.id === scope.source && !filterInUse}
-                    onOpen={() => (s.games === null ? openPanel("explorer", { source: s.id }) : show({ source: s.id, filter: {} }, id))}
-                  />
-                </li>
-              ))}
-            </Section>
-          )}
-          {(own.length > 0 || !wanted) && (
-            <Section title={t("games.savedFilters")}>
-              {own.length ? (
-                own.map((f) => (
-                  <li key={f.id}>
-                    <SavedEntry filter={f} current={same(f, scope)} unfolded={unfolded === f.id} toggle={() => toggleActions(f.id)} onOpen={() => show(f, id)} />
-                  </li>
-                ))
-              ) : (
-                <li className="px-3 py-1 text-muted-foreground">{t("games.noSavedFilters")}</li>
-              )}
-            </Section>
-          )}
-          {wanted && !found.length && !publicOnes.length && !own.length && <p className="px-3 py-6 text-center text-muted-foreground">{t("games.nothingFound", { text: wanted })}</p>}
-        </nav>
-      )}
-      <footer className="shrink-0 border-t border-border">
-        <Jobs />
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(150px,1fr))] gap-2 p-2.5">
-          <Button onClick={() => openDialog({ type: "import" })}>{t("games.importFiles")}</Button>
-          <Button onClick={() => openDialog({ type: "account" })}>{t("games.fromAccount")}</Button>
+      <header className="flex h-10 shrink-0 items-center gap-1 border-b border-border pr-1.5 pl-3">
+        <h2 className="mr-auto font-semibold">{t("workspace.kind.library")}</h2>
+        <Button variant="ghost" size="icon" className="size-7" aria-label={t("games.newDatabase")} title={t("games.newDatabase")} onClick={() => openDialog({ type: "database" })}>
+          <FolderPlus />
+        </Button>
+        <Menu
+          trigger={
+            <Button className="h-7">
+              <Import />
+              {t("games.getGames")}
+            </Button>
+          }
+        >
+          <MenuItem onClick={() => openDialog({ type: "import" })}>{t("games.importFiles")}</MenuItem>
+          <MenuItem onClick={() => openDialog({ type: "account" })}>{t("games.fromAccount")}</MenuItem>
+        </Menu>
+      </header>
+      {!names.length && everything > 0 && <WhoAreYou />}
+      <nav aria-label={t("games.databases")} className="max-h-[45%] shrink-0 overflow-y-auto border-b border-border py-1.5" onKeyDown={walk}>
+        <ul>
+          <li>
+            <Entry
+              name={t("games.allMine")}
+              count={num(everything)}
+              current={mine && !filterInUse && (scope.filter.collection === undefined || scope.filter.collection === only?.id)}
+              onOpen={() => setScope({ source: "mine", filter: {} })}
+              actions={only && { open: unfolded === "only", toggle: () => toggleActions("only") }}
+              collection={only}
+            />
+            {only && unfolded === "only" && <FolderActions node={only} onDone={() => setUnfolded(null)} />}
+          </li>
+          {!only && tree.map((node) => folder(node, 1))}
+        </ul>
+        <Section title={t("games.lookUp")}>
+          {sources.data?.map((s) => (
+            <li key={s.id}>
+              <Entry name={s.name} chip={s.id} count={compact(s.games)} title={t("common.total", { count: s.games })} current={s.id === scope.source && !filterInUse} onOpen={() => setScope({ source: s.id, filter: {} })} />
+            </li>
+          ))}
+          <li>
+            <Entry name={t("games.masters")} chip="masters" count={t("games.live")} title={t("games.mastersHint")} current={false} onOpen={() => openPanel("explorer", { source: "masters" })} />
+          </li>
+          {samples.map((node) => folder(node, 0))}
+        </Section>
+        {filters.length > 0 && (
+          <Section title={t("games.savedFilters")}>
+            {filters.map((f) => (
+              <li key={f.id}>
+                <SavedEntry filter={f} current={same(f, scope)} unfolded={unfolded === f.id} toggle={() => toggleActions(f.id)} onOpen={() => setScope(f)} />
+              </li>
+            ))}
+          </Section>
+        )}
+      </nav>
+      <div className="grid shrink-0 gap-1.5 border-b border-border px-2.5 py-2">
+        <div className="flex items-center gap-1.5">
+          <div className="relative min-w-0 flex-1">
+            <Search aria-hidden="true" className="pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+            <DraftInput type="search" className="pl-7" aria-label={t(own ? "games.searchOpponent" : "games.searchPlayer")} placeholder={t(own ? "games.searchOpponent" : "games.searchPlayer")} value={scope.filter.player ?? ""} onCommit={(player) => changeFilter({ player })} />
+          </div>
+          <Button className="h-7 shrink-0" title={t("games.asTableHint")} onClick={openTable}>
+            <Table2 />
+            {t("games.asTable")}
+          </Button>
         </div>
-      </footer>
+        <Select aria-label={t("games.order")} className="w-full min-w-0" value={order?.id} onChange={(e) => set({ order: e.target.value })}>
+          {orders.map((o) => (
+            <option key={o.id} value={o.id}>
+              {t(o.label)}
+            </option>
+          ))}
+        </Select>
+        {active.length > 0 && (
+          <p className="flex items-center gap-1 text-muted-foreground">
+            <span className="truncate" title={active.map((c) => t(c.key, c.vars)).join(", ")}>
+              {active.map((c) => t(c.key, c.vars)).join(", ")}
+            </span>
+            <Button variant="ghost" size="icon" className="ml-auto size-5.5" aria-label={t("games.clearFilter")} title={t("games.clearFilter")} onClick={clear}>
+              <X />
+            </Button>
+          </p>
+        )}
+      </div>
+      <FileList query={query} name={name} onClear={clear} />
+      <Jobs />
     </Panel>
   );
 }
 
-function Section({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
+/** One question, once: everything else in the program follows from the answer. */
+function WhoAreYou() {
+  const { t } = useI18n();
+  const frequent = useFrequentNames(true).slice(0, 3);
+  if (!frequent.length) return null;
+  return (
+    <section aria-label={t("games.whoAreYou")} className="grid shrink-0 gap-2 border-b border-border bg-selected px-3 py-2.5">
+      <h3 className="font-semibold">{t("games.whoAreYou")}</h3>
+      <div className="flex flex-wrap gap-1.5">
+        {frequent.map(({ name }) => (
+          <Button key={name} className="max-w-full" onClick={() => void saveMe([name]).catch(fail)}>
+            <UserRound />
+            <span className="truncate">{name}</span>
+          </Button>
+        ))}
+        <Button variant="ghost" onClick={() => openDialog({ type: "me" })}>
+          {t("games.otherName")}
+        </Button>
+      </div>
+    </section>
+  );
+}
+
+function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="pt-2.5">
-      <header className="flex h-6 items-center justify-between pr-2 pl-3">
-        <h3 className="heading">{title}</h3>
-        {action}
-      </header>
+      <h3 className="heading flex h-6 items-center px-3">{title}</h3>
       <ul>{children}</ul>
     </section>
   );

@@ -12,6 +12,7 @@ import { session } from "@/workspace/session";
 import { onKey } from "@/workspace/shortcuts";
 import { Shortcuts } from "@/workspace/shortcuts-dialog";
 import { Tour } from "@/workspace/tour";
+import { Files } from "@/workspace/files";
 import { Workspace } from "@/workspace/workspace";
 
 /** PGN files can be dropped anywhere. */
@@ -83,6 +84,7 @@ export function App() {
   const { t } = useI18n();
   const loaded = session.use((s) => s.loaded);
   const page = view.use((s) => s.page);
+  const files = session.use((s) => s.files.open);
   const over = useFileDrop();
   useEffect(() => {
     window.addEventListener("keydown", onKey);
@@ -99,8 +101,11 @@ export function App() {
       <Bar />
       <main className="relative min-h-0 flex-1">
         {(opened || page === "workspace") && (
-          <div inert={page !== "workspace"} className={cn("absolute inset-0 px-2 pb-2 transition-[opacity,visibility] duration-200", page !== "workspace" && "invisible opacity-0")}>
-            <Workspace />
+          <div inert={page !== "workspace"} className={cn("absolute inset-0 flex gap-2 px-2 pb-2 transition-[opacity,visibility] duration-200", page !== "workspace" && "invisible opacity-0")}>
+            {files && <Files />}
+            <div className="min-w-0 flex-1">
+              <Workspace />
+            </div>
           </div>
         )}
         {page === "home" && (

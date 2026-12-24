@@ -55,10 +55,10 @@ const RECENT = 6;
 
 export async function loadShelf(): Promise<Shelf> {
   const collections = await api.collections();
-  const shelf = collections.find((c) => c.name === "Classics" && c.games > 0);
+  const shelf = collections.find((c) => c.sample && c.games > 0);
   const [rows, latest] = await Promise.all([
     shelf ? api.games({ source: "mine", filter: { collection: shelf.id }, sort: "date", descending: false, limit: 40, offset: 0 }) : undefined,
-    api.games({ source: "mine", filter: {}, sort: "date", descending: true, limit: RECENT + Math.min(shelf?.games ?? 0, 40), offset: 0 }),
+    api.games({ source: "mine", filter: {}, sort: "date", descending: true, limit: RECENT, offset: 0 }),
   ]);
   const shows = await load("mine", rows?.games ?? []);
   const classics = shows.filter((s) => s.tree.start === START_FEN && s.moves.length > 0);
@@ -66,7 +66,7 @@ export async function loadShelf(): Promise<Shelf> {
     classics,
     replay: classics.length ? classics : await strongGames(),
     lucena: shows.find((s) => s.tree.start === LUCENA),
-    recent: latest.games.filter((g) => g.collection !== shelf?.id).slice(0, RECENT),
+    recent: latest.games,
   };
 }
 

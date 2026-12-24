@@ -27,19 +27,30 @@ const PGN = `[Event "Club league"]
 1. e4 e5 2. Ke3 *
 `;
 const file = (name: string, text: string) => ({ name, mimeType: "application/x-chess-pgn", buffer: Buffer.from(text) });
+const files = (page: import("@playwright/test").Page) => page.getByRole("listbox", { name: /^Files:/ });
 const list = (page: import("@playwright/test").Page) => page.getByRole("grid", { name: /^Games:/ });
 
-test("starts with a filled start page and opens a classic", async ({ app }) => {
-  await expect(app.getByRole("heading", { name: "Classics at the decisive moment" })).toBeVisible();
-  await app.getByRole("button", { name: /Analyse a game/ }).first().click();
-  await expect(list(app)).toContainText("Kasparov, Garry");
-  await list(app).getByRole("row", { name: /Fischer, Robert James.*Spassky/ }).dblclick();
-  await expect(app.getByText("Fischer – Spassky")).toBeVisible();
+test("opens games from the file explorer on the current board and keeps unsaved moves", async ({ app }) => {
+  await app.getByRole("button", { name: /^Classics/ }).click();
+  await files(app).getByRole("option", { name: /Fischer – Spassky/ }).click();
+  await expect(app.locator("[data-tour=tab]", { hasText: "Fischer – Spassky" })).toBeVisible();
+  await expect(files(app).getByRole("option", { selected: true })).toContainText("Fischer – Spassky");
+  // Another click replaces the game, but not one that has been changed.
+  await files(app).getByRole("option", { name: /Kasparov – Topalov/ }).click();
+  await expect(app.locator("[data-tour=tab]", { hasText: "Fischer – Spassky" })).toHaveCount(0);
+  await app.getByRole("button", { name: "Good move" }).first().click();
+  await files(app).getByRole("option", { name: /Carlsen – Karjakin/ }).click();
+  await expect(app.locator("[data-tour=tab]", { hasText: "Carlsen – Karjakin" })).toBeVisible();
+  await expect(app.locator("[data-tour=tab]", { hasText: "Kasparov – Topalov" })).toBeVisible();
+  // The other windows show the game in front, whichever that is.
+  await expect(app.getByText("Carlsen, Magnus").first()).toBeVisible();
+  await app.locator("[data-tour=tab]", { hasText: "Kasparov – Topalov" }).click();
+  await expect(app.getByText("Kasparov, Garry").first()).toBeVisible();
 });
 
 test("imports files, skips duplicates, reports errors, filters and exports", async ({ app }) => {
-  await openLayout(app, "Analyse game");
-  await app.getByRole("button", { name: "Import PGN files…" }).first().click();
+  await app.getByRole("button", { name: "Get games", exact: true }).click();
+  await app.getByRole("menuitem", { name: "Import PGN files…" }).click();
   const dialog = app.getByRole("dialog");
   await dialog.locator('input[type="file"]').first().setInputFiles([file("league.pgn", PGN), file("again.pgn", PGN)]);
   await dialog.getByRole("button", { name: /^Import/ }).click();
@@ -48,7 +59,12 @@ test("imports files, skips duplicates, reports errors, filters and exports", asy
   await expect(dialog).toContainText("2 already stored");
   await dialog.getByRole("button", { name: "View games" }).click();
 
-  await app.getByRole("searchbox", { name: "Search player" }).fill("brenner");
+  // One answer, and the games are seen from the user's side.
+  await app.getByRole("button", { name: "Brenner, Falk" }).click();
+  await expect(files(app).getByRole("option")).toHaveText([/Won.*Wessling, Arne.*1874/, /Won.*Ivers, Helene/]);
+  await app.getByRole("button", { name: "Table", exact: true }).click();
+  await list(app).getByRole("columnheader", { name: "Their Elo" }).getByRole("button").click();
+  await expect(list(app).getByRole("row").nth(1)).toContainText("Wessling, Arne");
   await expect(list(app).getByRole("row")).toHaveCount(3);
   await list(app).getByRole("checkbox", { name: /Brenner, Falk – Wessling, Arne/ }).check();
   const download = app.waitForEvent("download");
@@ -60,9 +76,8 @@ test("imports files, skips duplicates, reports errors, filters and exports", asy
 });
 
 test("analyses with Stockfish and plays against Maia", async ({ app, url }) => {
-  await openLayout(app, "Prepare opening");
-  await expect(app.getByText(/Depth (1\d|2\d)/).first()).toBeVisible({ timeout: 45_000 });
-  await openLayout(app, "Practise");
+  await expect(app.getByText(/Depth (1\d|2\d)/).filter({ visible: true }).first()).toBeVisible({ timeout: 45_000 });
+  await openLayout(app, "Play");
   await app.getByRole("button", { name: "White", exact: true }).click();
   await app.getByRole("button", { name: "Start game" }).click();
   const box = await app.locator("cg-board").first().boundingBox();
@@ -76,7 +91,7 @@ test("analyses with Stockfish and plays against Maia", async ({ app, url }) => {
 });
 
 test("remembers boards, layouts, language and colours", async ({ app }) => {
-  await openLayout(app, "Practise");
+  await openLayout(app, "Play");
   await app.getByRole("button", { name: "Window", exact: true }).click();
   await app.getByRole("menuitem", { name: "Dark" }).click();
   await app.getByRole("button", { name: "Window", exact: true }).click();
@@ -91,9 +106,9 @@ test("remembers boards, layouts, language and colours", async ({ app }) => {
 });
 
 test("moves a window into its own browser window and back", async ({ app, context }) => {
-  await openLayout(app, "Practise");
+  await openLayout(app, "Play");
   const opened = context.waitForEvent("page");
-  await app.getByRole("button", { name: "Open in own browser window" }).first().click();
+  await app.getByRole("button", { name: "Open in its own window" }).first().click();
   const popout = await opened;
   await expect(popout.locator("cg-board")).toBeVisible();
   await expect(popout.locator("html")).toHaveAttribute("lang", "en");
@@ -105,8 +120,8 @@ test("fetches games of an account in the browser", async ({ app, context }) => {
   await context.route("https://lichess.org/**", (route) =>
     route.fulfill({ body: PGN, contentType: "application/x-chess-pgn", headers: { "access-control-allow-origin": "*" } }),
   );
-  await openLayout(app, "Analyse game");
-  await app.getByRole("button", { name: "Get from account…" }).click();
+  await app.getByRole("button", { name: "Get games", exact: true }).click();
+  await app.getByRole("menuitem", { name: "Get from account…" }).click();
   const dialog = app.getByRole("dialog");
   await dialog.getByRole("textbox", { name: "User name" }).fill("example-player");
   await dialog.getByRole("button", { name: "Get games", exact: true }).click();

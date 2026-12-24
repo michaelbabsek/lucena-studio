@@ -1,12 +1,12 @@
 // What the menus and the command palette offer, defined once.
-import { AppWindow, ClipboardPaste, CloudDownload, Copy, DatabaseZap, FilePlus2, FlipVertical2, House, Import, Keyboard, Languages, LayoutPanelLeft, type LucideIcon, Moon, Plus, Save, Sun, SunMoon, Undo2, Waypoints } from "lucide-react";
+import { AppWindow, ClipboardPaste, CloudDownload, Copy, DatabaseZap, FilePlus2, FlipVertical2, House, Import, Keyboard, Languages, LayoutPanelLeft, type LucideIcon, Moon, PanelLeft, Plus, Save, Sun, SunMoon, Undo2, UserRound, Waypoints } from "lucide-react";
 import { copyFen, copyPgn, download, fail, newGame } from "@/lib/actions";
 import { type EngineInfo, api } from "@/lib/api";
 import { type Key, currentLanguage, languages, text, translate } from "@/lib/i18n";
-import { boardOf, boards, openDialog, state } from "@/lib/state";
+import { boardOf, boards, notify, openDialog, state } from "@/lib/state";
 import { addable } from "@/panels/registry";
 import { addWindow, openPanel, view } from "./dock";
-import { type Theme, changeLanguage, layoutName, openLayout, resetLayout, saveLayout, session, setTheme } from "./session";
+import { type Theme, changeLanguage, layoutName, openLayout, resetLayout, saveLayout, session, setFiles, setTheme } from "./session";
 import { hintOf, layoutHint, showOverlay } from "./shortcuts";
 import { startTour } from "./tour-state";
 
@@ -32,6 +32,7 @@ export const themes: [Theme, Key, LucideIcon][] = [
 export async function exportMine() {
   try {
     download("my-games.pgn", await api.exportGames({ source: "mine", filter: {} }));
+    notify(text("workspace.exportedMine"));
   } catch (e) {
     fail(e);
   }
@@ -64,7 +65,7 @@ export function commands(engines: EngineInfo[]): Command[] {
       return { id: `window:${kind}`, group: "windows", label: text(key), extra: `${text("workspace.window")} ${english(key) ?? ""}`, icon: AppWindow, run: () => addWindow(kind) };
     }),
     ...engines.map((e): Command => ({ id: `engine:${e.id}`, group: "windows", label: e.name, extra: `${text("workspace.kind.engine")} ${e.family}`, chip: e.family, run: () => addEngine(e) })),
-    action("newGame", "workspace.newGame", Plus, () => (wantsNewBoard() ? openPanel("board") : (newGame(), openPanel("board", { board: board() })))),
+    action("newGame", "workspace.newGame", Plus, newGame),
     action("setup", "workspace.setup", ClipboardPaste, () => openDialog({ type: "setup", board: board() })),
     action("save", "workspace.saveGame", Save, () => openDialog({ type: "save", board: board() }), { hint: hintOf("save") }),
     action("copyPgn", "workspace.copyPgn", Copy, () => void copyPgn(board())),
@@ -72,6 +73,8 @@ export function commands(engines: EngineInfo[]): Command[] {
     action("flip", "palette.flip", FlipVertical2, () => boards.flip(board()), { hint: hintOf("flip") }),
     action("import", "workspace.import", Import, () => openDialog({ type: "import" })),
     action("account", "workspace.account", CloudDownload, () => openDialog({ type: "account" })),
+    action("me", "workspace.me", UserRound, () => openDialog({ type: "me" })),
+    action("files", "palette.files", PanelLeft, () => setFiles({ open: !session.get().files.open }), { hint: hintOf("files") }),
     action("database", "workspace.newDatabase", DatabaseZap, () => openDialog({ type: "database" })),
     action("export", "workspace.exportMine", FilePlus2, () => void exportMine()),
     ...(edited ? [action("saveLayout", "workspace.saveLayout", LayoutPanelLeft, saveLayout), action("resetLayout", "workspace.resetLayout", Undo2, resetLayout)] : []),

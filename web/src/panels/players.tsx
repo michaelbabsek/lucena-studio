@@ -9,6 +9,7 @@ import { type Scope, type Side, usePlayers, useProfile } from "./players-data";
 import { PrepareView } from "./players-prepare";
 import { Head, ProfileView } from "./players-profile";
 import { PlayerSearch } from "./players-search";
+import { useOwnNames } from "./players-me";
 import { Message, Panel, Toolbar } from "./shared";
 import type { PanelProps } from "./types";
 
@@ -17,7 +18,8 @@ const PERIODS = [0, 36, 12, 3];
 
 /**
  * Remembers in `params`: `source`, and in `options`: `player`, `tab`, `rival` (compare with), `side` (your colour when
- * preparing) and `months` (0 for everything). Other windows can open a player with these.
+ * preparing) and `months` (0 for everything). Other windows can open a player with these. Without a choice it shows the
+ * user's own games, once there are some.
  */
 export default function PlayersPanel({ params, update }: PanelProps) {
   const { t } = useI18n();
@@ -27,15 +29,20 @@ export default function PlayersPanel({ params, update }: PanelProps) {
 
   const sources = useSources();
   const known = sources.data && ["mine", ...sources.data.map((s) => s.id)];
-  const wanted = params.source ?? "broadcasts";
-  const source = known && (known.includes(wanted) ? wanted : (known[1] ?? "mine"));
-
-  // Without a choice the window starts with a strong player who has many games, so that there is something to see.
   const chosen = text("player");
-  const strong = usePlayers(chosen ? undefined : source, "", { minElo: 2700, limit: 1 });
-  const nobodyStrong = strong.data?.length === 0;
-  const frequent = usePlayers(!chosen && nobodyStrong ? source : undefined, "", { limit: 1 });
-  const name = chosen ?? strong.data?.[0]?.name ?? frequent.data?.[0]?.name;
+  const own = useOwnNames();
+  const wanted = params.source ?? (chosen ? "broadcasts" : own.ready ? (own.names.length ? "mine" : "broadcasts") : undefined);
+  const source = known && wanted && (known.includes(wanted) ? wanted : (known[1] ?? "mine"));
+  /** A player belongs to the games he was found in, also when the usual choice of games changes later. */
+  const pick = (change: Record<string, string>) => update({ source, options: { ...options, ...change } });
+
+  // In the user's own games the window starts with the user, elsewhere with a strong player who has many games.
+  const mine = source === "mine";
+  const strong = usePlayers(chosen || mine ? undefined : source, "", { minElo: 2700, limit: 1 });
+  const best = mine ? own.names[0] : strong.data?.[0]?.name;
+  const nobody = !chosen && !best && (mine ? own.ready : strong.data?.length === 0);
+  const frequent = usePlayers(nobody ? source : undefined, "", { limit: 1 });
+  const name = chosen ?? best ?? (nobody ? frequent.data?.[0]?.name : undefined);
 
   const months = Number(options.months ?? 0);
   const tab = TABS.find((x) => x === options.tab) ?? "profile";
@@ -46,7 +53,7 @@ export default function PlayersPanel({ params, update }: PanelProps) {
   const side: Side = options.side === "black" ? "black" : "white";
   const scope: Scope | undefined = source && data ? { source, name: data.name, from: data.from ?? undefined } : undefined;
   const error = sources.error ?? strong.error ?? profile.error;
-  const empty = !chosen && nobodyStrong && frequent.data?.length === 0;
+  const empty = nobody && frequent.data?.length === 0;
 
   const change = (next: string) => update({ source: next, options: { ...options, player: "", rival: "" } });
 
@@ -61,8 +68,8 @@ export default function PlayersPanel({ params, update }: PanelProps) {
             </option>
           ))}
         </Select>
-        <PlayerSearch source={source} value={name ?? ""} label={t("players.search")} onPick={(player) => set({ player })} className="flex-1 basis-36 @lg:max-w-72" />
-        <Select className={cn(!months && "hidden @md:block")} aria-label={t("players.period")} value={months} onChange={(e) => set({ months: Number(e.target.value) })}>
+        <PlayerSearch source={source} value={name ?? ""} label={t("players.search")} onPick={(player) => pick({ player })} className="flex-1 basis-36 @lg:max-w-72" />
+        <Select className={cn(!months && "hidden @md:block")} aria-label={t("players.period")} title={months ? t("players.upToLast", { count: months }) : undefined} value={months} onChange={(e) => set({ months: Number(e.target.value) })}>
           {PERIODS.map((m) => (
             <option key={m} value={m}>
               {m ? t("players.months", { count: m }) : t("players.allTime")}
@@ -90,15 +97,15 @@ export default function PlayersPanel({ params, update }: PanelProps) {
             <>
               <div className="mb-6 flex flex-wrap items-center gap-x-3 gap-y-2">
                 <span className="font-semibold">{t("players.compareWithLabel", { name: data.name })}</span>
-                <PlayerSearch source={source} value={rival ?? ""} label={t("players.searchRival")} onPick={(next) => set({ rival: next })} className="w-56" />
+                <PlayerSearch source={source} value={rival ?? ""} label={t("players.searchRival")} onPick={(next) => pick({ rival: next })} className="w-56" />
                 {rival && (
-                  <Button variant="ghost" onClick={() => set({ player: rival, rival: data.name })}>
+                  <Button variant="ghost" onClick={() => pick({ player: rival, rival: data.name })}>
                     {t("players.swap")}
                   </Button>
                 )}
               </div>
               {other.data && rival ? (
-                <CompareView a={data} b={other.data} scope={scope} />
+                <CompareView a={data} b={other.data} scope={scope} months={months} />
               ) : other.error ? (
                 <p className="text-muted-foreground">{t("players.gone", { name: rival ?? "" })}</p>
               ) : (
@@ -107,7 +114,7 @@ export default function PlayersPanel({ params, update }: PanelProps) {
                     <p className="mb-3 text-muted-foreground">{t("players.chooseRival")}</p>
                     <div className="flex flex-wrap gap-1.5">
                       {data.opponents.map((o) => (
-                        <Button key={o.name} onClick={() => set({ rival: o.name })}>
+                        <Button key={o.name} onClick={() => pick({ rival: o.name })}>
                           {o.name} <span className="text-muted-foreground">{o.games}</span>
                         </Button>
                       ))}
@@ -118,9 +125,9 @@ export default function PlayersPanel({ params, update }: PanelProps) {
             </>
           ) : (
             <>
-              <Head profile={data} />
+              <Head profile={data} months={months} />
               {tab === "profile" ? (
-                <ProfileView key={data.name} profile={data} scope={scope} onOpponent={(next) => set({ tab: "compare", rival: next })} />
+                <ProfileView key={data.name} profile={data} scope={scope} onOpponent={(next) => pick({ tab: "compare", rival: next })} />
               ) : (
                 <PrepareView key={`${data.name} ${side}`} profile={data} scope={scope} side={side} onSide={(next) => set({ side: next })} />
               )}

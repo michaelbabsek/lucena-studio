@@ -2,6 +2,7 @@
 import { type Filter, api } from "@/lib/api";
 import { fail } from "@/lib/actions";
 import type { Key } from "@/lib/i18n";
+import { me, useMe } from "@/lib/me";
 import { state } from "@/lib/state";
 import { createStore } from "@/lib/store";
 
@@ -14,19 +15,35 @@ export interface SavedFilter extends Scope {
   name: string;
 }
 
-/** Without empty entries, so that equal filters look equal. The database itself is no filter to the user. */
-export function clean(filter: Filter): Filter {
+const NOBODY: readonly string[] = [];
+/** Names of the user while the list shows own games: then games are seen from the user's side. */
+export function useOwnGames(): readonly string[] {
+  const mine = state.use((s) => s.selection.source === "mine");
+  const names = useMe();
+  return mine ? names : NOBODY;
+}
+
+/**
+ * Without empty entries, so that equal filters look equal. The database itself is no filter to the user. `own` says
+ * that the games are seen from the user's side.
+ */
+export function clean(filter: Filter, own = false): Filter {
   const out = Object.fromEntries(Object.entries(filter).filter(([, v]) => v !== undefined && v !== "" && v !== false)) as Filter;
   // "win" and "loss" and a colour only make sense for a player.
-  if (!out.player) {
+  if (!out.player && !own) {
     delete out.color;
     if (out.result === "win" || out.result === "loss") delete out.result;
     if (out.eloOf === "own" || out.eloOf === "opponent") delete out.eloOf;
   }
+  // Among own games a limit for "both players" would also ask for the user's own rating, which nobody expects.
+  if (own && out.eloOf !== "own") {
+    if (out.minElo || out.maxElo) out.eloOf = "opponent";
+    else delete out.eloOf;
+  }
   return out;
 }
 
-export const setScope = (scope: Scope) => state.set({ selection: { source: scope.source, filter: clean(scope.filter) } });
+export const setScope = (scope: Scope) => state.set({ selection: { source: scope.source, filter: clean(scope.filter, scope.source === "mine" && me.get().names.length > 0) } });
 export const changeFilter = (change: Partial<Filter>) => {
   const { source, filter } = state.get().selection;
   setScope({ source, filter: { ...filter, ...change } });
@@ -41,6 +58,7 @@ export function parseDate(text: string): string | null {
   for (const [part, max] of [[month, 12], [day, 31]] as const) {
     if (part !== undefined && !(/^\d{1,2}$/.test(part) && Number(part) >= 1 && Number(part) <= max)) return null;
   }
+  if (day !== undefined && Number(day) > new Date(Date.UTC(Number(year), Number(month), 0)).getUTCDate()) return null;
   return [year, ...[month, day].filter((p) => p !== undefined).map((p) => p.padStart(2, "0"))].join("-");
 }
 
@@ -55,7 +73,7 @@ const RESULTS: Record<string, Key> = { "1-0": "games.whiteWins", "0-1": "games.b
 const ELO = { any: "EloAny", own: "EloOwn", opponent: "EloOpponent" } as const;
 
 /** One chip per idea: "Elo 2400–2600" is one, although the filter has two entries for it. */
-export function chips(filter: Filter, date: (iso: string) => string): FilterChip[] {
+export function chips(filter: Filter, date: (iso: string) => string, own = false): FilterChip[] {
   const out: FilterChip[] = [];
   const add = (key: Key, vars: Record<string, string>, ...clears: (keyof Filter)[]) => out.push({ key, vars, clears });
   const range = (name: "Elo" | "EloAny" | "EloOwn" | "EloOpponent" | "Date" | "Moves", from: string | undefined, to: string | undefined, ...clears: (keyof Filter)[]) => {
@@ -66,8 +84,9 @@ export function chips(filter: Filter, date: (iso: string) => string): FilterChip
   };
   const text = (n: number | undefined) => (n === undefined ? undefined : String(n));
   if (filter.player) add(filter.color === "white" ? "games.chipWhite" : filter.color === "black" ? "games.chipBlack" : "games.chipPlayer", { player: filter.player }, "player", "color");
+  else if (own && filter.color) add(filter.color === "white" ? "games.withWhite" : "games.withBlack", {}, "color");
   const result = filter.result && RESULTS[filter.result];
-  if (result) add(result, {}, "result");
+  if (result) add(own && filter.result === "win" ? "games.won" : own && filter.result === "loss" ? "games.lost" : result, {}, "result");
   range(filter.eloOf ? ELO[filter.eloOf] : "Elo", text(filter.minElo), text(filter.maxElo), "minElo", "maxElo", "eloOf");
   range("Date", filter.from && date(filter.from), filter.to && date(filter.to), "from", "to");
   if (filter.eco) add("games.chipEco", { eco: filter.eco.toUpperCase() }, "eco");

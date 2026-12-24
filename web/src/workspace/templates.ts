@@ -27,21 +27,19 @@ function builder(api: DockviewApi) {
 const stockfish = (board: number, lines = 3): PanelParams => ({ kind: "engine", board, engine: "stockfish", lines, threads: 2, depth: 24, running: true });
 
 export const templates: Record<TemplateId, { name: Key; build: (api: DockviewApi) => void }> = {
+  // Everything at a glance: the board, its moves, two engines and what others played here.
   analyse: {
     name: "workspace.analyse",
     build(api) {
       const add = builder(api);
       const board = add({ kind: "board", board: 1 });
-      const library = add({ kind: "library" }, { to: board, side: "left", w: 0.15 });
-      const notation = add({ kind: "notation", board: 1 }, { to: board, side: "right", w: 0.5 });
+      const notation = add({ kind: "notation", board: 1 }, { to: board, side: "right", w: 0.56 });
       add({ kind: "report", board: 1 }, { to: notation, side: "within", quiet: true });
-      const engine = add(stockfish(1), { to: notation, side: "below", h: 0.68 });
-      add({ kind: "games" }, { to: engine, side: "below", h: 0.36 });
-      add({ kind: "engine", board: 1, engine: "maia-1500", running: true }, { to: engine, side: "right", w: 0.22 });
-      // The sample game on board 1 has left all known openings, so the explorer starts behind this window.
-      const levels = add({ kind: "levels", board: 1 }, { to: board, side: "below", h: 0.38 });
-      add({ kind: "explorer", board: 1, source: "broadcasts" }, { to: levels, side: "within", quiet: true });
-      add({ kind: "events" }, { to: library, side: "within", quiet: true });
+      const engine = add(stockfish(1), { to: notation, side: "right", w: 0.28 });
+      const maia = add({ kind: "engine", board: 1, engine: "maia-1500", running: true }, { to: notation, side: "below", h: 0.5 });
+      add({ kind: "levels", board: 1 }, { to: maia, side: "within", quiet: true });
+      const explorer = add({ kind: "explorer", board: 1, source: "broadcasts" }, { to: engine, side: "below", h: 0.5 });
+      add({ kind: "games" }, { to: explorer, side: "within", quiet: true });
     },
   },
   prepare: {
@@ -49,12 +47,11 @@ export const templates: Record<TemplateId, { name: Key; build: (api: DockviewApi
     build(api) {
       const add = builder(api);
       const board = add({ kind: "board", board: 2 });
-      const explorer = add({ kind: "explorer", board: 2, source: "broadcasts" }, { to: board, side: "right", w: 0.62 });
-      const notation = add({ kind: "notation", board: 2 }, { to: explorer, side: "right", w: 0.3 });
-      add(stockfish(2), { to: notation, side: "below", h: 0.5 });
+      const explorer = add({ kind: "explorer", board: 2, source: "broadcasts" }, { to: board, side: "right", w: 0.6 });
       const atlas = add({ kind: "atlas", board: 2, source: "broadcasts" }, { to: explorer, side: "below", h: 0.5 });
       add({ kind: "repertoire" }, { to: atlas, side: "within", quiet: true });
-      add({ kind: "levels", board: 2 }, { to: board, side: "below", h: 0.36 });
+      const notation = add({ kind: "notation", board: 2 }, { to: board, side: "below", h: 0.32 });
+      add(stockfish(2), { to: notation, side: "within", quiet: true });
     },
   },
   three: {

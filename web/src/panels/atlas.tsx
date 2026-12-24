@@ -10,7 +10,7 @@ import { Button } from "@/ui/button";
 import { Input, Select } from "@/ui/field";
 import { San } from "@/ui/san";
 import { AtlasChart } from "./atlas-chart";
-import { AtlasCard, AtlasDetail, type Versus } from "./atlas-detail";
+import { AtlasCard, AtlasDetail, type Versus, useGames } from "./atlas-detail";
 import { AtlasList } from "./atlas-list";
 import { type AtlasQuery, SCORE_FILLS, SCORE_LIMITS, SHARE_FILLS, SHARE_LIMITS, find, layout, lineTo, loadAtlas, moveNumber, replay, scoreStep, shareStep } from "./atlas-tree";
 import { BoardSelect, Footer, Message, Panel, Toolbar } from "./shared";
@@ -50,6 +50,7 @@ const beyond = (from: Place, to: Place) =>
 
 export default function AtlasPanel({ params, update }: PanelProps) {
   const { t, num } = useI18n();
+  const games = useGames();
   const number = params.board ?? 1;
   const board = useBoard(number);
   const options = params.options ?? {};
@@ -241,7 +242,7 @@ export default function AtlasPanel({ params, update }: PanelProps) {
           {t(filters ? "atlas.emptyFiltered" : source === "mine" && !place.moves.length ? "atlas.emptyMine" : "atlas.empty", { source: nameOf(source) })}
         </Message>
       ) : cells.length === 0 ? (
-        <Message action={place.moves.length ? { label: t("atlas.back"), run: back } : undefined}>{t("atlas.end", { count: total })}</Message>
+        <Message action={place.moves.length ? { label: t("atlas.back"), run: back } : undefined}>{t("atlas.end", { games: games(total) })}</Message>
       ) : (
         <div className={cn("flex min-h-0 flex-1 transition-opacity", shown.loading && "opacity-50 delay-300")}>
           {options.list ? (
@@ -267,7 +268,7 @@ export default function AtlasPanel({ params, update }: PanelProps) {
       )}
       <Footer className="justify-between">
         <Legend versus={versus} average={data?.atlas.average} />
-        <span className={cn("hidden shrink-0 @md:block", shown.loading && "opacity-60")}>{t("common.total", { count: total })}</span>
+        <span className={cn("hidden shrink-0 @md:block", shown.loading && "opacity-60")}>{games(total)}</span>
       </Footer>
     </Panel>
   );

@@ -14,6 +14,9 @@ export interface MoveNode {
   nags: number[];
   before: string;
   comment: string;
+  /** Commands like "[%clk 0:10:00]" from the comments after and before the move. Never shown, only written back. */
+  commands?: string;
+  commandsBefore?: string;
   children: MoveNode[];
 }
 
@@ -21,6 +24,7 @@ export interface Tree {
   start: string;
   headers: Record<string, string>;
   comment: string;
+  commands?: string;
   children: MoveNode[];
 }
 
@@ -40,11 +44,24 @@ export function isLegalFen(fen: string): boolean {
   return setup.isOk && Chess.fromSetup(setup.value).isOk;
 }
 
+const COMMAND = /\[%[^\]]*\]/g;
+
 const joinComments = (list?: string[]) =>
   (list ?? [])
-    .map((c) => c.replace(/\[%[^\]]*\]/g, "").trim())
+    .map((c) => c.replace(COMMAND, "").trim())
     .filter(Boolean)
     .join(" ");
+
+/** The commands in the comments under the given name, or nothing. */
+function commandsOf<K extends string>(name: K, list?: string[]): { [P in K]?: string } {
+  const found = (list ?? []).flatMap((c) => c.match(COMMAND) ?? []).join(" ");
+  return found ? ({ [name]: found } as { [P in K]?: string }) : {};
+}
+
+const writeComment = (commands: string | undefined, text: string) => {
+  const comment = [commands, text].filter(Boolean).join(" ");
+  return comment ? [comment] : [];
+};
 
 export function parseGame(pgn: string): Tree {
   const game = parsePgn(pgn)[0];
@@ -66,11 +83,13 @@ export function parseGame(pgn: string): Tree {
           nags: child.data.nags ?? [],
           before: joinComments(child.data.startingComments),
           comment: joinComments(child.data.comments),
+          ...commandsOf("commands", child.data.comments),
+          ...commandsOf("commandsBefore", child.data.startingComments),
           children: convert(child, after),
         },
       ];
     });
-  return { start, headers, comment: joinComments(game.comments), children: convert(game.moves, position(start)) };
+  return { start, headers, comment: joinComments(game.comments), ...commandsOf("commands", game.comments), children: convert(game.moves, position(start)) };
 }
 
 /** Castling as king move (e1g1); chessops itself uses "king takes rook". */
@@ -89,14 +108,14 @@ export function toPgn(tree: Tree): string {
     game.headers.set("SetUp", "1");
     game.headers.set("FEN", tree.start);
   }
-  if (tree.comment) game.comments = [tree.comment];
+  game.comments = writeComment(tree.commands, tree.comment);
   const convert = (from: MoveNode[], to: PgnNode<PgnNodeData>) => {
     for (const n of from) {
       const child = new ChildNode<PgnNodeData>({
         san: n.san,
         nags: n.nags,
-        comments: n.comment ? [n.comment] : [],
-        startingComments: n.before ? [n.before] : [],
+        comments: writeComment(n.commands, n.comment),
+        startingComments: writeComment(n.commandsBefore, n.before),
       });
       to.children.push(child);
       convert(n.children, child);

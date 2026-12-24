@@ -4,9 +4,10 @@ import { api } from "@/lib/api";
 import * as game from "@/lib/game";
 import { currentLanguage, languages, setLanguage, text } from "@/lib/i18n";
 import { loadMe } from "@/lib/me";
-import { type Board, notify, refresh, state } from "@/lib/state";
+import { type Board, type Origin, notify, refresh, state } from "@/lib/state";
 import { createStore } from "@/lib/store";
-import { getDock, view } from "./dock";
+import type { PanelParams } from "@/panels/types";
+import { activateShown, countBoards, getDock, view } from "./dock";
 import { firstBoards } from "./first-boards";
 import { type Outline, outline, sameOutline } from "./outline";
 import { type TemplateId, templates } from "./templates";
@@ -28,11 +29,19 @@ export interface Layout {
 export type Theme = "system" | "light" | "dark";
 /** Something chosen in the command palette: a command by id, or a stored game with its names. */
 export type Recent = { command: string } | { source: string; game: number; label: string; detail: string };
+export interface Files {
+  open: boolean;
+  width: number;
+  /** Folded folders and the order of the games. */
+  options?: PanelParams["options"];
+}
 interface Session {
   layouts: Layout[];
   active: string;
   theme: Theme;
   recent: Recent[];
+  /** The file explorer beside the windows. */
+  files: Files;
   loaded: boolean;
   /** False while the server does not answer. Changes then wait in this window. */
   online: boolean;
@@ -42,9 +51,14 @@ interface SavedBoard {
   path: number[];
   flipped: boolean;
   stored?: number;
+  origin?: Origin;
   dirty: boolean;
 }
+/** Raised when the layouts that come with the program have changed. */
+const VERSION = 2;
 interface Saved {
+  version?: number;
+  files?: Files;
   layouts: Layout[];
   active: string;
   theme: Theme;
@@ -55,7 +69,7 @@ interface Saved {
 }
 
 const initial = (): Layout[] => (Object.keys(templates) as TemplateId[]).map((id) => ({ id, template: id }));
-export const session = createStore<Session>({ layouts: initial(), active: "analyse", theme: "system", recent: [], loaded: false, online: true });
+export const session = createStore<Session>({ layouts: initial(), active: "analyse", theme: "system", recent: [], files: { open: true, width: 300 }, loaded: false, online: true });
 
 export const layoutName = (layout: Layout, t = text) =>
   layout.name ?? (layout.template ? t(templates[layout.template].name) : layout.id);
@@ -74,10 +88,12 @@ export function touch() {
 }
 
 function snapshot(): Saved {
-  const { layouts, active, theme, recent } = session.get();
+  const { layouts, active, theme, recent, files } = session.get();
   const { boards, active: activeBoard } = state.get();
-  const pack = (b: Board): SavedBoard => ({ pgn: game.toPgn(b.tree), path: [...b.path], flipped: b.flipped, stored: b.stored, dirty: b.dirty });
+  const pack = (b: Board): SavedBoard => ({ pgn: game.toPgn(b.tree), path: [...b.path], flipped: b.flipped, stored: b.stored, origin: b.origin, dirty: b.dirty });
   return {
+    version: VERSION,
+    files,
     layouts,
     active,
     theme,
@@ -136,14 +152,13 @@ export async function load() {
     const boards: Record<number, Board> = {};
     for (const [id, b] of Object.entries(saved.boards)) {
       const tree = game.parseGame(b.pgn);
-      boards[Number(id)] = { tree, path: game.nodeAt(tree, b.path) ? b.path : [], flipped: b.flipped, stored: b.stored, dirty: b.dirty };
+      boards[Number(id)] = { tree, path: game.nodeAt(tree, b.path) ? b.path : [], flipped: b.flipped, stored: b.stored, origin: b.origin, dirty: b.dirty };
     }
     if (Object.keys(boards).length) state.set({ boards, active: saved.activeBoard });
     setLanguage(saved.language);
-    // Layouts added by a newer version appear at the end.
-    const known = new Set(saved.layouts.map((l) => l.id));
-    const layouts = saved.layouts.length ? saved.layouts : initial();
-    session.set({ layouts: known.size ? layouts : initial(), active: saved.active, theme: saved.theme, recent: saved.recent ?? [] });
+    // Supplied layouts that were never saved by the user are taken from this version of the program.
+    const renew = (l: Layout): Layout => (saved && saved.version !== VERSION && l.template && !l.saved ? { id: l.id, name: l.name, template: l.template } : l);
+    session.set((s) => ({ layouts: saved?.layouts.length ? saved.layouts.map(renew) : initial(), active: saved?.active ?? s.active, theme: saved?.theme ?? s.theme, recent: saved?.recent ?? [], files: saved?.files ?? s.files }));
   } else {
     setLanguage(browserLanguage());
     state.set({ boards: await firstBoards() });
@@ -211,6 +226,7 @@ export function applyLayout(source: "working" | "saved" = "working") {
   applying = setTimeout(() => {
     applying = undefined;
     // Windows that were opened meanwhile, for example from the start page, do count.
+    if (getDock() === dock) countBoards();
     if (getDock() === dock && !json?.popoutGroups?.length && !sameOutline(outline(dock.toJSON()), applied)) layoutChanged();
   }, 300);
   view.set({ blocked: [] });
@@ -225,6 +241,8 @@ export function applyLayout(source: "working" | "saved" = "working") {
     build();
   }
   const applied = outline(dock.toJSON());
+  activateShown();
+  countBoards();
   // An untouched template is its own saved state.
   if (!json) change(layout.id, { base: applied, edited: false });
 }
@@ -251,6 +269,21 @@ export function openLayout(id: string) {
   touch();
 }
 
+/** The windows are being arranged by the program, not by the user. */
+export const isApplying = () => applying !== undefined;
+
+/** Goes to a layout with room for a game, if the current one shows no board for it. */
+export function analysisLayout() {
+  const { layouts } = session.get();
+  const layout = layouts.find((l) => l.template === "analyse") ?? layouts.find((l) => l.template === "prepare");
+  if (layout) openLayout(layout.id);
+}
+
+export function setFiles(change: Partial<Files>) {
+  session.set((s) => ({ files: { ...s.files, ...change } }));
+  touch();
+}
+
 /** Called by the docking area whenever windows moved or changed. */
 export function layoutChanged() {
   const dock = getDock();
@@ -265,6 +298,17 @@ export function saveLayout() {
   if (!dock) return;
   const saved = dock.toJSON();
   change(session.get().active, { saved, base: outline(saved), working: undefined, edited: false });
+}
+/** Back to the arrangement that comes with the program. */
+export function originalLayout() {
+  change(session.get().active, { saved: undefined, working: undefined, edited: false });
+  applyLayout();
+}
+export const missingTemplates = (layouts: Layout[]) => (Object.keys(templates) as TemplateId[]).filter((id) => !layouts.some((l) => l.template === id));
+export function addTemplate(template: TemplateId) {
+  const id = session.get().layouts.some((l) => l.id === template) ? crypto.randomUUID() : template;
+  session.set((s) => ({ layouts: [...s.layouts, { id, template }] }));
+  openLayout(id);
 }
 export function resetLayout() {
   change(session.get().active, { working: undefined, edited: false });

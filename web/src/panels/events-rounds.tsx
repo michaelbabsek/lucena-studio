@@ -15,7 +15,7 @@ interface RoundsProps extends ViewProps {
 }
 
 export function EventRounds({ source, detail, width, selected, onSelect, onExport }: RoundsProps) {
-  const { t, language } = useI18n();
+  const { t, language, date } = useI18n();
   const roundName = useRoundName();
   const games = useGames();
   const strip = useRef<HTMLDivElement>(null);
@@ -50,7 +50,7 @@ export function EventRounds({ source, detail, width, selected, onSelect, onExpor
           <h3 className="truncate font-display text-[16px] leading-5 font-bold tracking-tight">{roundName(round)}</h3>
           <p className="text-muted-foreground">
             {/* Many broadcasts date every game to the start of the event; a date for each round would then be wrong. */}
-            {several && `${dateRange(round.from, round.to, language, true)} · `}
+            {several && `${dateRange(round.from, round.to, { language, date }, true)} · `}
             {round.boards > round.games.length ? t("events.boards", { games: round.games.length, boards: round.boards }) : games(round.games.length)}
           </p>
         </div>
@@ -110,7 +110,7 @@ function PairingRow({ source, detail, width, game }: ViewProps & { game: Pairing
       {width >= 640 && (
         <>
           <span className="text-muted-foreground">{game.eco}</span>
-          <span className="text-right text-muted-foreground">{t("events.moves", { count: Math.ceil(game.plies / 2) })}</span>
+          <span className="text-right text-muted-foreground">{game.plies <= 2 ? t("events.oneMove") : t("events.moves", { count: Math.ceil(game.plies / 2) })}</span>
         </>
       )}
     </button>

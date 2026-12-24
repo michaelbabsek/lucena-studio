@@ -1,7 +1,7 @@
 import { useState } from "react";
-import { api } from "@/lib/api";
 import { fail } from "@/lib/actions";
 import { useI18n } from "@/lib/i18n";
+import { saveMe, useMe } from "@/lib/me";
 import { openDialog } from "@/lib/state";
 import { Button } from "@/ui/button";
 import { Checkbox, Input, Select } from "@/ui/field";
@@ -14,29 +14,26 @@ interface Props {
   data: Overview;
   running: boolean;
   onStart: (deck: Deck, games: number) => void;
-  onSaved: () => void;
 }
 
 /** Explains the idea, asks who the user is and starts the search. */
-export function TrainingSetup({ deck, data, running, onStart, onSaved }: Props) {
+export function TrainingSetup({ deck, data, running, onStart }: Props) {
   const { t, num } = useI18n();
   const known = data.suggestions.map((s) => s.name);
-  const own = data.names.length ? data.names : known.slice(0, 1);
+  const me = useMe();
+  const own = me.length ? me : known.slice(0, 1);
   const [names, setNames] = useState<string[]>(own);
   const [extra, setExtra] = useState("");
   const [amount, setAmount] = useState(50);
-  const list = [...data.names.filter((n) => !known.includes(n)).map((name) => ({ name, games: undefined })), ...data.suggestions];
+  const list = [...me.filter((n) => !known.includes(n)).map((name) => ({ name, games: undefined })), ...data.suggestions];
   const wanted = [...new Set([...names, extra.trim()].filter(Boolean))];
-  const saved = wanted.length === data.names.length && wanted.every((n) => data.names.includes(n));
+  const saved = wanted.length === me.length && wanted.every((n) => me.includes(n));
   const open = data.games - data.searched;
   const hasGames = known.length > 0;
 
   const start = async () => {
     try {
-      if (!saved) {
-        await api.saveSetting("player", wanted);
-        onSaved();
-      }
+      if (!saved) await saveMe(wanted);
       onStart("mine", amount);
     } catch (e) {
       fail(e);

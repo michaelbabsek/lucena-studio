@@ -1,18 +1,20 @@
 import { useState } from "react";
 import { type Collection, api } from "@/lib/api";
 import { useCollections } from "@/lib/data";
+import { SITE } from "@/panels/play-rules";
 import { toPgn } from "@/lib/game";
 import { useI18n } from "@/lib/i18n";
 import { boardOf, boards, notify, openDialog, refresh } from "@/lib/state";
 import { Button } from "@/ui/button";
 import { Dialog } from "@/ui/dialog";
 import { Field, Input, Select } from "@/ui/field";
+import { folderFor } from "./save-folder";
 import { type GameDetails, detailsOf, headersOf, pgnDate } from "./save-headers";
 
 const NEW = "new";
 const close = () => openDialog(null);
 
-/** Collections as a tree, children below their parent. */
+/** Folders as a tree, children below their parent. */
 function ordered(all: Collection[], parent: number | null = null, depth = 0): { collection: Collection; depth: number }[] {
   return all.filter((c) => c.parent === parent).flatMap((collection) => [{ collection, depth }, ...ordered(all, collection.id, depth + 1)]);
 }
@@ -21,12 +23,15 @@ export default function SaveDialog({ board }: { board: number }) {
   const { t } = useI18n();
   const [{ tree, stored }] = useState(() => boardOf(board));
   const [details, setDetails] = useState(() => detailsOf(tree));
-  const collections = useCollections().data ?? [];
+  const { data } = useCollections();
+  const collections = data ?? [];
+  // Games against the computer get their own folder, so that they do not mix with real ones.
+  const training = tree.headers.Site === SITE;
   const [chosen, setChosen] = useState<string>();
-  const [newName, setNewName] = useState("");
+  const [newName, setNewName] = useState(training ? t("play.folder") : "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const target = chosen ?? (collections[0] ? String(collections[0].id) : NEW);
+  const target = chosen ?? String(folderFor(collections, training) ?? NEW);
   const dateOk = pgnDate(details.Date) !== null;
 
   const save = async (copy: boolean) => {
@@ -39,7 +44,7 @@ export default function SaveDialog({ board }: { board: number }) {
       if (id !== undefined && !copy) await api.replaceGame(id, pgn);
       else {
         const collection = target === NEW ? (await api.createCollection(newName.trim())).id : Number(target);
-        // If saving the game fails now, a second try must not create the collection again.
+        // If saving the game fails now, a second try must not create the folder again.
         setChosen(String(collection));
         id = (await api.createGame(collection, pgn)).id;
       }
@@ -57,7 +62,7 @@ export default function SaveDialog({ board }: { board: number }) {
   const field = (name: keyof GameDetails, props: { inputMode?: "numeric"; placeholder?: string; autoFocus?: boolean } = {}) => (
     <Input value={details[name]} maxLength={120} autoComplete="off" onChange={(e) => setDetails({ ...details, [name]: name.endsWith("Elo") ? e.target.value.replace(/\D/g, "").slice(0, 4) : e.target.value })} {...props} />
   );
-  const newOk = target !== NEW || !!newName.trim();
+  const newOk = !!data && (target !== NEW || !!newName.trim());
   const ready = dateOk && !busy;
   return (
     <Dialog

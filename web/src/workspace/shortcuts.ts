@@ -3,7 +3,7 @@ import type { Key } from "@/lib/i18n";
 import { boards, openDialog, state } from "@/lib/state";
 import { createStore } from "@/lib/store";
 import { focusGroup, focusTab, view } from "./dock";
-import { openLayout, session } from "./session";
+import { openLayout, session, setFiles } from "./session";
 
 const mac = /Mac/.test(navigator.userAgent);
 
@@ -16,8 +16,8 @@ export interface Shortcut {
   combo: string;
   label: Key;
   group: "general" | "game" | "windows";
-  /** "always" also works while typing and with open dialogs, "workspace" only among the windows. */
-  scope: "always" | "page" | "workspace";
+  /** "always" also works while typing and with open dialogs, "typing" only the former, "workspace" only among the windows. */
+  scope: "always" | "typing" | "page" | "workspace";
   run: (e: KeyboardEvent) => void;
 }
 
@@ -26,7 +26,7 @@ const step = (to: Parameters<typeof boards.step>[1]) => () => boards.step(state.
 export const shortcuts = {
   palette: { combo: "mod+k", label: "palette.title", group: "general", scope: "always", run: () => showOverlay(overlay.get().open === "palette" ? null : "palette") },
   help: { combo: "?", label: "palette.shortcuts", group: "general", scope: "page", run: () => showOverlay("shortcuts") },
-  save: { combo: "mod+s", label: "palette.saveGame", group: "general", scope: "always", run: () => openDialog({ type: "save", board: state.get().active }) },
+  save: { combo: "mod+s", label: "palette.saveGame", group: "general", scope: "typing", run: () => openDialog({ type: "save", board: state.get().active }) },
   previous: { combo: "ArrowLeft", label: "palette.previous", group: "game", scope: "workspace", run: step("previous") },
   next: { combo: "ArrowRight", label: "palette.next", group: "game", scope: "workspace", run: step("next") },
   first: { combo: "Home", label: "palette.first", group: "game", scope: "workspace", run: step("first") },
@@ -36,12 +36,14 @@ export const shortcuts = {
     combo: "alt+1…9",
     label: "palette.switchLayout",
     group: "windows",
-    scope: "always",
+    // While typing, ⌥5 is the way to "[" on a German keyboard.
+    scope: "page",
     run: (e) => {
       const layout = session.get().layouts[Number(e.code.slice(5)) - 1];
       if (layout) openLayout(layout.id);
     },
   },
+  files: { combo: "mod+b", label: "palette.files", group: "windows", scope: "typing", run: () => setFiles({ open: !session.get().files.open }) },
   nextGroup: { combo: "F6", label: "palette.nextGroup", group: "windows", scope: "workspace", run: () => focusGroup(1) },
   previousGroup: { combo: "shift+F6", label: "palette.previousGroup", group: "windows", scope: "workspace", run: () => focusGroup(-1) },
   nextTab: { combo: "alt+PageDown", label: "palette.nextTab", group: "windows", scope: "workspace", run: () => focusTab(1) },
@@ -86,7 +88,10 @@ export function onKey(e: KeyboardEvent) {
   const all: Shortcut[] = Object.values(shortcuts);
   const found = all.find((s) => matches(s.combo, e));
   if (!found) return;
-  if (found.scope !== "always" && (typing(e.target) || state.get().dialog || overlay.get().open)) return;
+  const covered = !!state.get().dialog || !!overlay.get().open;
+  // The browser must not offer to save the page instead.
+  if (found.scope === "typing" && covered) return e.preventDefault();
+  if (found.scope !== "always" && found.scope !== "typing" && (typing(e.target) || covered)) return;
   if (found.scope === "workspace" && view.get().page !== "workspace") return;
   e.preventDefault();
   if ((found.group === "general" || found.combo.startsWith("alt+1")) && e.view !== window) window.focus();

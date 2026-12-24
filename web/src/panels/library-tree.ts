@@ -21,14 +21,3 @@ export function buildTree(collections: Collection[]): TreeNode[] {
 }
 
 export const flatten = (nodes: TreeNode[]): TreeNode[] => nodes.flatMap((n) => [n, ...flatten(n.children)]);
-
-/** Nodes whose name contains `text`, together with the folders that lead to them. */
-export function search(nodes: TreeNode[], text: string): TreeNode[] {
-  const wanted = text.trim().toLowerCase();
-  if (!wanted) return nodes;
-  return nodes.flatMap((n) => {
-    if (n.name.toLowerCase().includes(wanted)) return [n];
-    const children = search(n.children, text);
-    return children.length ? [{ ...n, children }] : [];
-  });
-}

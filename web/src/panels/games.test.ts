@@ -4,7 +4,7 @@ import { chips, clean, fileName, filterWords, parseDate } from "./games-filters"
 import { fetchIds } from "./games-rows";
 import { ALL, NONE, countSelected, isSelected, mark, toggle } from "./games-selection";
 import { batchIds } from "./games-transfer";
-import { buildTree, flatten, search } from "./library-tree";
+import { buildTree, flatten } from "./library-tree";
 
 const query = { source: "lichess", filter: { player: "x" }, sort: "elo", descending: true } as const;
 const row = (id: number) => ({ id, collection: 1, white: "", black: "", whiteElo: null, blackElo: null, result: "*", date: "", event: "", eco: "", plies: 0, annotated: false });
@@ -21,6 +21,9 @@ it("drops filters that need a player together with the player", () => {
   expect(clean({ minElo: 1800, eloOf: "opponent" })).toEqual({ minElo: 1800 });
   expect(clean({ player: "Tal", minElo: 1800, eloOf: "opponent" })).toEqual({ player: "Tal", minElo: 1800, eloOf: "opponent" });
   expect(clean({ minElo: 1800, eloOf: "any" })).toEqual({ minElo: 1800, eloOf: "any" });
+  expect(clean({ minElo: 1800 }, true)).toEqual({ minElo: 1800, eloOf: "opponent" });
+  expect(clean({ maxElo: 1800, eloOf: "own" }, true)).toEqual({ maxElo: 1800, eloOf: "own" });
+  expect(clean({ eloOf: "any" }, true)).toEqual({});
   expect(clean({ result: "1/2-1/2", color: "black" })).toEqual({ result: "1/2-1/2" });
   expect(clean({ player: "Tal", color: "black", result: "loss" })).toEqual({ player: "Tal", color: "black", result: "loss" });
 });
@@ -64,10 +67,8 @@ it("collects ids over several requests in list order", async () => {
   expect([ids.length, ids[0], ids.at(-1)]).toEqual([2498, 1, 2498]);
 });
 
-it("builds the folder tree with totals and keeps the way to a match", () => {
-  const folder = (id: number, name: string, parent: number | null, games: number): Collection => ({ id, name, parent, games });
+it("builds the folder tree with totals", () => {
+  const folder = (id: number, name: string, parent: number | null, games: number): Collection => ({ sample: false, id, name, parent, games });
   const tree = buildTree([folder(1, "My games", null, 5), folder(2, "Rapid", 1, 7), folder(3, "Club 10", 2, 1), folder(4, "Club 9", 2, 2), folder(5, "Lost", 99, 4)]);
   expect(flatten(tree).map((n) => [n.name, n.depth, n.total])).toEqual([["Lost", 0, 4], ["My games", 0, 15], ["Rapid", 1, 10], ["Club 9", 2, 2], ["Club 10", 2, 1]]);
-  expect(flatten(search(tree, "club 10")).map((n) => n.name)).toEqual(["My games", "Rapid", "Club 10"]);
-  expect(search(tree, "nothing")).toEqual([]);
 });

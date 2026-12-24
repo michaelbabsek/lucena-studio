@@ -58,6 +58,26 @@ describe("game tree", () => {
     expect(parseGame(toPgn(tree)).start).toBe(fen);
   });
 
+  it("keeps clocks, evaluations and drawings while a game is edited", () => {
+    const pgn = `{ [%csl Gd4] Start } 1. e4 { [%eval 0.3] [%clk 0:10:00] } { [%cal Ge2e4,Rd1h5] good } 1... e5 { [%clk 0:09:58] } ( { [%emt 5] before } 1... c5 { [%eval 0.2] } ) *`;
+    const tree = parseGame(pgn);
+    expect([tree.comment, nodeAt(tree, [0])?.comment, nodeAt(tree, [0, 0])?.comment, nodeAt(tree, [0, 1])?.before]).toEqual(["Start", "good", "", "before"]);
+    const edited = updateNode(updateNode(tree, [0], { comment: "" }), [0, 0], { comment: "solid", nags: [1] });
+    const next = play(edited, [0, 0], "g1f3")!;
+    const text = toPgn(next.tree);
+    for (const part of [
+      "{ [%csl Gd4] Start }",
+      "e4 { [%eval 0.3] [%clk 0:10:00] [%cal Ge2e4,Rd1h5] }",
+      "e5 $1 { [%clk 0:09:58] solid }",
+      "{ [%emt 5] before }",
+      "c5 { [%eval 0.2] }",
+    ])
+      expect(text).toContain(part);
+    // Every command is there once, also after another round or in another order.
+    expect(toPgn(parseGame(text))).toBe(text);
+    for (const pgn of [text, toPgn(promote(next.tree, [0, 1]).tree)]) expect(pgn.match(/\[%/g)).toHaveLength(7);
+  });
+
   it("describes engine lines and stops at nonsense", () => {
     const moves = describeLine(fenAt(line("e2e4").tree, [0]), ["e7e5", "g1f3", "a1a8"]);
     expect(moves.map((m) => m.label + m.san)).toEqual(["1…e5", "2.Nf3"]);

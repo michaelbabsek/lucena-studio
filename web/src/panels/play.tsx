@@ -4,6 +4,7 @@ import type { EngineInfo } from "@/lib/api";
 import { useEngines } from "@/lib/data";
 import { START_FEN, boardInfo, emptyTree, fenAt, isLegalFen } from "@/lib/game";
 import { useI18n } from "@/lib/i18n";
+import { useMe } from "@/lib/me";
 import { boardOf, openDialog, useBoard } from "@/lib/state";
 import { Button } from "@/ui/button";
 import { MiniBoard } from "@/ui/chessboard";
@@ -11,7 +12,7 @@ import { Chip } from "@/ui/chip";
 import { getDock, newId, nextBoard, openPanel } from "@/workspace/dock";
 import { ENDGAMES } from "./play-endgames";
 import { Match } from "./play-match";
-import { type Session, type Side, look, normal, other, turnOf } from "./play-rules";
+import { SITE, type Session, type Side, look, normal, other, turnOf } from "./play-rules";
 import { type Exercise, School, exerciseName } from "./play-school";
 import { type Start, begin, drop, loadMatches, matches, occupied, onlyLine, restore } from "./play-session";
 import { BoardSelect, Footer, Message, Panel, Toolbar } from "./shared";
@@ -60,13 +61,15 @@ export default function PlayPanel({ id, params, update }: PanelProps) {
   };
   const request = (start: Start) => (occupied(number) ? setPending(start) : run(start));
 
+  // Games are kept under the name the user has in his other games.
+  const myName = useMe()[0] ?? t("play.you");
   const headers = (side: Side, opponent: string, event: string) => ({
     Event: event,
-    Site: "Lucena Trainer",
+    Site: SITE,
     Date: today(),
     Round: "-",
-    White: side === "white" ? t("play.you") : opponent,
-    Black: side === "white" ? opponent : t("play.you"),
+    White: side === "white" ? myName : opponent,
+    Black: side === "white" ? opponent : myName,
   });
   const nameOf = (engine: string) => engines.data?.find((e) => e.id === engine)?.name ?? engine;
   const exercise = (e: Exercise | { fen: string; side: Side }) => {
@@ -292,7 +295,7 @@ function Setup({ number, options, set, engines, failed, onStart }: SetupProps) {
               </Choice>
             )}
           </section>
-          <div className="grid gap-5 @md:grid-cols-2">
+          <div className="grid gap-5 @2xl:grid-cols-2">
             <section className="grid content-start gap-2">
               <h3 className="heading">{t("play.color")}</h3>
               <div className="grid grid-cols-3 gap-1">

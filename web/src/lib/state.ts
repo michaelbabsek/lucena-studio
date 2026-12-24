@@ -9,7 +9,13 @@ export interface Board {
   flipped: boolean;
   /** Set when the game is stored in the user's database, so that saving overwrites it. */
   stored?: number;
+  /** Where the game came from, so that lists can point it out. */
+  origin?: Origin;
   dirty: boolean;
+}
+export interface Origin {
+  source: string;
+  id: number;
 }
 
 /** What an engine window shows on its board: best move, evaluation, colour. */
@@ -48,6 +54,7 @@ interface State {
 export type DialogState =
   | { type: "import"; files?: File[] }
   | { type: "account" }
+  | { type: "me" }
   | { type: "setup"; board: number }
   | { type: "save"; board: number }
   | { type: "database" }
@@ -85,8 +92,8 @@ export const boards = {
   create(id: number) {
     state.set((s) => (s.boards[id] ? {} : { boards: { ...s.boards, [id]: fresh() } }));
   },
-  load(id: number, tree: Tree, options: { stored?: number; path?: Path; flipped?: boolean } = {}) {
-    change(id, (b) => ({ tree, path: options.path ?? [], stored: options.stored, flipped: options.flipped ?? b.flipped, dirty: false }));
+  load(id: number, tree: Tree, options: { stored?: number; origin?: Origin; path?: Path; flipped?: boolean } = {}) {
+    change(id, (b) => ({ tree, path: options.path ?? [], stored: options.stored, origin: options.origin, flipped: options.flipped ?? b.flipped, dirty: false }));
     state.set({ active: id });
   },
   activate(id: number) {
@@ -123,7 +130,7 @@ export const boards = {
   promote: (id: number) => change(id, (b) => ({ ...game.promote(b.tree, b.path), dirty: true })),
   remove: (id: number) => change(id, (b) => ({ ...game.remove(b.tree, b.path), dirty: true })),
   saved(id: number, stored: number, headers: Record<string, string>) {
-    change(id, (b) => ({ stored, dirty: false, tree: { ...b.tree, headers } }));
+    change(id, (b) => ({ stored, origin: { source: "mine", id: stored }, dirty: false, tree: { ...b.tree, headers } }));
   },
   hint(id: number, panel: string, hint: Hint | null) {
     state.set((s) => {

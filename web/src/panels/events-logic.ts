@@ -159,13 +159,14 @@ export function crossCells(standings: Standing[], rounds: Round[]): Map<string, 
   return cells;
 }
 
-export function dateRange(from: string, to: string, language: string, short = false): string {
+/** `date` writes a single day, also an incomplete one. */
+export function dateRange(from: string, to: string, { language, date }: { language: string; date: (iso: string) => string }, short = false): string {
   const parse = (iso: string) => {
     const [y, m, d] = iso.split("-").map(Number);
     return y && m && d ? new Date(y, m - 1, d) : null;
   };
   const [a, b] = [parse(from), parse(to)];
-  if (!a || !b) return [...new Set([from, to])].filter(Boolean).join(" – ");
+  if (!a || !b) return [...new Set([date(from), date(to)])].filter(Boolean).join(" – ");
   const format = new Intl.DateTimeFormat(language, short ? { day: "numeric", month: "short" } : { dateStyle: "medium" });
   return from === to ? format.format(b) : format.formatRange(a, b);
 }

@@ -2,6 +2,7 @@ import { type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode,
 import { cn } from "@/lib/cn";
 import { useI18n } from "@/lib/i18n";
 import { San } from "@/ui/san";
+import { useGames } from "./atlas-detail";
 import { type Cell, lineTo, moveNumber, share } from "./atlas-tree";
 
 type Fill = { background: string; color: string } | null;
@@ -94,6 +95,7 @@ interface ChartProps {
 
 export function AtlasChart({ cells, fen, depth, fills, zoom, origin, current, onCurrent, onOpen, onBack, onPlay, card }: ChartProps) {
   const { t, percent } = useI18n();
+  const games = useGames();
   const id = useId();
   const frame = useRef<HTMLDivElement>(null);
   const size = useSize(frame);
@@ -197,7 +199,7 @@ export function AtlasChart({ cells, fen, depth, fills, zoom, origin, current, on
               height={c.height * scale}
               frame={size.height}
               state={current === c.index ? "current" : line.has(c.index) ? "line" : twin !== undefined && c.twin === twin ? "twin" : "none"}
-              label={t("atlas.cell", { move: moveNumber(fen, c.depth).label + c.san, share: percent(c.share, 1), games: c.games, name: c.name })}
+              label={t("atlas.cell", { move: moveNumber(fen, c.depth).label + c.san, share: percent(c.share, 1), games: games(c.games), name: c.name })}
             />
           ))}
         {at && <div className={cn("pointer-events-none absolute z-2 @3xl:hidden", right ? "right-1.5" : "left-1.5", below ? "bottom-1.5" : "top-1.5")}>{card}</div>}

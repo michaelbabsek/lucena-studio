@@ -9,7 +9,7 @@ import { DataTable, GameList, Gain, Legend, ResultBar, ResultButtons, Section, f
 const VERSUS: Versus[] = ["stronger", "equal", "weaker"];
 
 export function ProfileView({ profile, scope, onOpponent }: { profile: Profile; scope: Scope; onOpponent: (name: string) => void }) {
-  const { t, num, percent, date, counts, result, total } = useFormat();
+  const { t, num, percent, date, counts, result, total, opponents } = useFormat();
   const [chosen, setChosen] = useState<Speed>();
   const speed = profile.ratings.find((r) => r.speed === chosen)?.speed ?? leading(profile.ratings);
   const show = (filter: Filter) => showGames(scope, filter);
@@ -61,7 +61,7 @@ export function ProfileView({ profile, scope, onOpponent }: { profile: Profile; 
       <Section
         className="@3xl:col-span-2"
         title={t("players.form")}
-        hint={t("players.formHint", { count: profile.form.length })}
+        hint={profile.form.length > 1 && t("players.formHint", { count: profile.form.length })}
         table={<DataTable head={[t("players.date"), t("players.opponent"), "Elo", t("players.result")]} rows={profile.form.map((g) => [date(g.date), g.opponent, g.opponentElo ?? "–", result(g.outcome)])} />}
       >
         <FormStrip source={scope.source} games={profile.form} />
@@ -73,7 +73,7 @@ export function ProfileView({ profile, scope, onOpponent }: { profile: Profile; 
         </Section>
       ))}
 
-      <Section title={t("players.opponents")} hint={t("players.opponentsHint", { count: profile.opponentCount })}>
+      <Section title={t("players.opponents")} hint={opponents(profile.opponentCount)}>
         <ul>
           {profile.opponents.map((o) => (
             <li key={o.name}>
@@ -147,8 +147,8 @@ export function Figure({ label, value, detail }: { label: string; value: ReactNo
   );
 }
 
-export function Head({ profile }: { profile: Profile }) {
-  const { t, num, percent, date, gain, span } = useFormat();
+export function Head({ profile, months }: { profile: Profile; months: number }) {
+  const { t, num, percent, date, gain, span, opponents } = useFormat();
   const speed = leading(profile.ratings);
   const line = profile.ratings.find((r) => r.speed === speed);
   const kind = speed && profile.ratings.length > 1 ? `${t(`players.${speed}`)}, ` : "";
@@ -159,10 +159,11 @@ export function Head({ profile }: { profile: Profile }) {
         <h2 className="font-display text-[26px] leading-8 font-bold tracking-tight break-words">{profile.name}</h2>
         <p className="text-muted-foreground">
           {span(profile.from ?? profile.first, profile.last)}
+          {profile.from && ` (${t("players.upToLast", { count: months })})`}
         </p>
       </div>
       <div className="grid grid-cols-2 gap-x-6 gap-y-3 @md:grid-cols-4 @2xl:flex @2xl:gap-x-8">
-        <Figure label={t("common.games")} value={num(total.games)} detail={t("players.opponentsHint", { count: profile.opponentCount })} />
+        <Figure label={t("common.games")} value={num(total.games)} detail={opponents(profile.opponentCount)} />
         {line && <Figure label={t("players.lastElo")} value={line.points.at(-1)?.elo} detail={`${kind}${date(line.points.at(-1)?.date ?? "")}`} />}
         {line && <Figure label={t("players.peakElo")} value={line.peak.elo} detail={`${kind}${date(line.peak.date)}`} />}
         <Figure

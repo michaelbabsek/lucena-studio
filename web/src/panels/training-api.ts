@@ -103,8 +103,8 @@ export const training = {
   hide: (id: number) => call<null>("DELETE", `/${id}`),
 };
 
-/** One search at a time, visible in every training window. `finished` counts up with every stored batch. */
-export const search = createStore<{ progress: Progress | null; finished: number }>({ progress: null, finished: 0 });
+/** One search at a time, visible in every training window. `finished` counts up with every stored batch, `done` is set when one ends. */
+export const search = createStore<{ progress: Progress | null; finished: number; done: boolean }>({ progress: null, finished: 0, done: false });
 
 let watching = false;
 /** Follows a running search; harmless when there is none. */
@@ -116,6 +116,7 @@ export async function watchSearch() {
       const progress = await call<Progress>("GET", "/scan");
       search.set((s) => ({
         progress,
+        done: progress.running ? false : s.done || !!s.progress?.running,
         finished: s.finished + (s.progress && (progress.done !== s.progress.done || progress.running !== s.progress.running) ? 1 : 0),
       }));
       if (!progress.running) return;

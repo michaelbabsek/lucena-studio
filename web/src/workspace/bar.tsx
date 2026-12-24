@@ -1,7 +1,8 @@
-import { ChevronDown, CloudOff, PictureInPicture2, Plus, Search } from "lucide-react";
+import { ChevronDown, CloudOff, PanelLeft, PictureInPicture2, Plus, Search } from "lucide-react";
 import { type DragEvent, type KeyboardEvent, useLayoutEffect, useRef, useState } from "react";
 import { Lockup } from "@/brand/logo";
 import { copyFen, copyPgn, newGame } from "@/lib/actions";
+import type { EngineInfo } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { useEngines } from "@/lib/data";
 import { type Key, languages, useI18n } from "@/lib/i18n";
@@ -14,8 +15,9 @@ import { Field, Input } from "@/ui/field";
 import { Menu, MenuGroup, MenuItem } from "@/ui/menu";
 import { addEngine, exportMine, themes } from "./commands";
 import { addWindow, detach, reopenDetached, view } from "./dock";
-import { type Layout, addLayout, changeLanguage, deleteLayout, layoutName, openLayout, renameLayout, resetLayout, saveLayout, session, setTheme } from "./session";
+import { type Layout, addLayout, addTemplate, changeLanguage, deleteLayout, layoutName, missingTemplates, openLayout, originalLayout, renameLayout, resetLayout, saveLayout, session, setFiles, setTheme } from "./session";
 import { hintOf, layoutHint, showOverlay } from "./shortcuts";
+import { templates } from "./templates";
 import { startTour } from "./tour-state";
 
 function NameDialog({ title, initial, onSave, onClose }: { title: string; initial: string; onSave: (name: string) => void; onClose: () => void }) {
@@ -119,6 +121,12 @@ function Layouts() {
       <MenuItem disabled={!layout || layouts.length < 2} onClick={() => layout && setAsking({ kind: "delete", layout })}>
         {t("workspace.deleteLayout")}
       </MenuItem>
+      {layout?.template && (layout.saved || layout.edited) && <MenuItem onClick={originalLayout}>{t("workspace.originalLayout")}</MenuItem>}
+      {missingTemplates(layouts).map((id) => (
+        <MenuItem key={id} onClick={() => addTemplate(id)}>
+          {t("workspace.bringBack", { name: t(templates[id].name) })}
+        </MenuItem>
+      ))}
     </>
   );
   return (
@@ -139,11 +147,7 @@ function Layouts() {
               )}
             >
               <span className="max-w-44 truncate">{layoutName(l, t)}</span>
-              {l.edited ? (
-                <span className="text-[11px] opacity-75">{t("workspace.edited")}</span>
-              ) : (
-                i < 9 && <span className="text-[11px] opacity-70 max-xl:hidden">{layoutHint(i + 1)}</span>
-              )}
+              {i < 9 && <span className="text-[11px] opacity-70 max-xl:hidden">{layoutHint(i + 1)}</span>}
             </button>
           );
         })}
@@ -166,7 +170,6 @@ function Layouts() {
                 className="flex h-6.5 min-w-0 cursor-pointer items-center gap-1.5 rounded-md bg-cream px-2.5 font-medium text-wine outline-none focus-visible:ring-2 focus-visible:ring-bar-foreground [&_svg]:size-3.5"
               >
                 <span className="truncate">{layout && page === "workspace" ? layoutName(layout, t) : t("workspace.layouts")}</span>
-                {layout?.edited && <span className="text-[11px] opacity-75">{t("workspace.edited")}</span>}
                 <ChevronDown className="shrink-0" />
               </button>
             }
@@ -222,6 +225,15 @@ function DetachTarget() {
   );
 }
 
+/** Strengths of the same engine are chosen in its window; here it appears once, with its middle strength. */
+function perFamily(engines: EngineInfo[]) {
+  return [...new Set(engines.map((e) => e.family))].flatMap((family) => {
+    const all = engines.filter((e) => e.family === family);
+    const engine = all[Math.floor(all.length / 2)];
+    return engine ? [{ engine, name: all.length > 1 ? engine.name.replace(/\s\d+$/, "") : engine.name }] : [];
+  });
+}
+
 function AddWindow() {
   const { t } = useI18n();
   const engines = useEngines().data ?? [];
@@ -234,20 +246,18 @@ function AddWindow() {
         </Button>
       }
     >
-      <MenuGroup label={t("workspace.engines")}>
-        <div className="max-h-56 overflow-auto">
-          {engines.map((e) => (
-            <MenuItem key={e.id} onClick={() => addEngine(e)}>
-              <Chip kind={e.family} />
-              {e.name}
-            </MenuItem>
-          ))}
-        </div>
-      </MenuGroup>
       <MenuGroup label={t("workspace.windows")}>
         {addable.map((kind) => (
           <MenuItem key={kind} onClick={() => addWindow(kind)}>
             {t(`workspace.kind.${kind}` as Key)}
+          </MenuItem>
+        ))}
+      </MenuGroup>
+      <MenuGroup label={t("workspace.engines")}>
+        {perFamily(engines).map(({ engine, name }) => (
+          <MenuItem key={engine.id} onClick={() => addEngine(engine)}>
+            <Chip kind={engine.family} />
+            {name}
           </MenuItem>
         ))}
       </MenuGroup>
@@ -282,7 +292,7 @@ function Status() {
 export function Bar() {
   const { t, language } = useI18n();
   const theme = session.use((s) => s.theme);
-  const edited = session.use((s) => !!s.layouts.find((l) => l.id === s.active)?.edited);
+  const files = session.use((s) => s.files.open);
   const page = view.use((s) => s.page);
   const dragging = view.use((s) => !!s.dragging);
   const board = () => state.get().active;
@@ -297,10 +307,21 @@ export function Bar() {
       >
         <Lockup />
       </button>
+      <Button
+        variant="plainBar"
+        size="icon"
+        aria-pressed={files && page === "workspace"}
+        aria-label={t("palette.files")}
+        title={`${t("palette.files")} (${hintOf("files")})`}
+        onClick={() => (page === "workspace" ? setFiles({ open: !files }) : (view.set({ page: "workspace" }), setFiles({ open: true })))}
+      >
+        <PanelLeft />
+      </Button>
       <div className="flex">
         <Menu trigger={menu(t("workspace.file"))}>
           <MenuItem onClick={() => openDialog({ type: "import" })}>{t("workspace.import")}</MenuItem>
           <MenuItem onClick={() => openDialog({ type: "account" })}>{t("workspace.account")}</MenuItem>
+          <MenuItem onClick={() => openDialog({ type: "me" })}>{t("workspace.me")}</MenuItem>
           <MenuItem onClick={() => openDialog({ type: "database" })}>{t("workspace.newDatabase")}</MenuItem>
           <MenuItem onClick={() => void exportMine()}>{t("workspace.exportMine")}</MenuItem>
         </Menu>
@@ -343,11 +364,6 @@ export function Bar() {
       ) : (
         <div className="flex shrink-0 items-center gap-2">
           <Status />
-          {edited && page === "workspace" && (
-            <Button variant="bar" className="max-xl:hidden" onClick={saveLayout}>
-              {t("workspace.saveLayout")}
-            </Button>
-          )}
           <Button data-tour="search" variant="bar" onClick={() => showOverlay("palette")} aria-label={t("workspace.search")} title={t("workspace.search")}>
             <Search />
             <span className="text-[11px] opacity-75">{hintOf("palette")}</span>

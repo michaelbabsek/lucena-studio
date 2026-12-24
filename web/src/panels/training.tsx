@@ -4,12 +4,13 @@ import { cn } from "@/lib/cn";
 import { useRemote } from "@/lib/data";
 import { fail } from "@/lib/actions";
 import { useI18n } from "@/lib/i18n";
+import { useMe } from "@/lib/me";
 import { state } from "@/lib/state";
 import { Button } from "@/ui/button";
 import { Select } from "@/ui/field";
 import { Message, Panel, Toolbar } from "./shared";
 import { type Deck, type DeckQuery, type Phase, type Progress, type Theme, search, startSearch, stopSearch, training, watchSearch } from "./training-api";
-import { remaining } from "./training-logic";
+import { PER_DAY, remaining, shortfall, todayOf } from "./training-logic";
 import { TrainingOverview } from "./training-overview";
 import { TrainingExercise } from "./training-exercise";
 import { TrainingSetup } from "./training-setup";
@@ -23,15 +24,22 @@ export default function TrainingPanel({ params, update }: PanelProps) {
   const view = options.view === "overview" ? "overview" : "practice";
   const set = (change: Record<string, string | number>) => update({ options: { ...options, ...change } });
 
+  const me = useMe();
   const [focus, setFocus] = useState<Phase | Theme>();
   const [setup, setSetup] = useState(false);
   const revision = state.use((s) => s.revision);
   const finished = search.use((s) => s.finished);
   const progress = search.use((s) => s.progress);
+  const done = search.use((s) => s.done);
+  /** More new exercises than planned for the day, until the user does something else. */
+  const [more, setMore] = useState(false);
+  useEffect(() => setMore(false), [deck, threshold, view, focus]);
   // Counts answered exercises, so that the numbers above follow.
   const [answered, setAnswered] = useState(0);
   const query: DeckQuery = { deck, threshold };
   const overview = useRemote(`${deck} ${threshold} ${revision} ${finished} ${answered}`, (signal) => training.overview(query, signal));
+  // With no threshold the server counts every mistake it has stored.
+  const all = useRemote(done || view === "overview" ? `${deck} ${revision} ${finished} ${answered}` : null, (signal) => training.overview({ deck, threshold: 0 }, signal));
   useEffect(() => void watchSearch().catch(fail), []);
 
   const begin = (from: Deck, games: number) => {
@@ -46,14 +54,22 @@ export default function TrainingPanel({ params, update }: PanelProps) {
 
   const data = overview.data;
   const running = progress?.running ?? false;
-  const today = data ? data.due + data.fresh : 0;
+  // The number on the button and the one above the exercise are the same one.
+  const left = data ? todayOf(data, more && view === "practice") : 0;
+  const less = data && shortfall(data, all.data?.exercises);
+  const why = [
+    less?.small && t(less.small === 1 ? "training.why.small.one" : "training.why.small.many", { count: less.small }),
+    less?.daily && t("training.why.daily", { count: PER_DAY }),
+  ]
+    .filter(Boolean)
+    .join(" ");
   return (
     <Panel>
       <Toolbar>
         <div role="group" aria-label={t("training.view")} className="flex gap-1">
           <Button variant={view === "practice" && !setup ? "default" : "ghost"} aria-pressed={view === "practice" && !setup} onClick={() => { setSetup(false); practise(); }}>
             {t("training.practice")}
-            {today > 0 && <span className="opacity-75">{num(today)}</span>}
+            {left > 0 && !(focus && view === "practice") && <span className="opacity-75">{num(left)}</span>}
           </Button>
           <Button variant={view === "overview" && !setup ? "default" : "ghost"} aria-pressed={view === "overview" && !setup} onClick={() => { setSetup(false); set({ view: "overview" }); }}>
             {t("training.overview")}
@@ -64,7 +80,23 @@ export default function TrainingPanel({ params, update }: PanelProps) {
           <option value="classics">{t("training.classics")}</option>
         </Select>
       </Toolbar>
-      {progress && (running || progress.message) && <SearchBar progress={progress} />}
+      {progress && (running || progress.message) ? (
+        <SearchBar progress={progress} />
+      ) : (
+        done && progress && data && all.data && (
+          <div role="status" className="flex items-start gap-2 border-b border-border px-2.5 py-1.5">
+            <p className="min-w-0 flex-1 text-pretty">
+              <b className="font-semibold">
+                {t("training.finished")} {t(progress.found === 1 ? "training.found.one" : "training.found.many", { count: progress.found })}.
+              </b>{" "}
+              {t(data.exercises === 1 ? "training.total.one" : "training.total.many", { count: data.exercises, today: todayOf(data) })} <span className="text-muted-foreground">{why}</span>
+            </p>
+            <Button variant="ghost" size="icon" aria-label={t("common.close")} onClick={() => search.set({ done: false })}>
+              <X />
+            </Button>
+          </div>
+        )
+      )}
       {overview.error ? (
         <Message action={{ label: t("common.retry"), run: overview.reload }}>{t("common.failed", { reason: overview.error.message })}</Message>
       ) : !data ? (
@@ -77,12 +109,12 @@ export default function TrainingPanel({ params, update }: PanelProps) {
               {t("training.back")}
             </Button>
           )}
-          <TrainingSetup key={`${deck} ${data.names.join()}`} deck={deck} data={data} running={running} onStart={begin} onSaved={overview.reload} />
+          <TrainingSetup key={`${deck} ${data.names.join()}`} deck={deck} data={data} running={running} onStart={begin} />
         </>
       ) : view === "overview" ? (
-        <TrainingOverview data={data} deck={deck} threshold={threshold} running={running} onThreshold={(n) => set({ threshold: n })} onPractise={practise} onSearch={() => setSetup(true)} />
+        <TrainingOverview data={data} deck={deck} threshold={threshold} running={running} why={done ? "" : why} onThreshold={(n) => set({ threshold: n })} onPractise={practise} onSearch={() => setSetup(true)} />
       ) : (
-        <Practice key={`${deck} ${threshold} ${focus ?? ""}`} query={{ ...query, focus }} onAnswered={() => setAnswered((n) => n + 1)} onFocus={setFocus} onOverview={() => set({ view: "overview" })} nextDue={data.nextDue === null ? null : data.nextDue - data.today} waiting={data.waiting} running={running} finished={finished} />
+        <Practice key={`${deck} ${threshold} ${focus ?? ""} ${me.join()}`} query={{ ...query, focus, more }} left={focus ? undefined : left} onMore={() => setMore(true)} onAnswered={() => setAnswered((n) => n + 1)} onFocus={setFocus} onOverview={() => set({ view: "overview" })} nextDue={data.nextDue === null ? null : data.nextDue - data.today} waiting={data.waiting} running={running} finished={finished} />
       )}
     </Panel>
   );
@@ -122,6 +154,9 @@ function SearchBar({ progress }: { progress: Progress }) {
 
 interface PracticeProps {
   query: DeckQuery;
+  /** Missing for a group, whose number only comes with the exercise. */
+  left: number | undefined;
+  onMore: () => void;
   onAnswered: () => void;
   onFocus: (focus: undefined) => void;
   onOverview: () => void;
@@ -132,10 +167,10 @@ interface PracticeProps {
   finished: number;
 }
 
-function Practice({ query, onAnswered, onFocus, onOverview, nextDue, waiting, running, finished }: PracticeProps) {
+function Practice({ query, left, onMore, onAnswered, onFocus, onOverview, nextDue, waiting, running, finished }: PracticeProps) {
   const { t } = useI18n();
-  const [step, setStep] = useState<{ round: number; skip?: number; more?: boolean }>({ round: 0 });
-  const next = useRemote(`${step.round}`, async (signal) => ({ ...(await training.next({ ...query, skip: step.skip, more: step.more }, signal)), round: step.round }));
+  const [step, setStep] = useState<{ round: number; skip?: number }>({ round: 0 });
+  const next = useRemote(`${step.round} ${query.more}`, async (signal) => ({ ...(await training.next({ ...query, skip: step.skip }, signal)), round: step.round }));
   const exercise = next.data?.exercise;
   const empty = next.data !== undefined && !exercise;
   // A running search may have added the first exercise.
@@ -156,7 +191,7 @@ function Practice({ query, onAnswered, onFocus, onOverview, nextDue, waiting, ru
         </p>
         <div className="mt-1 flex flex-wrap justify-center gap-2">
           {waiting > 0 && (
-            <Button variant="default" onClick={() => setStep((s) => ({ round: s.round + 1, more: true }))}>
+            <Button variant="default" onClick={onMore}>
               {t("training.more")}
             </Button>
           )}
@@ -170,11 +205,11 @@ function Practice({ query, onAnswered, onFocus, onOverview, nextDue, waiting, ru
       key={`${exercise.id} ${next.data.round}`}
       exercise={exercise}
       own={query.deck === "mine"}
-      left={next.data.left}
+      left={left ?? next.data.left}
       focus={query.focus as Phase | Theme | undefined}
       onFocusEnd={() => onFocus(undefined)}
       onAnswered={onAnswered}
-      onNext={() => setStep((s) => ({ ...s, round: s.round + 1, skip: exercise.id }))}
+      onNext={() => setStep((s) => ({ round: s.round + 1, skip: exercise.id }))}
       className={cn(next.loading && "pointer-events-none")}
     />
   );

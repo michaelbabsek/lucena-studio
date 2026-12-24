@@ -1,10 +1,11 @@
 import type { ReactNode } from "react";
 import { useI18n } from "@/lib/i18n";
+import { useMe } from "@/lib/me";
 import { cn } from "@/lib/cn";
 import { Button } from "@/ui/button";
 import { Select } from "@/ui/field";
 import { type Deck, type Overview, PHASES, type Phase, THEMES, type Theme } from "./training-api";
-import { type Cell, calendar, dayToIso } from "./training-logic";
+import { type Cell, calendar, dayToIso, todayOf } from "./training-logic";
 
 const THRESHOLDS = [10, 15, 20, 30] as const;
 /** Days until the next review per box, as on the server. */
@@ -16,24 +17,28 @@ interface Props {
   deck: Deck;
   threshold: number;
   running: boolean;
+  /** Says why there are fewer exercises than mistakes. */
+  why: string;
   onThreshold: (threshold: number) => void;
   onPractise: (focus?: Phase | Theme) => void;
   onSearch: () => void;
 }
 
-export function TrainingOverview({ data, deck, threshold, running, onThreshold, onPractise, onSearch }: Props) {
+export function TrainingOverview({ data, deck, threshold, running, why, onThreshold, onPractise, onSearch }: Props) {
   const { t, num } = useI18n();
-  const today = data.due + data.fresh;
+  const me = useMe();
+  const today = todayOf(data);
   return (
     <div className="min-h-0 flex-1 overflow-auto">
       <div className="mx-auto grid max-w-[880px] gap-6 p-4">
         <div className="flex flex-wrap items-end gap-x-8 gap-y-4">
           <Figure value={num(today)} label={t("training.dueToday")} note={t("training.dueSplit", { due: data.due, fresh: data.fresh })} />
-          <Figure value={num(data.learned)} label={t("training.learned")} note={t("training.ofExercises", { count: data.exercises })} />
+          <Figure value={num(data.learned)} label={t("training.learned")} note={t(data.exercises === 1 ? "training.ofExercises.one" : "training.ofExercises", { count: data.exercises })} />
           <Figure value={num(data.streak)} label={t(data.streak === 1 ? "training.streak.one" : "training.streak.many")} note={t("training.streakNote")} />
           <Button size="large" variant="default" className="@lg:ml-auto" disabled={today === 0} onClick={() => onPractise()}>
             {t("training.practiseNow")}
           </Button>
+          {why && <p className="w-full text-pretty text-muted-foreground">{why}</p>}
         </div>
 
         <div className="grid gap-6 @xl:grid-cols-2 @xl:gap-8">
@@ -58,7 +63,7 @@ export function TrainingOverview({ data, deck, threshold, running, onThreshold, 
                 </label>
                 <p className="text-muted-foreground">
                   {data.searched >= data.games ? t("training.allSearched", { games: data.games }) : t("training.searched", { count: data.searched, games: data.games })}
-                  {deck === "mine" && data.names.length > 0 && ` ${t("training.playingAs", { names: data.names.join(" · ") })}`}
+                  {deck === "mine" && me.length > 0 && ` ${t("training.playingAs", { names: me.join(" · ") })}`}
                 </p>
                 {deck === "mine" && (
                   <Button disabled={running} onClick={onSearch}>

@@ -6,8 +6,8 @@ import { panels } from "@/panels/registry";
 import { Message } from "@/panels/shared";
 import type { PanelParams } from "@/panels/types";
 import { Button } from "@/ui/button";
-import { addWindow, runWaiting, setDock, view } from "./dock";
-import { applyLayout, applyTheme, layoutChanged, session } from "./session";
+import { addWindow, boardClosed, boardInFront, countBoards, runWaiting, setDock, view } from "./dock";
+import { applyLayout, applyTheme, isApplying, layoutChanged, session } from "./session";
 import { onKey } from "./shortcuts";
 import { GroupActions, Tab } from "./tab";
 
@@ -144,7 +144,12 @@ export function Workspace() {
     setDock(api);
     applyLayout();
     runWaiting();
-    api.onDidLayoutChange(layoutChanged);
+    api.onDidLayoutChange(() => {
+      countBoards();
+      layoutChanged();
+    });
+    api.onDidActivePanelChange(({ panel }) => !isApplying() && boardInFront(panel));
+    api.onDidRemovePanel((panel) => !isApplying() && boardClosed(panel));
     watchPopouts(api);
     api.onWillDragPanel((e) => followDrag(e.panel));
     api.onWillDragGroup((e) => followDrag(e.group));

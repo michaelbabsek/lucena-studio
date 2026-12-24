@@ -9,7 +9,7 @@ import type { PanelParams } from "@/panels/types";
 import { cn } from "@/lib/cn";
 import { Chip } from "@/ui/chip";
 import { Menu, MenuButtons, MenuGroup, MenuItem } from "@/ui/menu";
-import { detach, dockAtEdge, float, getDock } from "./dock";
+import { detach, dockAtEdge, float, getDock, view } from "./dock";
 
 const surname = (name: string) => name.split(",")[0] ?? name;
 
@@ -35,6 +35,7 @@ export function Tab({ api, params }: IDockviewPanelHeaderProps) {
   const { t } = useI18n();
   const engines = useEngines().data;
   const title = useTitle(p);
+  const numbered = view.use((s) => s.numbered);
   const [active, setActive] = useState(api.isActive || api.isVisible);
   useEffect(() => {
     const visible = api.onDidVisibilityChange((e) => setActive(e.isVisible));
@@ -50,7 +51,7 @@ export function Tab({ api, params }: IDockviewPanelHeaderProps) {
         if (e.button === 1) api.close();
       }}
     >
-      {p.board !== undefined && (
+      {numbered && p.board !== undefined && (
         <span className="grid size-[18px] shrink-0 place-items-center rounded-[5px] bg-tag text-[11px] font-bold text-tag-foreground">
           <span className="sr-only">{t("common.board", { number: "" })}</span>
           {p.board}

@@ -66,7 +66,7 @@ describe("accounts", () => {
     vi.spyOn(api, "setting").mockResolvedValue(saved);
     vi.spyOn(api, "job").mockResolvedValue(result());
     vi.spyOn(api, "startImport").mockResolvedValue({ job: 1 });
-    vi.spyOn(api, "collections").mockResolvedValue([{ id: 7, name: "Chess.com: Anna", parent: null, games: 1 }]);
+    vi.spyOn(api, "collections").mockResolvedValue([{ sample: false, id: 7, name: "Chess.com: Anna", parent: null, games: 1 }]);
     return { create: vi.spyOn(api, "createCollection").mockResolvedValue({ id: 9 }), save: vi.spyOn(api, "saveSetting").mockResolvedValue(new Response()) };
   };
   const idle = () => vi.waitFor(() => expect(accounts.get().running).toEqual({}), 5000);
@@ -117,7 +117,7 @@ describe("accounts", () => {
 
 describe("helpers", () => {
   it("nests databases and compares names without case", () => {
-    const list = [{ id: 1, name: "A", parent: null, games: 0 }, { id: 2, name: "B", parent: null, games: 0 }, { id: 3, name: "A1", parent: 1, games: 0 }];
+    const list = [{ sample: false, id: 1, name: "A", parent: null, games: 0 }, { sample: false, id: 2, name: "B", parent: null, games: 0 }, { sample: false, id: 3, name: "A1", parent: 1, games: 0 }];
     expect(nested(list).map((c) => [c.id, c.depth])).toEqual([[1, 0], [3, 1], [2, 0]]);
     expect([taken(list, " a "), taken(list, "a", 1), taken(list, "C")]).toEqual([true, false, false]);
   });

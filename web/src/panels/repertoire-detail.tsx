@@ -133,7 +133,7 @@ export function Detail({ gap, query, name, busy, onAnswer, onBack }: Props) {
               {t("repertoire.dismiss")}
             </Button>
           </div>
-          <Games gap={gap} query={query} examples={explorer.data?.games} />
+          <Games gap={gap} query={query} name={name} examples={explorer.data?.games} />
         </div>
       </div>
     </div>
@@ -141,10 +141,10 @@ export function Detail({ gap, query, name, busy, onAnswer, onBack }: Props) {
 }
 
 /** Own games with the position, or examples from the reference if there are none. */
-function Games({ gap, query, examples }: { gap: Gap; query: Query; examples?: Explorer["games"] }) {
+function Games({ gap, query, name, examples }: { gap: Gap; query: Query; name?: string; examples?: Explorer["games"] }) {
   const { t, date } = useI18n();
   const { source, collection, player, color, reference } = query;
-  const filter = { fen: gap.fen, collection, player: player.split(";")[0]?.trim(), color };
+  const filter = { fen: gap.fen, collection, player, color };
   const own = useRemote(gap.games ? JSON.stringify([source, filter]) : null, (signal) =>
     api.games({ source, filter, sort: "date", descending: true, limit: 8, offset: 0 }, signal),
   );
@@ -152,7 +152,7 @@ function Games({ gap, query, examples }: { gap: Gap; query: Query; examples?: Ex
   if (!games?.length) return null;
   return (
     <section className="mt-1">
-      <h4 className="heading border-b border-border pb-1">{t(gap.games ? "repertoire.ownGames" : "repertoire.exampleGames")}</h4>
+      <h4 className="heading border-b border-border pb-1">{!gap.games ? t("repertoire.exampleGames") : name ? t("repertoire.ownGames.other", { name }) : t("repertoire.ownGames.you")}</h4>
       <ul>
         {games.map((g) => (
           <li key={g.id} className="border-b border-border">

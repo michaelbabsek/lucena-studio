@@ -1,9 +1,9 @@
 import type { ReactNode } from "react";
 import { cn } from "@/lib/cn";
 import { useI18n } from "@/lib/i18n";
-import { state } from "@/lib/state";
 import { Button } from "@/ui/button";
 import { Select } from "@/ui/field";
+import { shownBoards, view } from "@/workspace/dock";
 
 /** Outer frame of every window: a column whose middle part scrolls. */
 export function Panel({ className, children }: { className?: string; children: ReactNode }) {
@@ -18,11 +18,12 @@ export function Footer({ className, children }: { className?: string; children: 
   return <div className={cn("flex min-h-9 shrink-0 items-center gap-2 border-t border-border px-2.5 py-1.5 text-muted-foreground", className)}>{children}</div>;
 }
 
-/** Chooses the linked board. Belongs at the right end of the toolbar. */
+/** Chooses the linked board, as soon as there is a choice. Belongs at the right end of the toolbar. */
 export function BoardSelect({ value, onChange }: { value: number; onChange: (board: number) => void }) {
   const { t } = useI18n();
-  const boards = state.use((s) => s.boards);
-  const numbers = [...new Set([...Object.keys(boards).map(Number), value])].sort((a, b) => a - b);
+  const numbered = view.use((s) => s.numbered);
+  if (!numbered) return <span className="ml-auto" />;
+  const numbers = [...new Set([...shownBoards(), value])].sort((a, b) => a - b);
   return (
     <Select className="ml-auto" aria-label={t("common.boardOf")} value={value} onChange={(e) => onChange(Number(e.target.value))}>
       {numbers.map((n) => (

@@ -7,7 +7,7 @@
   "report.depthOption": "Tiefe {depth}",
   "report.symbols": "Symbole eintragen",
   "report.symbolsHint": "Schreibt ?!, ? und ?? in die Notation. Deine eigenen Symbole bleiben.",
-  "report.symbolsAdded": "{count} Symbole in die Notation eingetragen.",
+  "report.symbolsAdded": "Neue Symbole in der Notation: {count}.",
   "report.symbolsNone": "In der Notation stehen schon alle Symbole.",
   "report.intro": "Stockfish bewertet jede Stellung dieser Partie und zeigt, wo sie entschieden wurde.",
   "report.empty": "Öffne auf Brett {board} eine Partie oder spiele ein paar Züge. Dann zeigt der Bericht, wo sie entschieden wurde.",

@@ -29,7 +29,7 @@ interface Props {
 }
 
 export function EventDetail({ source, event, tab, onTab, onOpen, onBack }: Props) {
-  const { t, language } = useI18n();
+  const { t, language, date } = useI18n();
   const games = useGames();
   const [ref, width] = useWidth();
   const revision = state.use((s) => s.revision);
@@ -73,10 +73,10 @@ export function EventDetail({ source, event, tab, onTab, onOpen, onBack }: Props
     openPanel("games");
   };
   const facts = [
-    dateRange(summary.from, summary.to, language),
+    dateRange(summary.from, summary.to, { language, date }),
     summary.games > 1 && t(`events.kind.${summary.kind}`),
     games(summary.games),
-    t("events.players", { count: summary.players }),
+    summary.players === 1 ? t("events.players.one") : t("events.players", { count: summary.players }),
     summary.averageElo !== null && t("events.average", { elo: String(summary.averageElo) }),
     !narrow && detail.timeControl && detail.timeControl.length < 24 && detail.timeControl,
   ].filter(Boolean);
@@ -159,6 +159,7 @@ export function EventDetail({ source, event, tab, onTab, onOpen, onBack }: Props
 /** Says what the table is worth: which games are missing and what does not count. */
 function Note({ detail, source, clamp }: { detail: Detail; source: string; clamp: boolean }) {
   const { t } = useI18n();
+  const games = useGames();
   const [open, setOpen] = useState(false);
   const { summary, standings, expectedRounds: rounds, missingGames: missing } = detail;
   const extra = detail.rounds.filter((r) => r.extra).reduce((n, r) => n + r.games.length, 0);
@@ -167,7 +168,7 @@ function Note({ detail, source, clamp }: { detail: Detail; source: string; clamp
   if (summary.kind === "team") parts.push(t("events.teamNote"));
   else if (summary.kind === "knockout") parts.push(t("events.knockoutNote"));
   else if (summary.kind === "arena") parts.push(t("events.arenaNote"));
-  else if (summary.kind === "match") parts.push(t("events.matchNote", { count: summary.games }));
+  else if (summary.kind === "match") parts.push(t("events.matchNote", { games: games(summary.games) }));
   else if (summary.complete) parts.push(t(summary.kind === "swiss" ? "events.afterRound" : "events.complete", { rounds }));
   else if (summary.kind === "roundRobin") parts.push(missing > 0 ? t("events.missing", { missing }) : t("events.hiddenPlayers", { rounds }));
   else parts.push(t("events.excerptNote", { full: standings.filter((s) => s.missing === 0).length, players: standings.length, rounds }));

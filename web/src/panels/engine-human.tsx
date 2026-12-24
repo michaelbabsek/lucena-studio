@@ -48,7 +48,7 @@ export function StrengthSelect({ engines, value, onChange }: StrengthProps) {
   );
 }
 
-const row = "grid h-7 shrink-0 grid-cols-[minmax(72px,1fr)_66px_minmax(0,2.4fr)] items-center gap-3 border-b border-border px-2.5";
+const row = "grid h-7 shrink-0 grid-cols-[minmax(100px,1fr)_56px_minmax(0,2.4fr)] items-center whitespace-nowrap gap-3 border-b border-border px-2.5";
 
 /** What people of this strength play here, compared with Stockfish's choice when a window of the same board knows it. */
 export function HumanMoves({ fen, chances, count, rows, best }: { fen: string; chances: Chance[]; count: number; rows: number; best: string | null }) {

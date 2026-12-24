@@ -15,6 +15,11 @@ export interface Versus {
   swapped: boolean;
 }
 
+export function useGames() {
+  const { t } = useI18n();
+  return (count: number) => (count === 1 ? t("atlas.oneGame") : t("common.total", { count }));
+}
+
 /** White wins, draws and black wins as one bar with percentages. */
 export function ResultBar({ results, className }: { results: Cell["results"]; className?: string }) {
   const { t, percent } = useI18n();
@@ -81,10 +86,11 @@ function Position({ start, moves, flipped }: Shown) {
 
 function Numbers({ cell, results, versus, explain }: Shown & { explain?: boolean }) {
   const { t, percent } = useI18n();
+  const games = useGames();
   if (!versus || !cell)
     return (
       <>
-        <Row label={t("common.total", { count: results[0] + results[1] + results[2] })}>{cell && share(cell.share)}</Row>
+        <Row label={games(results[0] + results[1] + results[2])}>{cell && share(cell.share)}</Row>
         <ResultBar results={results} />
       </>
     );

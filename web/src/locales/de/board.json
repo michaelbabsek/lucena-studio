@@ -105,8 +105,8 @@
   "board.saving.event": "Turnier",
   "board.saving.round": "Runde",
   "board.saving.site": "Ort",
-  "board.saving.collection": "Sammlung",
-  "board.saving.copyCollection": "Sammlung für eine neue Partie",
-  "board.saving.newCollection": "Neue Sammlung…",
-  "board.saving.newName": "Name der Sammlung"
+  "board.saving.collection": "Ordner",
+  "board.saving.copyCollection": "Ordner für eine neue Partie",
+  "board.saving.newCollection": "Neuer Ordner…",
+  "board.saving.newName": "Name des Ordners"
 }

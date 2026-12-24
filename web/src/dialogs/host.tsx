@@ -5,6 +5,7 @@ import DeleteDatabaseDialog from "./deleteDatabase";
 import DeleteGamesDialog from "./deleteGames";
 import ImportDialog from "./import";
 import JobDialog from "./job";
+import MeDialog from "./me";
 import RenameDialog from "./rename";
 import SaveDialog from "./save";
 import SetupDialog from "./setup";
@@ -19,6 +20,8 @@ export function DialogHost() {
       return <ImportDialog files={dialog.files} />;
     case "account":
       return <AccountDialog />;
+    case "me":
+      return <MeDialog />;
     case "database":
       return <DatabaseDialog />;
     case "setup":

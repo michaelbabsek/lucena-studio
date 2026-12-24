@@ -7,11 +7,14 @@
 | `server/core/`        | `lucena-core`: chess helpers, PGN, SQLite storage, and the `lucena-index` builder    |
 | `server/src/`         | axum server: `api.rs` (router, errors), `engine.rs` (UCI), one module per feature    |
 | `web/src/panels/`     | One file per window kind; `types.ts` is the contract, `registry.ts` the list         |
-| `web/src/workspace/`  | Docking, menu bar, layouts, session                                                  |
+| `web/src/workspace/`  | Docking, menu bar, layouts, session, and the file explorer beside the windows        |
 | `web/src/lib/`        | State, game tree, server and online access, translations                             |
 | `web/src/locales/`    | `en/` and `de/`, one JSON file per area                                              |
 | `web/e2e/`            | Playwright tests against the real program                                            |
-| `nix/`                | Data downloads and reference databases, fonts, web build                             |
+| `data/`               | Pinned downloads and the engine list, read by Nix and by `scripts/data.mjs`          |
+| `desktop/macos/`      | Native shell (Objective-C), bundle and disk image tools, self test                   |
+| `scripts/`            | Build and start without Nix                                                          |
+| `nix/`                | Data and reference databases, fonts, web build, Mac app, nix-darwin module           |
 
 ## Rules for changes
 
@@ -21,9 +24,13 @@
   and licences in `THIRD_PARTY.md`; `server/deny.toml` lists the allowed crate licences.
 - **Before a commit:** in `server/` `cargo fmt --all`, `cargo clippy --workspace --all-targets -- -D warnings`,
   `cargo test --workspace`; in `web/` `pnpm typecheck` and `pnpm test`; then `nix flake check`, and `nix run .#e2e`
-  for visible changes.
+  for visible changes. After changes to `desktop/` or `nix/macos.nix` also `nix run .#mac-checks` and the self test of
+  the app, in a virtual machine (`docs/releasing.md`).
+- **Both ways stay equal.** What Nix builds, `scripts/` builds as well. Downloads and engines belong in `data/`, not
+  in Nix or script code. The scripts name missing tools and never install anything.
 - **Translations stay complete.** Every visible text goes through `t("area.key")`; `en` and `de` have the same keys
-  and placeholders (`lib/i18n.test.ts` checks it). German addresses the user with "du".
+  and placeholders (`lib/i18n.test.ts` checks it, `check_bundle.py` does for the menus of the Mac app). German
+  addresses the user with "du".
 - **Colours are not tuned by eye.** The `--data-*` colours in `styles.css` were computed to stay apart in light and
   dark mode, also with colour vision deficiency. Recompute and verify if one has to change. Status is never shown by
   colour alone.
@@ -34,6 +41,21 @@
 - **SQL** uses bound values only. No `unwrap` outside tests; `unsafe` is forbidden.
 - **Windows** use no portal popups (menu, dialog, tooltip), because a window may live in its own browser window:
   use native `<select>`, `title` or expand inside the window.
+
+## How the interface works
+
+Keep to these rules, so that every window behaves the same:
+
+- **One way to open something:** `openGame`, `openPgn`, `openPosition` and `newGame` in `lib/actions.ts` put it on the
+  current board. They never replace unsaved moves and never touch a game against an engine. Do not call `boards.load`
+  for this.
+- **Boards as tabs of one place share the windows around them;** whichever board is in front, those windows follow it
+  (`boardInFront` in `workspace/dock.ts`). Boards side by side keep their own windows, and only then numbers appear.
+- **The user's names** come from `lib/me.ts` only. The user's own games are shown as "me against someone"
+  (`panels/games-view.tsx`), and `Filter.me` tells the server whose side is meant.
+- **One word for one thing:** "My games", folder (the user's), database (public ones), save, "Moves played".
+- **Supplied layouts** are in `workspace/templates.ts`. Raise `VERSION` in `workspace/session.ts` when they change;
+  layouts the user has saved stay as they are.
 
 ## Database migrations
 
@@ -56,13 +78,15 @@ reference databases share the schema and are rebuilt by Nix when `server/core` c
 
 ## Add a data source
 
-Add the download with its hash in `nix/data.nix`, build a database with `reference { id, name, files, minElo,
-maxPly }`, expose it in `flake.nix` and add it to `references` there. Source, licence and changes made to the data go
-into `THIRD_PARTY.md`.
+Add an entry with `id`, `name`, `minElo`, `maxPly` and its files with hashes to `references` in `data/sources.json`.
+Expose it in `flake.nix` and add it there to `references` of the default package and of `macos`. Source, licence and
+changes made to the data go into `THIRD_PARTY.md`.
 
 ## Add an engine
 
-Add an entry to `engines` in `nix/data.nix` (fields as in the README). Network files are fetched with a hash. Record
+Add an entry to `data/engines.json` (fields as in the README). `{stockfish}`, `{lc0}` and `{networks}` are filled in
+by `nix/data.nix`, `scripts/data.mjs` and `desktop/macos/bundle.py`; a new program needs its place in all three.
+Network files go to `networks` in `data/sources.json`. Record
 the licence of engine and network in `THIRD_PARTY.md`. A new `family` also needs a `--data-*` colour, verified as
 described above.
 
@@ -70,7 +94,7 @@ described above.
 
 - **`pnpmDeps.hash`** (after any change to `web/pnpm-lock.yaml`): set `hash = "";` in `nix/web.nix`, run
   `nix build --no-link .#web`, and copy the hash reported as `got:`.
-- **Broadcast months:** add the month to `broadcastMonths` in `nix/data.nix`. Take the SHA-256 from
+- **Broadcast months:** add the month to the files of `broadcasts` in `data/sources.json`. Take the SHA-256 from
   <https://database.lichess.org/broadcast/sha256sums.txt> and convert it with
   `nix hash convert --hash-algo sha256 --to sri <hex>`. Lichess sometimes regenerates old months; the same list has
   the new hash. When the year changes, update the database name, the README and `THIRD_PARTY.md`.

@@ -33,4 +33,4 @@ export const panels: Record<PanelKind, FunctionComponent<PanelProps>> = {
 };
 
 /** Order in the "Add window" menu. Engines have their own group there. */
-export const addable: PanelKind[] = ["board", "notation", "explorer", "games", "library", "report", "training", "repertoire", "levels", "players", "events", "atlas", "play"];
+export const addable: PanelKind[] = ["board", "notation", "explorer", "games", "report", "training", "repertoire", "levels", "players", "events", "atlas", "play"];

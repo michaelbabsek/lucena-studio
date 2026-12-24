@@ -15,6 +15,7 @@ interface Props {
   exercise: Exercise;
   /** The user's own mistake, or one from a demo game. */
   own: boolean;
+  /** Exercises left for this session, including one that is not solved yet. */
   left: number;
   focus?: Phase | Theme;
   onFocusEnd: () => void;
@@ -102,7 +103,7 @@ export function TrainingExercise({ exercise: e, own, left, focus, onFocusEnd, on
         </div>
         <div className="flex w-full min-w-0 max-w-[520px] flex-col gap-3 @2xl:min-h-full">
           <div className="flex min-h-6 items-center gap-2 text-muted-foreground">
-            <span>{t(left === 1 ? "training.left.one" : "training.left.many", { count: left })}</span>
+            <span>{t(left === 0 ? "training.doneTitle" : left === 1 ? "training.left.one" : "training.left.many", { count: left })}</span>
             {focus && (
               <Button size="small" onClick={onFocusEnd} title={t("training.focusEnd")}>
                 {t(`training.group.${focus}`)}

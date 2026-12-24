@@ -15,5 +15,6 @@
   "common.games": "Games",
   "common.board": "Board {number}",
   "common.boardOf": "Linked board",
-  "common.total": "{count} games"
+  "common.total": "{count} games",
+  "common.keptBoard": "Your unsaved moves stay on their board. The game opened on a new one."
 }

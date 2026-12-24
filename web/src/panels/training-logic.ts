@@ -1,7 +1,7 @@
 // Pure helpers of the training window.
 import { describeLine, emptyTree, fenAt, play } from "@/lib/game";
 import { formatScore } from "@/lib/engine";
-import type { Activity, Score } from "./training-api";
+import type { Activity, Overview, Score } from "./training-api";
 
 export type Grade = "clean" | "helped" | "failed";
 /** 0 none, 1 the piece, 2 the whole move. */
@@ -58,6 +58,18 @@ export function calendar(activity: Activity[], today: number, weeks: number): Ce
     });
   });
 }
+
+type Counts = Pick<Overview, "due" | "fresh" | "waiting">;
+/** What is left for today; with `more` all new exercises count, not only the portion of the day. */
+export const todayOf = (data: Counts, more = false) => data.due + (more ? data.waiting : data.fresh);
+
+/** New exercises per day, as on the server. */
+export const PER_DAY = 10;
+/** Why there is less to solve than mistakes were found: some are below the threshold, some wait for another day. */
+export const shortfall = (data: Counts & Pick<Overview, "exercises">, found: number | undefined) => ({
+  small: Math.max(0, (found ?? data.exercises) - data.exercises),
+  daily: data.waiting > data.fresh,
+});
 
 /** The server counts local days since 1970. */
 export const dayToIso = (day: number) => new Date(day * 86_400_000).toISOString().slice(0, 10);

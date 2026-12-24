@@ -42,11 +42,14 @@
   "palette.tourNext": "Next",
   "palette.tourDone": "Got it",
   "palette.tourWindowsTitle": "Move every window",
-  "palette.tourWindows": "Drag a window by its tab to another place, or into its own browser window. The number says which board it follows.",
+  "palette.tourWindows": "Drag a window by its tab to another place or into a window of its own. With several boards, a number says which one a window follows.",
   "palette.tourLayoutsTitle": "A layout for every task",
-  "palette.tourLayouts": "Switch between arrangements for analysis, preparation and training. Your changes stay, and you can save them or discard them.",
+  "palette.tourLayouts": "Switch between arrangements for analysis, openings and training. They stay as you leave them.",
   "palette.tourSearchTitle": "Find everything",
   "palette.tourSearch": "{search} finds players, games, openings and commands. You can also paste a FEN there.",
   "palette.tourAddTitle": "Add engines and windows",
-  "palette.tourAdd": "Run several engines side by side, or open a player profile. Press {help} for all shortcuts."
+  "palette.tourAdd": "Run several engines side by side, or open a player profile. Press {help} for all shortcuts.",
+  "palette.files": "Show or hide the files",
+  "palette.tourFilesTitle": "Your games are here",
+  "palette.tourFiles": "Choose a folder above and click a game below. It opens on the current board."
 }

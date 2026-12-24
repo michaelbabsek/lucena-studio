@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calendar, dayToIso, follow, gradeOf, moveName, remaining, scoreText, weekday } from "./training-logic";
+import { calendar, dayToIso, follow, gradeOf, moveName, remaining, scoreText, shortfall, todayOf, weekday } from "./training-logic";
 
 const START = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 
@@ -10,6 +10,14 @@ describe("training", () => {
     expect(gradeOf(0, 1, false)).toBe("helped");
     expect(gradeOf(0, 2, false)).toBe("failed");
     expect(gradeOf(0, 0, true)).toBe("failed");
+  });
+
+  it("counts what is left for today and says what is missing", () => {
+    const data = { due: 7, fresh: 3, waiting: 62, exercises: 69 };
+    expect([todayOf(data), todayOf(data, true)]).toEqual([10, 69]);
+    expect(shortfall(data, 100)).toEqual({ small: 31, daily: true });
+    expect(shortfall({ ...data, waiting: 3 }, 69)).toEqual({ small: 0, daily: false });
+    expect(shortfall(data, undefined).small).toBe(0);
   });
 
   it("follows a line and stops at an illegal move", () => {

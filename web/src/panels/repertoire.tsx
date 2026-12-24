@@ -1,17 +1,17 @@
 import { UserRound } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { fail } from "@/lib/actions";
-import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { useRemote, useSources } from "@/lib/data";
 import { useI18n } from "@/lib/i18n";
+import { saveMe, useMe } from "@/lib/me";
 import { state } from "@/lib/state";
 import { Button } from "@/ui/button";
 import { Chip } from "@/ui/chip";
 import { Select } from "@/ui/field";
 import { San } from "@/ui/san";
 import { Answers } from "./repertoire-answers";
-import { type Answer, type Gap, type Move, type Query, type Reason, type Side, moveLabel, repertoire, shortName } from "./repertoire-data";
+import { type Answer, type Gap, type Move, type Query, type Reason, type Side, moveLabel, namesOf, repertoire, shortName, worthwhile } from "./repertoire-data";
 import { Detail } from "./repertoire-detail";
 import { Coverage, GapFilter, GapList, inVariant, variantId } from "./repertoire-gaps";
 import { type Choice, Setup } from "./repertoire-setup";
@@ -27,20 +27,18 @@ interface Done {
   undo: () => Promise<unknown>;
 }
 
-/** The setting shared with the training window: a list of spellings, or a single name. */
-const names = (value: unknown) => (Array.isArray(value) ? value.filter((n) => typeof n === "string").join("; ") : typeof value === "string" ? value : "");
-
 export default function RepertoirePanel({ params, update }: PanelProps) {
   const { t } = useI18n();
   const options = params.options ?? {};
   const set = (change: Record<string, string | number | boolean>) => update({ options: { ...options, ...change } });
   const text = (key: string, fallback = "") => String(options[key] ?? fallback);
 
-  const setting = useRemote("player", () => api.setting<unknown>("player"));
+  const me = useMe();
   const sources = useSources();
   const color: Side = text("color") === "black" ? "black" : "white";
-  const player = text("player", names(setting.data));
   const source = text("source", "mine");
+  // The user's own games belong to the user. A window from before that was known has its own name.
+  const player = (source === "mine" && me.join("; ")) || text("player");
   const collection = options.collection ? Number(options.collection) : undefined;
   const reference = sources.data?.find((s) => s.id === options.reference)?.id ?? sources.data?.[0]?.id;
   const depth = Number(options.depth ?? 10);
@@ -63,7 +61,7 @@ export default function RepertoirePanel({ params, update }: PanelProps) {
   const report = useRemote(query && JSON.stringify([query, revision]), (signal) => repertoire.gaps(query as Query, signal));
   const answers = useRemote(color, (signal) => repertoire.answers(color, signal));
 
-  const gaps = report.data?.gaps ?? [];
+  const gaps = (report.data?.gaps ?? []).filter(worthwhile);
   const visible = gaps.filter((g) => (!reason || g.reason === reason) && inVariant(g, variant));
   // A closed gap leaves the list, then the next one takes its place.
   const selected = visible.find((g) => g.fen === current?.fen) ?? visible[Math.min(current?.index ?? 0, visible.length - 1)];
@@ -105,18 +103,24 @@ export default function RepertoirePanel({ params, update }: PanelProps) {
     setDone(null);
     set(change);
   };
-  const choose = (c: Choice) => {
-    const { collection: _, ...rest } = options;
+  const choose = async (c: Choice) => {
+    const { collection: _, player: __, ...rest } = options;
+    const mine = c.source === "mine";
+    try {
+      if (mine) await saveMe(namesOf(c.player));
+    } catch (e) {
+      return fail(e);
+    }
     setCurrent(null);
     setVariant("");
     setReason("");
     setDone(null);
     setOpen(false);
     setChoosing(false);
-    update({ options: { ...rest, player: c.player, source: c.source, ...(c.collection === undefined ? {} : { collection: c.collection }) } });
+    update({ options: { ...rest, ...(mine ? {} : { player: c.player }), source: c.source, ...(c.collection === undefined ? {} : { collection: c.collection }) } });
   };
 
-  const settingUp = choosing || (!player && !setting.loading);
+  const settingUp = choosing || !player;
   const max = gaps[0]?.importance ?? 1;
 
   const comparison = (
@@ -146,7 +150,7 @@ export default function RepertoirePanel({ params, update }: PanelProps) {
     }
     if (settingUp) {
       return (
-        <Setup choice={{ source, collection, player }} onChoose={choose}>
+        <Setup key={player} choice={{ source, collection, player }} onChoose={(c) => void choose(c)}>
           <div className="flex flex-wrap gap-2 @2xl:hidden">{comparison}</div>
         </Setup>
       );

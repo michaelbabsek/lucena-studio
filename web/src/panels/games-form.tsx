@@ -5,7 +5,7 @@ import { useI18n } from "@/lib/i18n";
 import { state } from "@/lib/state";
 import { Button } from "@/ui/button";
 import { Checkbox, Input, Select } from "@/ui/field";
-import { type Scope, changeFilter, parseDate, saveFilter, setScope } from "./games-filters";
+import { type Scope, changeFilter, parseDate, saveFilter, setScope, useOwnGames } from "./games-filters";
 
 interface DraftProps extends Omit<ComponentProps<"input">, "value" | "onChange"> {
   value: string;
@@ -61,6 +61,8 @@ interface Props {
 export function FilterForm({ scope, fixed, position, onPosition }: Props) {
   const { t } = useI18n();
   const { filter } = scope;
+  const own = useOwnGames().length > 0;
+  const sided = own || !!filter.player;
   const boards = state.use((s) => s.boards);
   const numbers = Object.keys(boards).map(Number);
   const [name, setName] = useState("");
@@ -83,11 +85,11 @@ export function FilterForm({ scope, fixed, position, onPosition }: Props) {
     </Row>
   );
   const whose = (
-    <Select aria-label={t("games.eloOf")} className="min-w-0 shrink" value={filter.eloOf ?? ""} onChange={(e) => changeFilter({ eloOf: (e.target.value || undefined) as Filter["eloOf"] })}>
-      <option value="">{t("games.eloBoth")}</option>
-      <option value="any">{t("games.eloAny")}</option>
-      {filter.player && <option value="own">{t("games.eloOwn")}</option>}
-      {filter.player && <option value="opponent">{t("games.eloOpponent")}</option>}
+    <Select aria-label={t("games.eloOf")} className="shrink-0" value={filter.eloOf ?? (own ? "opponent" : "")} onChange={(e) => changeFilter({ eloOf: (e.target.value || undefined) as Filter["eloOf"] })}>
+      {!own && <option value="">{t("games.eloBoth")}</option>}
+      {!own && <option value="any">{t("games.eloAny")}</option>}
+      {sided && <option value="own">{t(own ? "games.eloMine" : "games.eloOwn")}</option>}
+      {sided && <option value="opponent">{t("games.eloOpponent")}</option>}
     </Select>
   );
   const save = async () => {
@@ -97,19 +99,19 @@ export function FilterForm({ scope, fixed, position, onPosition }: Props) {
   return (
     <section aria-label={t("games.filter")} className="min-h-0 overflow-y-auto border-b border-border bg-muted/60 px-2.5 py-2.5">
       <div className="grid gap-x-5 gap-y-2 @xl:grid-cols-2 @4xl:grid-cols-3">
-        <Row label={t("games.player")}>
-          <DraftInput aria-label={t("games.player")} placeholder={t("games.playerHint")} value={filter.player ?? ""} onCommit={(player) => changeFilter({ player })} />
-          <Select aria-label={t("games.color")} className="shrink-0" disabled={!filter.player} value={filter.color ?? ""} onChange={(e) => changeFilter({ color: (e.target.value || undefined) as Filter["color"] })}>
+        <Row label={t(own ? "games.opponent" : "games.player")}>
+          <DraftInput aria-label={t(own ? "games.opponent" : "games.player")} placeholder={t("games.playerHint")} value={filter.player ?? ""} onCommit={(player) => changeFilter({ player })} />
+          <Select aria-label={t(own ? "games.myColor" : "games.color")} className="shrink-0" disabled={!sided} value={filter.color ?? ""} onChange={(e) => changeFilter({ color: (e.target.value || undefined) as Filter["color"] })}>
             <option value="">{t("games.bothColors")}</option>
-            <option value="white">{t("common.white")}</option>
-            <option value="black">{t("common.black")}</option>
+            <option value="white">{t(own ? "games.withWhite" : "common.white")}</option>
+            <option value="black">{t(own ? "games.withBlack" : "common.black")}</option>
           </Select>
         </Row>
         <Row label={t("games.result")}>
           <Select aria-label={t("games.result")} className="w-full min-w-0" value={filter.result ?? ""} onChange={(e) => changeFilter({ result: e.target.value })}>
             <option value="">{t("games.anyResult")}</option>
-            {filter.player && <option value="win">{t("games.playerWins")}</option>}
-            {filter.player && <option value="loss">{t("games.playerLoses")}</option>}
+            {sided && <option value="win">{t(own ? "games.won" : "games.playerWins")}</option>}
+            {sided && <option value="loss">{t(own ? "games.lost" : "games.playerLoses")}</option>}
             <option value="1/2-1/2">{t("games.drawn")}</option>
             <option value="1-0">{t("games.whiteWins")}</option>
             <option value="0-1">{t("games.blackWins")}</option>

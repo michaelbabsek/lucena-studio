@@ -29,7 +29,7 @@ export function PrepareView({ profile, scope, side, onSide }: { profile: Profile
             </Button>
           ))}
         </div>
-        <span className="text-muted-foreground">{t("players.prepareHint", { name: profile.name, side: t(`common.${theirs}`), count: total })}</span>
+        <span className="text-muted-foreground">{t("players.prepareHint", { name: profile.name, side: t(`common.${theirs}`), games: gamesText(total) })}</span>
       </div>
 
       {start && last && (

@@ -1,7 +1,7 @@
 import { openGame } from "@/lib/actions";
 import { START_FEN } from "@/lib/game";
-import { type Board, boardOf, boards } from "@/lib/state";
-import { boardPanel, inWorkspace, nextBoard, openPanel } from "@/workspace/dock";
+import { type Board, boards } from "@/lib/state";
+import { boardPanel, inWorkspace, openPanel } from "@/workspace/dock";
 import { openLayout } from "@/workspace/session";
 
 /** Opens a layout and runs `work` once its windows are there. */
@@ -10,10 +10,7 @@ export function enter(layout: string, work?: () => void) {
   if (work) inWorkspace(() => setTimeout(work));
 }
 
-/** Board 1 belongs to the windows of the layout. It is only left alone while it has unsaved moves. */
-const target = () => (boardOf(1).dirty ? nextBoard() : 1);
-
-export const analyseGame = (source: string, id: number, ply?: number) => enter("analyse", () => void openGame(source, id, { board: target(), ply }));
+export const analyseGame = (source: string, id: number, ply?: number) => enter("analyse", () => void openGame(source, id, { board: 1, ply }));
 
 export const playOut = (fen: string) =>
   enter("practise", () => openPanel("play", { board: 4, options: { fen, side: fen.split(" ")[1] === "b" ? "black" : "white" } }));

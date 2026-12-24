@@ -122,17 +122,43 @@ export function candidates(reference: MoveStat[], own: Gap["moves"], side: Side,
   return [...list.slice(0, max), ...list.slice(max).filter((m) => m.own > 0), ...extra];
 }
 
-/** What to suggest first: the own move if it is not the problem, otherwise the most common one. */
+/** Games from which on the own move is a choice and not chance. */
+const MANY = 10;
+/** The server gives a rare own move at most this much weight if the common moves do not score better in the reference. */
+const HARMLESS = 0.15;
+
+/** A rare move that the user often plays with good results is an opening of his own, not a gap. */
+export function worthwhile(gap: Gap): boolean {
+  if (gap.reason !== "offbeat" || (gap.moves[0]?.games ?? 0) < MANY) return true;
+  const good = gap.score !== null && gap.score >= (gap.expected ?? 0.5) - 0.05;
+  return !good || gap.importance > gap.reach * HARMLESS + 1e-9;
+}
+
+/**
+ * What to suggest first: the user's usual move if it scores no worse in the reference than the most common other one.
+ * Where the reference says too little, the own move stands unless it is the problem.
+ */
 export function suggestion(gap: Gap, list: Candidate[]): Move | undefined {
   if (gap.reason === "strayed" && gap.answer) return gap.answer;
-  const own = gap.reason === "missing" || gap.reason === "undecided" ? gap.moves[0] : undefined;
-  return own ?? list[0];
+  const own = gap.moves[0];
+  if (!own) return list[0];
+  const known = list.find((m) => m.uci === own.uci);
+  const other = list.find((m) => m.uci !== own.uci);
+  const percent = (m: Candidate) => Math.round((m.points ?? 0) * 100);
+  const holds = !!known && known.total >= 20 && (!other || percent(known) >= percent(other));
+  return holds || gap.reason === "missing" || gap.reason === "undecided" ? own : list[0];
 }
 
 const MARK = "\u0001";
 export const slot = (name: string) => `${MARK}${name}${MARK}`;
 /** Splits a translated text at the slots, so that moves can be shown with figurines: odd entries are slot names. */
 export const splitSlots = (text: string) => text.split(MARK);
+
+/** The names in a text with semicolons. */
+export const namesOf = (text: string) => [...new Set(text.split(";").map((n) => n.trim()))].filter(Boolean);
+
+/** Adds a name to the ones that are typed. An unfinished last one was the search that led to it. */
+export const withName = (text: string, name: string, searching: boolean) => `${[...new Set([...namesOf(searching ? text.replace(/[^;]*$/, "") : text), name])].join("; ")}; `;
 
 /** "Carlsen, Magnus; DrNykterstein" is "Carlsen" in a sentence. */
 export const shortName = (player: string) => player.split(/[;,]/)[0]?.trim() || player;

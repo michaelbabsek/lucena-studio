@@ -15,5 +15,6 @@
   "common.games": "Partien",
   "common.board": "Brett {number}",
   "common.boardOf": "Verknüpftes Brett",
-  "common.total": "{count} Partien"
+  "common.total": "{count} Partien",
+  "common.keptBoard": "Deine ungespeicherten Züge bleiben auf ihrem Brett. Die Partie liegt auf einem neuen."
 }

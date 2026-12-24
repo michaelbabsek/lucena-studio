@@ -8,6 +8,8 @@ export interface Collection {
   name: string;
   parent: number | null;
   games: number;
+  /** Holds demo games, which are left out unless the filter names the folder. */
+  sample: boolean;
 }
 export interface GameRow {
   id: number;
@@ -25,7 +27,11 @@ export interface GameRow {
 }
 export interface Filter {
   collection?: number;
+  /** Words of a name, or a whole name in quotes; semicolons separate several spellings. */
   player?: string;
+  /** The user, written like `player`. Leaves out no game, but colour, "win", "loss", "own" and "opponent" are meant from this side. */
+  me?: string;
+  /** The side of `me`, or else of `player`. */
   color?: "white" | "black";
   result?: string;
   minElo?: number;
@@ -41,7 +47,8 @@ export interface Filter {
   annotated?: boolean;
   fen?: string;
 }
-export type Sort = "date" | "white" | "black" | "whiteElo" | "blackElo" | "elo" | "moves" | "result" | "event" | "eco";
+/** The own and opponent orders need `me` or `player` in the filter. */
+export type Sort = "date" | "white" | "black" | "whiteElo" | "blackElo" | "elo" | "ownElo" | "opponentElo" | "opponent" | "moves" | "result" | "event" | "eco";
 export interface MoveStat {
   san: string;
   uci: string;

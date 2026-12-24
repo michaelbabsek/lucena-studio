@@ -22,12 +22,10 @@ interface View {
   /** A window is being dragged by its tab. */
   dragging: IDockviewPanel | DockviewGroupPanel | null;
   blocked: Blocked[];
+  /** Several boards are in sight, so windows say which one they follow. */
+  numbered: boolean;
 }
-const PAGE = "lucena.page";
-/** Loading the page again stays where the user was; a new browser tab begins with the start page. */
-const firstPage = () => (sessionStorage.getItem(PAGE) === "workspace" ? "workspace" : "home");
-export const view = createStore<View>({ page: firstPage(), detached: 0, dragging: null, blocked: [] });
-view.subscribe(() => sessionStorage.setItem(PAGE, view.get().page));
+export const view = createStore<View>({ page: "workspace", detached: 0, dragging: null, blocked: [], numbered: false });
 
 let dock: DockviewApi | null = null;
 /** Work that was requested before the docking area existed. */
@@ -52,14 +50,79 @@ export function inWorkspace(work: () => void) {
 
 export const newId = (kind: PanelKind) => `${kind}-${crypto.randomUUID().slice(0, 8)}`;
 
+const paramsOf = (params: object | undefined) => params as PanelParams | undefined;
+
+/** The boards that have a window in this layout, the visible ones first. */
+export function shownBoards(): number[] {
+  const windows = dock?.panels.filter((p) => paramsOf(p.params)?.kind === "board") ?? [];
+  const inFront = windows.filter((p) => p.group.activePanel === p);
+  return [...new Set([...inFront, ...windows].flatMap((p) => paramsOf(p.params)?.board ?? []))];
+}
+/** The board of a game against an engine. */
+export const isPlayBoard = (board: number) => !!dock?.panels.some((p) => paramsOf(p.params)?.kind === "play" && paramsOf(p.params)?.board === board);
+
+/** The layouts that come with the program use boards 1 to 4. */
+const RESERVED = 4;
+/** The lowest number whose board is not in use: closed boards without unsaved moves are free again. */
 export function nextBoard(): number {
-  const used = new Set(Object.keys(state.get().boards).map(Number));
+  const { boards: all } = state.get();
+  const shown = new Set(shownBoards());
   let n = 1;
-  while (used.has(n)) n++;
+  while (shown.has(n) || all[n]?.dirty || (n <= RESERVED && all[n])) n++;
   return n;
 }
 
-const paramsOf = (params: object | undefined) => params as PanelParams | undefined;
+/** Windows that belong to one of the boards `from` follow board `to` from now on. Games against an engine stay. */
+function follow(from: ReadonlySet<number>, to: number) {
+  for (const p of dock?.panels ?? []) {
+    const params = paramsOf(p.params);
+    if (!params || params.board === undefined || params.kind === "board" || params.kind === "play") continue;
+    if (from.has(params.board)) p.api.updateParameters({ ...params, board: to });
+  }
+}
+
+/**
+ * Boards that are tabs of one place share the windows around them: whichever is in front, those windows show it. Boards
+ * side by side keep their own.
+ */
+export function boardInFront(panel: IDockviewPanel | undefined) {
+  const params = paramsOf(panel?.params);
+  if (!panel || params?.board === undefined) return;
+  if (params.kind === "board") {
+    const behind = panel.group.panels.flatMap((p) => (p !== panel && paramsOf(p.params)?.kind === "board" ? (paramsOf(p.params)?.board ?? []) : []));
+    follow(new Set(behind), params.board);
+  }
+  boards.activate(params.board);
+}
+
+/** The windows of a closed board go to the one that is left. */
+export function boardClosed(panel: IDockviewPanel) {
+  const params = paramsOf(panel.params);
+  if (params?.kind !== "board" || params.board === undefined) return;
+  const [left] = shownBoards();
+  if (left === undefined || boardPanel(params.board)) return;
+  follow(new Set([params.board]), left);
+  if (state.get().active === params.board) boards.activate(left);
+}
+
+/** Whether more than one board can be meant right now. */
+export function countBoards() {
+  const meant = new Set<number>();
+  for (const p of dock?.panels ?? []) {
+    const params = paramsOf(p.params);
+    if (params?.board === undefined || (params.kind === "board" && p.group.activePanel !== p)) continue;
+    meant.add(params.board);
+  }
+  const numbered = meant.size > 1;
+  if (view.get().numbered !== numbered) view.set({ numbered });
+}
+
+/** After a change of the layout the keys must not move a board that is out of sight. */
+export function activateShown() {
+  const shown = shownBoards();
+  if (shown[0] !== undefined && !shown.includes(state.get().active)) boards.activate(shown[0]);
+}
+
 export const boardPanel = (board: number) =>
   dock?.panels.find((p) => paramsOf(p.params)?.kind === "board" && paramsOf(p.params)?.board === board);
 
@@ -82,20 +145,37 @@ export function openPanel(kind: PanelKind, extra: Partial<PanelParams> = {}) {
     }
     if (kind === "board") {
       const known = boardPanel(board);
-      if (known) return known.api.setActive();
+      if (known) {
+        known.api.setActive();
+        return boardInFront(known);
+      }
       if (!state.get().boards[board]) boards.create(board);
     }
-    const neighbour = same.at(-1) ?? (kind === "board" ? undefined : dock.activePanel) ?? dock.activePanel;
-    dock.addPanel({
+    // A new board joins the current one.
+    const neighbour = (kind === "board" ? boardPanel(state.get().active) : undefined) ?? same.at(-1) ?? (kind === "board" ? undefined : dock.activePanel) ?? dock.activePanel;
+    const added = dock.addPanel({
       id: newId(kind),
       component: "panel",
       params,
       ...(neighbour ? { position: { referencePanel: neighbour, direction: "within" } } : {}),
     });
+    if (kind === "board") boardInFront(added);
   });
 }
 
-export const addWindow = (kind: PanelKind) => openPanel(kind, kind === "explorer" || kind === "atlas" ? { source: "broadcasts" } : {});
+/** The table of games needs room for its columns and filters; opening a game brings the other windows back. */
+export function openTable() {
+  openPanel("games");
+  inWorkspace(() => {
+    const table = dock?.panels.find((p) => paramsOf(p.params)?.kind === "games");
+    if (table && table.api.location.type === "grid" && (table.api.width < 760 || table.api.height < 460)) table.api.maximize();
+  });
+}
+export const leaveTable = () => {
+  if (dock?.hasMaximizedGroup()) dock.exitMaximizedGroup();
+};
+
+export const addWindow = (kind: PanelKind) => openPanel(kind, kind === "explorer" ? { source: "broadcasts" } : {});
 
 /** Moves a window with all tabs of its group, or a single one, into its own browser window. */
 export async function detach(item: IDockviewPanel | DockviewGroupPanel, position?: Box) {

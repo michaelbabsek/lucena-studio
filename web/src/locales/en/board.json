@@ -105,8 +105,8 @@
   "board.saving.event": "Event",
   "board.saving.round": "Round",
   "board.saving.site": "Place",
-  "board.saving.collection": "Collection",
-  "board.saving.copyCollection": "Collection for a new game",
-  "board.saving.newCollection": "New collection…",
-  "board.saving.newName": "Name of the collection"
+  "board.saving.collection": "Folder",
+  "board.saving.copyCollection": "Folder for a new game",
+  "board.saving.newCollection": "New folder…",
+  "board.saving.newName": "Name of the folder"
 }

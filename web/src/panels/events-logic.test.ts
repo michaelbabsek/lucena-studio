@@ -66,7 +66,10 @@ describe("tables", () => {
 
 it("formats points, dates and file names", () => {
   expect([0, 0.5, 6.5, 7].map(points)).toEqual(["0", "½", "6½", "7"]);
-  expect(dateRange("2026-05-24", "2026-06-05", "en", true)).toMatch(/May 24\s–\sJun 5/);
-  expect(dateRange("1851", "1851", "en")).toBe("1851");
+  const format = { language: "en", date: (iso: string) => (iso ? `<${iso}>` : "") };
+  expect(dateRange("2026-05-24", "2026-06-05", format, true)).toMatch(/May 24\s–\sJun 5/);
+  expect(dateRange("1851", "1851", format)).toBe("<1851>");
+  expect(dateRange("2024-10-06", "2024-11", format)).toBe("<2024-10-06> – <2024-11>");
+  expect(dateRange("", "2024-11", format)).toBe("<2024-11>");
   expect(fileName("Trophée Adim 2026: Round 1/2")).toBe("trophee-adim-2026-round-1-2.pgn");
 });

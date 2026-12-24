@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { cn } from "@/lib/cn";
 import { type Key, useI18n } from "@/lib/i18n";
 import { Button } from "@/ui/button";
 import { view } from "./dock";
@@ -7,6 +8,7 @@ import { endTour, offerTour, tour } from "./tour-state";
 
 /** Every step points at a real element; steps whose element is missing are skipped. */
 const steps: { target: string; title: Key; text: Key }[] = [
+  { target: '[data-tour="files"]', title: "palette.tourFilesTitle", text: "palette.tourFiles" },
   { target: '[data-tour="tab"]', title: "palette.tourWindowsTitle", text: "palette.tourWindows" },
   { target: '[data-tour="layouts"]', title: "palette.tourLayoutsTitle", text: "palette.tourLayouts" },
   { target: '[data-tour="search"]', title: "palette.tourSearchTitle", text: "palette.tourSearch" },
@@ -14,6 +16,7 @@ const steps: { target: string; title: Key; text: Key }[] = [
 ];
 const WIDTH = 320;
 const GAP = 12;
+const HEIGHT = 220;
 
 const visibleBox = (selector: string) => {
   for (const element of document.querySelectorAll(selector)) {
@@ -49,7 +52,9 @@ function Hint({ step }: { step: number }) {
   useEffect(() => card.current?.focus(), [step, !box]);
   if (!current || !box) return null;
   const last = step === steps.length - 1;
-  const left = Math.min(Math.max(GAP, box.left + Math.min(box.width / 2, 60) - 40), window.innerWidth - WIDTH - GAP);
+  // Beside a tall element there is room, below it is none.
+  const beside = box.bottom + GAP + HEIGHT > window.innerHeight;
+  const left = beside ? Math.min(box.right + GAP, window.innerWidth - WIDTH - GAP) : Math.min(Math.max(GAP, box.left + Math.min(box.width / 2, 60) - 40), window.innerWidth - WIDTH - GAP);
   const arrow = Math.min(Math.max(16, box.left + Math.min(box.width / 2, 200) - left), WIDTH - 24);
   return (
     <>
@@ -65,9 +70,9 @@ function Hint({ step }: { step: number }) {
           if (e.key === "Escape") endTour();
         }}
         className="fixed z-[951] grid animate-in gap-2 rounded-xl border border-border bg-card p-4 text-card-foreground shadow-2xl outline-none duration-200 fade-in"
-        style={{ left, top: box.bottom + GAP, width: WIDTH }}
+        style={{ left, top: beside ? box.top + 56 : box.bottom + GAP, width: WIDTH }}
       >
-        <span aria-hidden="true" className="absolute -top-[7px] size-3 rotate-45 border-t border-l border-border bg-card" style={{ left: arrow }} />
+        <span aria-hidden="true" className={cn("absolute size-3 rotate-45 border-l border-border bg-card", beside ? "top-6 -left-[7px] border-b" : "-top-[7px] border-t")} style={beside ? undefined : { left: arrow }} />
         <h2 id="tour-title" className="font-display text-lg leading-tight font-extrabold tracking-tight">
           {t(current.title)}
         </h2>

@@ -5,7 +5,7 @@ import { useCollections, useEngines, useRemote, useSources } from "@/lib/data";
 import { fenAt, header, nodeAt } from "@/lib/game";
 import { type Key, useI18n } from "@/lib/i18n";
 import { openDialog, state, useBoard } from "@/lib/state";
-import { openPanel } from "@/workspace/dock";
+import { openTable } from "@/workspace/dock";
 import { session } from "@/workspace/session";
 import { Button } from "@/ui/button";
 import { MiniBoard } from "@/ui/chessboard";
@@ -153,7 +153,7 @@ function Numbers() {
   const show = (source: string) =>
     enter("analyse", () => {
       state.set({ selection: { source, filter: {} } });
-      openPanel("games");
+      openTable();
     });
   const families = [...new Set(engines.map((e) => e.family))];
   return (

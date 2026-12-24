@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { nodeAt, parseGame } from "@/lib/game";
-import { type Gap, type Move, candidates, linePgn, percentText, shortName, slot, splitSlots, suggestion } from "./repertoire-data";
+import { type Gap, type Move, candidates, linePgn, namesOf, percentText, shortName, slot, splitSlots, suggestion, withName, worthwhile } from "./repertoire-data";
 
 const line = (text: string): Move[] => text.split(" ").map((san) => ({ san, uci: san }));
 const stat = (uci: string, white: number, draws: number, black: number) => ({ san: uci, uci, white, draws, black, averageElo: null });
@@ -36,6 +36,31 @@ describe("repertoire data", () => {
     expect(suggestion(gap({ moves, reason: "weak" }), list)?.uci).toBe("a");
     expect(suggestion(gap({ moves, answer: { san: "c", uci: "c" }, reason: "strayed" }), list)?.uci).toBe("c");
     expect(suggestion(gap({}), [])).toBeUndefined();
+  });
+
+  it("suggests the usual own move if the reference does not speak against it", () => {
+    const list = candidates([stat("c5", 40, 24, 36), stat("g6", 20, 10, 21), stat("a6", 30, 0, 10)], [], "black");
+    const often = (uci: string) => [{ san: uci, uci, games: 147, score: 0.58 }];
+    expect(suggestion(gap({ moves: often("g6"), reason: "offbeat" }), list)?.uci).toBe("g6");
+    expect(suggestion(gap({ moves: often("a6"), reason: "offbeat" }), list)?.uci).toBe("c5");
+    expect(suggestion(gap({ moves: often("c5"), reason: "weak" }), list)?.uci).toBe("c5");
+  });
+
+  it("does not call a rare move a gap that is played often and well", () => {
+    const own = (games: number) => [{ san: "g6", uci: "g6", games, score: 0.58 }];
+    const rare = gap({ reason: "offbeat", reach: 0.56, importance: 0.56 * 0.075, games: 288, score: 0.57, expected: 0.57, moves: own(147) });
+    expect(worthwhile(rare)).toBe(false);
+    expect(worthwhile({ ...rare, moves: own(4) })).toBe(true);
+    expect(worthwhile({ ...rare, score: 0.4 })).toBe(true);
+    expect(worthwhile({ ...rare, importance: 0.56 * 0.3 })).toBe(true);
+    expect(worthwhile({ ...rare, reason: "weak" })).toBe(true);
+  });
+
+  it("collects several names of one player", () => {
+    expect(namesOf(" Tal, Mihail;misha ;; misha")).toEqual(["Tal, Mihail", "misha"]);
+    expect(withName("Tal, Mihail", "misha", false)).toBe("Tal, Mihail; misha; ");
+    expect(withName("Tal, Mihail; mis", "misha", true)).toBe("Tal, Mihail; misha; ");
+    expect(withName("mis", "misha", true)).toBe("misha; ");
   });
 
   it("finds the slots of a translated text", () => {

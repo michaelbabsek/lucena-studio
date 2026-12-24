@@ -2,9 +2,10 @@ import { Search } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { useCollections, useRemote, useSources } from "@/lib/data";
 import { useI18n } from "@/lib/i18n";
+import { useMe } from "@/lib/me";
 import { Button } from "@/ui/button";
 import { Field, Input, Select } from "@/ui/field";
-import { repertoire } from "./repertoire-data";
+import { namesOf, repertoire, withName } from "./repertoire-data";
 import { Message } from "./shared";
 
 export interface Choice {
@@ -13,7 +14,7 @@ export interface Choice {
   player: string;
 }
 
-/** Chooses whose games are analysed. Suggestions come from the chosen database. */
+/** Chooses whose games are analysed. In the user's own games that is the user, so the name then counts everywhere. */
 export function Setup({ choice, onChoose, children }: { choice: Choice; onChoose: (choice: Choice) => void; children?: ReactNode }) {
   const { t } = useI18n();
   const sources = useSources();
@@ -32,6 +33,10 @@ export function Setup({ choice, onChoose, children }: { choice: Choice; onChoose
   const example = source === "mine" ? sources.data?.[0] : undefined;
   const examples = useRemote(example ? example.id : null, (signal) => repertoire.players(example?.id ?? "", "", signal));
   const choose = (player: string) => onChoose({ source, collection: collection ? Number(collection) : undefined, player });
+  const mine = source === "mine";
+  const known = useMe().length > 0;
+  // One click must not replace the names the user already has.
+  const click = (name: string) => (mine && known ? setText(withName(text, name, text !== choice.player)) : choose(name));
 
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
@@ -39,7 +44,7 @@ export function Setup({ choice, onChoose, children }: { choice: Choice; onChoose
         className="mx-auto grid max-w-[560px] gap-4 px-4 py-6"
         onSubmit={(e) => {
           e.preventDefault();
-          if (text.trim()) choose(text.trim());
+          if (namesOf(text).length) choose(namesOf(text).join("; "));
         }}
       >
         <div className="grid gap-1.5">
@@ -74,10 +79,13 @@ export function Setup({ choice, onChoose, children }: { choice: Choice; onChoose
           </Field>
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          <Button type="submit" variant="default" disabled={!text.trim()}>
-            {t("repertoire.use")}
+          <Button type="submit" variant="default" disabled={!namesOf(text).length}>
+            {t(mine ? "repertoire.thisIsMe" : "repertoire.use")}
           </Button>
-          <span className="text-muted-foreground">{t("repertoire.nameHint")}</span>
+          <span className="min-w-48 flex-1 text-pretty text-muted-foreground">
+            {mine && `${t("repertoire.nameMine")} `}
+            {t("repertoire.nameHint")}
+          </span>
         </div>
         {children}
         <section>
@@ -85,7 +93,7 @@ export function Setup({ choice, onChoose, children }: { choice: Choice; onChoose
           {names.data?.length === 0 && !names.loading ? (
             <p className="py-2 text-muted-foreground">{t("repertoire.noNames")}</p>
           ) : (
-            <Names players={names.data} busy={names.loading} onChoose={choose} />
+            <Names players={names.data} busy={names.loading} onChoose={click} />
           )}
         </section>
         {example && !search && (
