@@ -27,9 +27,13 @@ export interface ChessboardProps {
   onMove?: (uci: string) => boolean | void;
   color?: "white" | "black" | "both";
   shapes?: BoardShape[];
+  /** Arrows and circles drawn with the right mouse button. They disappear with the position. */
+  onDraw?: (shapes: BoardShape[]) => void;
   coordinates?: boolean;
   className?: string;
 }
+
+const DRAWN: Record<string, string> = { green: "#15781b", red: "#a3231b", blue: "#1162b9", yellow: "#c98a00" };
 
 const FILES = "abcdefgh";
 const ROLES: Record<string, string> = { p: "pawn", n: "knight", b: "bishop", r: "rook", q: "queen", k: "king" };
@@ -45,7 +49,7 @@ function infoOf(fen: string) {
 }
 
 /** A board to play on. It is square and fills the width of its parent. */
-export function Chessboard({ fen, flipped = false, lastMove, interactive = true, onMove, color = "both", shapes, coordinates = true, className }: ChessboardProps) {
+export function Chessboard({ fen, flipped = false, lastMove, interactive = true, onMove, color = "both", shapes, onDraw, coordinates = true, className }: ChessboardProps) {
   const id = useId();
   const frame = useRef<HTMLDivElement>(null);
   const ground = useRef<Api | null>(null);
@@ -62,15 +66,19 @@ export function Chessboard({ fen, flipped = false, lastMove, interactive = true,
   const moved = useRef<(from: string, to: string) => void>(undefined);
   moved.current = (from, to) => (needsPromotion(fen, from, to) ? setPromotion({ fen, from, to }) : finish(from + to));
 
+  const draw = useRef<(shapes: DrawShape[]) => void>(undefined);
+  draw.current = (list) => onDraw?.(list.map((s) => ({ from: s.orig, to: s.dest, brush: DRAWN[s.brush ?? "green"] })));
+
   useEffect(() => {
     if (!frame.current) return;
-    const brush = (name: string, value: string): DrawBrush => ({ key: `${id}${name}`, color: value, opacity: 1, lineWidth: 10 });
+    // Keys are ids in the page, so every board needs its own.
+    const brush = (name: string): DrawBrush => ({ key: `${id}${name}`, color: DRAWN[name] ?? "", opacity: 1, lineWidth: 10 });
     const api = Chessground(frame.current, {
       coordinates: false,
       animation: { enabled: !matchMedia("(prefers-reduced-motion: reduce)").matches, duration: 180 },
       premovable: { enabled: false },
       movable: { free: false, rookCastle: false, events: { after: (from, to) => moved.current?.(from, to) } },
-      drawable: { brushes: { green: brush("g", "#15781B"), red: brush("r", "#a3231b"), blue: brush("b", "#1162b9"), yellow: brush("y", "#c98a00") } },
+      drawable: { brushes: { green: brush("green"), red: brush("red"), blue: brush("blue"), yellow: brush("yellow") }, onChange: (list) => draw.current?.(list) },
     });
     ground.current = api;
     shown.current = { fen: "", round: 0 };
@@ -103,7 +111,10 @@ export function Chessboard({ fen, flipped = false, lastMove, interactive = true,
     // Setting a position removes the arrows drawn by hand, so only do it when it has changed.
     const fresh = shown.current.fen !== fen || shown.current.round !== round;
     shown.current = { fen, round };
-    if (fresh) setPromotion(null);
+    if (fresh) {
+      setPromotion(null);
+      if (api.state.drawable.shapes.length) draw.current?.([]);
+    }
     api.set({
       ...(fresh ? { fen } : {}),
       orientation: flipped ? "black" : "white",

@@ -1,15 +1,15 @@
-/* Unlayered on purpose: chessground's own style sheet is unlayered as well and would win against utilities. */
+/* Unlayered and more specific than chessground's own style sheet, which may be loaded before or after this one. */
 .board { position: relative; isolation: isolate; width: 100%; aspect-ratio: 1; container-type: inline-size; user-select: none; -webkit-user-select: none; }
 .board > .cg-wrap { width: 100%; height: 100%; }
 .board cg-board { border-radius: 2px; }
 .board[data-interactive="false"] cg-board { cursor: default; }
-.board .cg-shapes { opacity: 0.82; }
-.board .cg-shapes, .board .cg-custom-svgs { color-scheme: inherit !important; }
+.board > .cg-wrap .cg-shapes { opacity: 0.82; }
+.board > .cg-wrap .cg-shapes, .board > .cg-wrap .cg-custom-svgs { color-scheme: inherit !important; }
 
 .board-coords { position: absolute; inset: 0; z-index: 1; pointer-events: none; font: 600 clamp(8px, 2.1cqw, 13px) / 1 var(--font-sans); color: #2a0a0e; }
 .board-coords span { position: absolute; opacity: 0.82; }
 @container (max-width: 170px) { .board-coords { display: none; } }
 
-.board-pieces piece { will-change: auto; }
+.cg-wrap.board-pieces piece { will-change: auto; }
 .piece-icon { display: block; aspect-ratio: 1; }
-.piece-icon piece { position: static; display: block; width: 100%; height: 100%; will-change: auto; }
+.cg-wrap.piece-icon piece { position: static; display: block; width: 100%; height: 100%; will-change: auto; }
