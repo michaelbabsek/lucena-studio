@@ -298,7 +298,17 @@ fn conditions(f: &Filter) -> Result<(String, Vec<Value>)> {
         add("eco LIKE ? ESCAPE '\\'", vec![like(&v)[1..].to_owned().into()]);
     }
     if let Some(v) = text(&f.event) {
-        add("event LIKE ? ESCAPE '\\'", vec![like(&v).into()]);
+        // Broadcast games are often named after their pairing; the tournament is then only in the address
+        // ".../broadcast/norway-chess-2026-women/round-1/...". Quotes ask for exactly this tournament.
+        let address = "replace(replace(extra, '--', '-'), '-', ' ') LIKE ? ESCAPE '\\'";
+        let quoted = v.strip_prefix('"').and_then(|t| t.strip_suffix('"')).filter(|t| !t.is_empty());
+        let (compare, name) = quoted.map_or(("LIKE ? ESCAPE '\\'", like(&v)), |t| ("= ?", t.to_owned()));
+        let part = like(&quoted.unwrap_or(&v).replace('-', " "));
+        let part =
+            if quoted.is_some() { format!("%/broadcast/{}/%", &part[1..part.len() - 1]) } else { format!("%/broadcast/{part}") };
+        // The longest word alone rules out almost every game and is much cheaper to look for.
+        let word = v.split(|c: char| !c.is_alphanumeric()).max_by_key(|w| w.len()).unwrap_or_default().to_lowercase();
+        add(&format!("(event {compare} OR (instr(extra, ?) > 0 AND {address}))"), vec![name.into(), word.into(), part.into()]);
     }
     if let Some(v) = f.min_moves {
         add("plies >= ?", vec![(i64::from(v) * 2 - 1).into()]);
@@ -939,6 +949,24 @@ mod tests {
         assert_eq!((page(9).total, page(9).games.len()), (3, 0));
         s.delete_games(&[2]).unwrap();
         assert_eq!((page(0).total, names(page(0))), (2, vec!["Morphy, Paul".into(), "Other".into()]));
+    }
+
+    #[test]
+    fn broadcasts_are_found_by_their_address() {
+        let (s, c) = store();
+        for (event, address) in
+            [("Round 1: A - B", "norway-chess-2026--women"), ("Norway Chess 2026 Open", "norway-chess-2026-open")]
+        {
+            let pgn = format!(
+                "[Event \"{event}\"]\n[White \"{address}\"]\n[GameURL \"https://lichess.org/broadcast/{address}/round-1/a/b\"]\n\n1. e4 e5 *\n"
+            );
+            crate::pgn::read::<_, StoreError>(pgn.as_bytes(), true, |g| s.create_game(c, &g.unwrap()).map(drop)).unwrap();
+        }
+        let find = |t: &str| count(&s, Filter { event: Some(t.into()), ..Filter::default() });
+        assert_eq!(find("Norway Chess"), 2);
+        assert_eq!(find("\"norway chess 2026 women\""), 1);
+        assert_eq!(find("\"norway chess 2026\""), 0);
+        assert_eq!(find("\"Norway Chess 2026 Open\""), 1);
     }
 
     #[test]

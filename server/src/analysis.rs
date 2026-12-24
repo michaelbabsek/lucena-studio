@@ -14,8 +14,8 @@ use tokio::{sync::mpsc, task::JoinSet};
 use crate::{
     api::{App, Failure, bad, blocking},
     chess,
-    engine::{self, Kind},
-    store::StoreError,
+    engine::{self, Definition, Kind},
+    store::{Store, StoreError},
 };
 
 /// Score from White's point of view. `mate` counts moves, `mate: 0` means the side to move is checkmated.
@@ -68,6 +68,78 @@ fn finished(pos: &Chess) -> Option<Evaluation> {
     }
 }
 
+type Row = (i64, Option<i32>, Option<i32>, Option<u16>);
+
+/// Results that are not in the database yet. A cancelled run still stores what it has calculated.
+struct Fresh {
+    store: Store,
+    depth: u16,
+    rows: Vec<Row>,
+}
+
+impl Fresh {
+    async fn save(mut self) -> Result<(), Failure> {
+        let (store, depth, rows) = (self.store.clone(), self.depth, std::mem::take(&mut self.rows));
+        blocking(move || save(&store, depth, &rows)).await
+    }
+}
+
+impl Drop for Fresh {
+    fn drop(&mut self) {
+        let (store, depth, rows) = (self.store.clone(), self.depth, std::mem::take(&mut self.rows));
+        if let (false, Ok(runtime)) = (rows.is_empty(), tokio::runtime::Handle::try_current()) {
+            runtime.spawn_blocking(move || {
+                if let Err(e) = save(&store, depth, &rows) {
+                    tracing::warn!(error = %e, "evaluations were not stored");
+                }
+            });
+        }
+    }
+}
+
+fn save(store: &Store, depth: u16, rows: &[Row]) -> Result<(), StoreError> {
+    store.write(|conn| {
+        let mut insert =
+            conn.prepare_cached("INSERT OR REPLACE INTO evaluation (hash, depth, cp, mate, best) VALUES (?, ?, ?, ?, ?)")?;
+        for (key, cp, mate, best) in rows {
+            insert.execute(params![key, depth, cp, mate, best])?;
+        }
+        Ok(())
+    })
+}
+
+/// What is already known about these positions, without starting an engine.
+pub async fn stored(app: &App, positions: Vec<Chess>, depth: u16) -> Result<Vec<Option<Evaluation>>, Failure> {
+    let mine = app.inner.mine.clone();
+    blocking(move || {
+        mine.write(|conn| Ok(conn.execute_batch(TABLE)?))?;
+        mine.read(|conn| {
+            positions.iter().map(|p| finished(p).map_or_else(|| known(conn, chess::key(p), depth), |e| Ok(Some(e)))).collect()
+        })
+    })
+    .await
+}
+
+fn stockfish(app: &App) -> Result<Definition, Failure> {
+    let def = app.inner.engines.iter().find(|e| e.kind == Kind::Search && e.family == "stockfish");
+    def.cloned().ok_or_else(|| bad("this needs Stockfish, which is not installed"))
+}
+
+/// Principal variation from one position as UCI moves. Empty when the game is over.
+pub async fn line(app: &App, fen: &str, depth: u16) -> Result<Vec<String>, Failure> {
+    let pos = chess::parse_fen(fen).map_err(|e| bad(&e.to_string()))?;
+    if finished(&pos).is_some() {
+        return Ok(Vec::new());
+    }
+    let def = stockfish(app)?;
+    let seat = app.inner.budget.seat().map_err(|e| bad(&e.to_string()))?;
+    let work = Mutex::new(Some((0, pos)));
+    let next = || work.lock().unwrap_or_else(PoisonError::into_inner).take();
+    let (results, mut incoming) = mpsc::channel(1);
+    engine::evaluate(&def, seat, depth, next, results).await.map_err(|e| bad(&e.to_string()))?;
+    Ok(incoming.recv().await.map(|(_, line)| line.pv).unwrap_or_default())
+}
+
 /// Returns one evaluation per FEN, in order. `progress` gets every result as soon as it is known, stored ones first.
 /// Dropping the future ends all engine processes.
 pub async fn evaluate(
@@ -77,18 +149,7 @@ pub async fn evaluate(
     mut progress: impl FnMut(usize, &Evaluation),
 ) -> Result<Vec<Evaluation>, Failure> {
     let positions = fens.iter().map(|f| chess::parse_fen(f)).collect::<Result<Vec<_>, _>>().map_err(|e| bad(&e.to_string()))?;
-    let mine = app.inner.mine.clone();
-    let lookup = positions.clone();
-    let mut out = blocking(move || {
-        mine.write(|conn| Ok(conn.execute_batch(TABLE)?))?;
-        mine.read(|conn| {
-            lookup
-                .iter()
-                .map(|p| Ok(finished(p).map_or_else(|| known(conn, chess::key(p), depth), |e| Ok(Some(e)))?))
-                .collect::<Result<Vec<_>, StoreError>>()
-        })
-    })
-    .await?;
+    let mut out = stored(app, positions.clone(), depth).await?;
     for (i, e) in out.iter().enumerate() {
         if let Some(e) = e {
             progress(i, e);
@@ -101,8 +162,7 @@ pub async fn evaluate(
         same.entry(chess::key(&positions[i])).or_default().push(i);
     }
     if !same.is_empty() {
-        let def = app.inner.engines.iter().find(|e| e.kind == Kind::Search && e.family == "stockfish");
-        let def = def.ok_or_else(|| bad("this needs Stockfish, which is not installed"))?.clone();
+        let def = stockfish(app)?;
         let mut order: Vec<usize> = same.values().map(|v| v[0]).collect();
         order.sort_unstable_by(|a, b| b.cmp(a));
         let workers = order.len().min(WORKERS);
@@ -126,11 +186,11 @@ pub async fn evaluate(
             });
         }
         drop(results);
-        let mut fresh = Vec::new();
+        let mut fresh = Fresh { store: app.inner.mine.clone(), depth, rows: Vec::new() };
         while let Some((i, line)) = incoming.recv().await {
             let key = chess::key(&positions[i]);
             let best = line.pv.first().and_then(|m| m.parse::<UciMove>().ok()).and_then(chess::encode);
-            fresh.push((key, line.cp, line.mate, best));
+            fresh.rows.push((key, line.cp, line.mate, best));
             let e = Evaluation { cp: line.cp, mate: line.mate, best: line.pv.first().cloned(), depth };
             for &same in &same[&key] {
                 progress(same, &e);
@@ -144,18 +204,7 @@ pub async fn evaluate(
                 Err(e) => tracing::warn!(error = %e, "engine worker failed"),
             }
         }
-        let mine = app.inner.mine.clone();
-        blocking(move || {
-            mine.write(|conn| {
-                let mut insert = conn
-                    .prepare_cached("INSERT OR REPLACE INTO evaluation (hash, depth, cp, mate, best) VALUES (?, ?, ?, ?, ?)")?;
-                for (key, cp, mate, best) in fresh {
-                    insert.execute(params![key, depth, cp, mate, best])?;
-                }
-                Ok(())
-            })
-        })
-        .await?;
+        fresh.save().await?;
     }
     out.into_iter().collect::<Option<Vec<_>>>().ok_or_else(|| bad("the engine stopped before all positions were evaluated"))
 }

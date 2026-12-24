@@ -31,7 +31,8 @@
   "report.blunder": "Blunders",
   "report.showNext": "{player}: go to next ({quality})",
   "report.turningPoints": "Turning points",
-  "report.noTurningPoints": "No move gave away 10 percentage points or more.",
+  "report.noTurningPoints": "No move gave away 5 percentage points or more.",
+  "report.onlyInaccuracies": "No move gave away 10 percentage points or more. These cost the most:",
   "report.gaveAway": "loses {points} percentage points.",
   "report.better": "Better",
   "report.refutation": "Punished by",
@@ -47,6 +48,5 @@
   "report.times": "{count} times",
   "report.once": "once",
   "report.latest": "Most recent",
-  "report.openLatest": "Open on a new board",
-  "report.stoppedEarly": "Stopped. The results so far are kept."
+  "report.openLatest": "Open on a new board"
 }

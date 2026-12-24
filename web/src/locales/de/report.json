@@ -31,7 +31,8 @@
   "report.blunder": "Patzer",
   "report.showNext": "{player}: zum nächsten ({quality})",
   "report.turningPoints": "Wendepunkte",
-  "report.noTurningPoints": "Kein Zug hat 10 Prozentpunkte oder mehr verschenkt.",
+  "report.noTurningPoints": "Kein Zug hat 5 Prozentpunkte oder mehr verschenkt.",
+  "report.onlyInaccuracies": "Kein Zug hat 10 Prozentpunkte oder mehr verschenkt. Am meisten kosteten:",
   "report.gaveAway": "verliert {points} Prozentpunkte.",
   "report.better": "Besser",
   "report.refutation": "Darauf folgt",
@@ -47,6 +48,5 @@
   "report.times": "{count}-mal",
   "report.once": "einmal",
   "report.latest": "Zuletzt",
-  "report.openLatest": "Auf neuem Brett öffnen",
-  "report.stoppedEarly": "Angehalten. Die bisherigen Ergebnisse bleiben erhalten."
+  "report.openLatest": "Auf neuem Brett öffnen"
 }

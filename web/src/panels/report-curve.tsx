@@ -119,6 +119,8 @@ export function EvaluationCurve({ points, current, onSelect, className, label, m
           )}
           style={{ left: `${x(shown)}%`, transform: `translateX(${-x(shown)}%)` }}
         >
+          {/* The value is White's share. */}
+          <i className="size-2 self-center rounded-[2px] border border-muted-foreground/60 bg-(--win)" />
           <b className="font-semibold">{value === null ? "–" : `${Math.round(value)} %`}</b>
           <span className="text-muted-foreground">{label?.(shown).node ?? label?.(shown).text ?? t("report.point", { number: shown })}</span>
         </div>

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { OnlineError, accountGames, convertMasters, masters, validName } from "./online";
+import { OnlineError, accountGames, convertMasters, knownMasters, masters, mastersPause, mastersPgn, validName } from "./online";
 
 const empty = { white: 1, draws: 2, black: 3, moves: [], topGames: [] };
 const reply = (value: unknown, status = 200) => new Response(typeof value === "string" ? value : JSON.stringify(value), { status });
@@ -25,13 +25,18 @@ describe("masters explorer", () => {
       return reply(empty);
     });
     const signal = new AbortController().signal;
-    await Promise.all(["a", "b", "c"].map((fen) => masters(fen, signal)));
+    await Promise.all([...["a", "b", "c", "a"].map((fen) => masters(fen, signal)), mastersPgn("x")]);
     await masters("a", signal);
-    expect([most, fetch.mock.calls.length]).toEqual([1, 3]);
+    expect([most, fetch.mock.calls.length]).toEqual([1, 4]);
+    expect([knownMasters("a")?.total, knownMasters("z")]).toEqual([6, undefined]);
     fetch.mockResolvedValueOnce(reply("", 429));
     await expect(masters("d", signal)).rejects.toMatchObject({ code: "limit" });
     await expect(masters("e", signal)).rejects.toMatchObject({ code: "limit" });
-    expect(fetch).toHaveBeenCalledTimes(4);
+    await expect(mastersPgn("y")).rejects.toMatchObject({ code: "limit" });
+    expect(fetch).toHaveBeenCalledTimes(5);
+    expect(mastersPause()).toBeGreaterThan(55_000);
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 61_000 });
+    expect((await masters("e", signal)).total).toBe(6);
   });
 });
 
@@ -49,5 +54,14 @@ describe("accounts", () => {
     const out = await Array.fromAsync(accountGames("chesscom", "Me", Date.UTC(2026, 10, 5), new AbortController().signal));
     expect(out).toEqual(["pgn", "pgn"]);
     expect(fetch.mock.calls.map(([u]) => String(u)).every((u) => u.startsWith("https://api.chess.com/pub/player/me/games/"))).toBe(true);
+  });
+
+  it("passes a long Lichess download on in pieces of whole games", async () => {
+    const pgn = `[Event "x"]\n[Site "y"]\n\n${"1. e4 e5 ".repeat(500)}*\n\n\n`.repeat(100);
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(pgn));
+    const out = await Array.fromAsync(accountGames("lichess", "me", undefined, new AbortController().signal));
+    expect(out.length).toBeGreaterThan(1);
+    expect(out.every((p) => p.trimStart().startsWith("[Event ") && p.trimEnd().endsWith("*"))).toBe(true);
+    expect(out.join("")).toBe(pgn);
   });
 });

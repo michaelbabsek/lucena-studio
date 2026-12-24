@@ -59,8 +59,14 @@ function Empty() {
 }
 
 export function Workspace() {
-  useEffect(() => () => setDock(null), []);
+  const own = useRef<DockviewReadyEvent["api"]>(null);
+  useEffect(() => {
+    // StrictMode runs the cleanup once right after mounting.
+    if (own.current) setDock(own.current);
+    return () => setDock(null);
+  }, []);
   const ready = ({ api }: DockviewReadyEvent) => {
+    own.current = api;
     setDock(api);
     applyLayout();
     api.onDidLayoutChange(layoutChanged);

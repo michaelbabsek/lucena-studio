@@ -70,18 +70,12 @@ export function convertMasters(data: LichessExplorer): Explorer {
 }
 
 /** Lichess allows one request at a time and asks for a pause of a minute after a 429. */
-export function masters(fen: string, signal: AbortSignal): Promise<Explorer> {
-  const known = cache.get(fen);
-  if (known) return Promise.resolve(known);
+function queued<T>(signal: AbortSignal | undefined, work: () => Promise<T>): Promise<T> {
   const run = async () => {
-    signal.throwIfAborted();
-    if (Date.now() < pausedUntil) throw new OnlineError("limit");
+    signal?.throwIfAborted();
+    if (mastersPause() > 0) throw new OnlineError("limit");
     try {
-      const url = `https://explorer.lichess.org/masters?${new URLSearchParams({ fen, moves: "12", topGames: "8" })}`;
-      const result = convertMasters((await (await get(url, signal)).json()) as LichessExplorer);
-      if (cache.size > 500) cache.delete(cache.keys().next().value ?? "");
-      cache.set(fen, result);
-      return result;
+      return await work();
     } catch (e) {
       if (e instanceof OnlineError && e.code === "limit") pausedUntil = Date.now() + 60_000;
       throw e;
@@ -92,20 +86,57 @@ export function masters(fen: string, signal: AbortSignal): Promise<Explorer> {
   return result;
 }
 
-export async function mastersPgn(id: string): Promise<string> {
-  return (await get(`https://explorer.lichess.org/masters/pgn/${encodeURIComponent(id)}`, undefined, "application/x-chess-pgn")).text();
+/** Milliseconds until Lichess may be asked again. */
+export const mastersPause = () => Math.max(0, pausedUntil - Date.now());
+
+/** What is already in memory, without a request. */
+export const knownMasters = (fen: string) => cache.get(fen);
+
+export async function masters(fen: string, signal: AbortSignal): Promise<Explorer> {
+  const known = cache.get(fen);
+  if (known) return known;
+  return queued(signal, async () => {
+    // Another window may have asked for the same position while this request was waiting.
+    const loaded = cache.get(fen);
+    if (loaded) return loaded;
+    const url = `https://explorer.lichess.org/masters?${new URLSearchParams({ fen, moves: "30", topGames: "8" })}`;
+    const result = convertMasters((await (await get(url, signal)).json()) as LichessExplorer);
+    if (cache.size > 500) cache.delete(cache.keys().next().value ?? "");
+    cache.set(fen, result);
+    return result;
+  });
 }
+
+export const mastersPgn = (id: string): Promise<string> =>
+  queued(undefined, async () => (await get(`https://explorer.lichess.org/masters/pgn/${encodeURIComponent(id)}`, undefined, "application/x-chess-pgn")).text());
 
 export type Service = "lichess" | "chesscom";
 export const validName = (name: string) => /^[A-Za-z0-9_-]{2,30}$/.test(name);
 
-/** Yields PGN chunks of an account's games, newest account month last. `since` is a Unix time in ms. */
+/** Lichess sends some 20 games per second, so a long answer is passed on in pieces that end between two games. */
+async function* wholeGames(response: Response): AsyncGenerator<string> {
+  if (!response.body) return;
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  let rest = "";
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    rest += value;
+    const end = rest.length > 100_000 ? rest.lastIndexOf("\n\n[Event ") : -1;
+    if (end < 0) continue;
+    yield rest.slice(0, end + 2);
+    rest = rest.slice(end + 2);
+  }
+  if (rest) yield rest;
+}
+
+/** Yields PGN chunks of an account's games, oldest first. `since` is a Unix time in ms. */
 export async function* accountGames(service: Service, name: string, since: number | undefined, signal: AbortSignal): AsyncGenerator<string> {
   if (!validName(name)) throw new OnlineError("notFound");
   if (service === "lichess") {
-    const params = new URLSearchParams({ clocks: "false", evals: "false", opening: "true" });
+    const params = new URLSearchParams({ clocks: "false", evals: "false", opening: "true", sort: "dateAsc" });
     if (since) params.set("since", String(since));
-    yield await (await get(`https://lichess.org/api/games/user/${name}?${params}`, signal, "application/x-chess-pgn")).text();
+    yield* wholeGames(await get(`https://lichess.org/api/games/user/${name}?${params}`, signal, "application/x-chess-pgn"));
     return;
   }
   const base = `https://api.chess.com/pub/player/${name.toLowerCase()}/games`;
