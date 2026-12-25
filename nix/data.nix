@@ -9,11 +9,25 @@ let
     ${lib.concatMapStrings (file: "cp ${fetchurl file} $out/${baseNameOf file.url}\n") files}
   '';
 
+  # Lichess answers 429 when one address opens more than five connections. Nix would start all downloads at once, so
+  # each one waits for the one before it. The hashes and store paths stay those of a plain fetchurl.
+  fetchInTurn = files: (lib.foldl'
+    ({ previous, done }: file:
+      let
+        fetched = (fetchurl (file // { curlOptsList = [ "--retry" "10" "--retry-delay" "15" ]; }))
+          .overrideAttrs { inherit previous; };
+      in
+      { previous = fetched; done = done // { ${file.url} = fetched; }; })
+    { previous = null; done = { }; }
+    files).done;
+
+  games = fetchInTurn (lib.concatMap (r: r.files) sources.references);
+
   reference = { id, name, files, minElo, maxPly }: runCommand "lucena-reference-${id}" {
     nativeBuildInputs = [ zstd indexer ];
   } ''
     mkdir -p $out
-    zstd -dcq ${toString (map fetchurl files)} | lucena-index \
+    zstd -dcq ${toString (map (file: games.${file.url}) files)} | lucena-index \
       --name "${name}" --min-elo ${toString minElo} --max-ply ${toString maxPly} --out $out/${id}.sqlite
   '';
 
@@ -29,7 +43,7 @@ let
   networks = folder "lucena-networks" sources.networks;
 in
 {
-  inherit networks engineList;
+  inherit networks engineList games;
 
   references = lib.listToAttrs (map (r: lib.nameValuePair r.id (reference r)) sources.references);
 
