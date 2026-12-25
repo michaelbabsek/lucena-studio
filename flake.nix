@@ -98,6 +98,7 @@
           web = pkgs.callPackage ./nix/web.nix { inherit (own) fonts; inherit version; };
 
           inherit (data.references) broadcasts lichess;
+          inherit (data) engines openings;
 
           default =
             let
@@ -132,6 +133,8 @@
             text = ''
               export PLAYWRIGHT_BROWSERS_PATH=${pkgs.playwright-driver.browsers}
               export PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS=true
+              # The development shell sets these for the source; the finished program brings its own.
+              if [ -z "''${LUCENA_BIN:-}" ]; then unset LUCENA_ENGINES LUCENA_OPENINGS LUCENA_REFERENCES; fi
               export LUCENA_BIN=''${LUCENA_BIN:-${lib.getExe own.slim}}
               dir=$(mktemp -d)
               trap 'rm -rf "''${dir:?}"' EXIT
@@ -142,6 +145,46 @@
             '';
           });
           meta.description = "Browser tests against the real program";
+        };
+        # The pictures of the documentation, taken from the real program with its reference databases.
+        screenshots = {
+          type = "app";
+          program = lib.getExe (pkgs.writeShellApplication {
+            name = "lucena-screenshots";
+            runtimeInputs = [ pkgs.nodejs_24 pkgs.pngquant ];
+            text = ''
+              if [ ! -f data/sources.json ]; then echo "Run this in the project folder." >&2; exit 1; fi
+              export PLAYWRIGHT_BROWSERS_PATH=${pkgs.playwright-driver.browsers}
+              export PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS=true
+              if [ -z "''${LUCENA_BIN:-}" ]; then unset LUCENA_ENGINES LUCENA_OPENINGS LUCENA_REFERENCES; fi
+              export LUCENA_BIN=''${LUCENA_BIN:-${lib.getExe own.default}}
+              target=$PWD/docs/images
+              dir=$(mktemp -d)
+              trap 'rm -rf "''${dir:?}"' EXIT
+              cp -R ${own.web.e2e}/. "$dir"
+              chmod -R u+w "$dir"
+              export LUCENA_SCREENSHOTS=$dir/images
+              mkdir -p "$LUCENA_SCREENSHOTS" "$target"
+              (cd "$dir" && node node_modules/@playwright/test/cli.js test --config playwright.screenshots.config.ts "$@")
+              for image in "$LUCENA_SCREENSHOTS"/*.png; do
+                pngquant --force --skip-if-larger --speed 1 --quality 80-98 --output "$image" "$image" || [ $? -ge 98 ]
+                cp "$image" "$target/"
+              done
+              echo "Pictures are in docs/images."
+            '';
+          });
+          meta.description = "Takes the pictures of the documentation again";
+        };
+        dev = {
+          type = "app";
+          program = lib.getExe (pkgs.writeShellApplication {
+            name = "lucena-dev";
+            text = ''
+              if [ ! -f scripts/dev.sh ]; then echo "Run this in the project folder." >&2; exit 1; fi
+              exec nix --extra-experimental-features "nix-command flakes" develop .#default --command scripts/dev.sh "$@"
+            '';
+          });
+          meta.description = "Server and web app from the source, with hot reload";
         };
         audit = {
           type = "app";
@@ -189,8 +232,8 @@
           dontFixup = true;
         });
         scripts = pkgs.runCommand "lucena-scripts" { nativeBuildInputs = [ pkgs.shellcheck pkgs.nodejs_24 pkgs.python3 ]; } ''
-          cd ${lib.fileset.toSource { root = ./.; fileset = lib.fileset.unions [ ./scripts ./desktop ./nix ./data ]; }}
-          shellcheck scripts/*.sh desktop/macos/*.sh nix/*.sh
+          cd ${lib.fileset.toSource { root = ./.; fileset = lib.fileset.unions [ ./.claude/hooks ./scripts ./desktop ./nix ./data ]; }}
+          shellcheck -x scripts/*.sh desktop/macos/*.sh nix/*.sh .claude/hooks/*.sh
           node --check scripts/data.mjs
           python3 -c 'import ast, pathlib; [ast.parse(p.read_text()) for p in pathlib.Path("desktop").rglob("*.py")]'
           touch $out
@@ -212,15 +255,34 @@
         module = import ./nix/check-module.nix { inherit pkgs; module = self.darwinModules.default; };
       });
 
-      devShells = forSystems (pkgs: own: {
-        default = let data = pkgs.callPackage ./nix/data.nix { inherit (own) indexer maia3; }; in pkgs.mkShell {
-          packages = with pkgs; [ cargo rustc clippy rustfmt rust-analyzer cargo-deny nodejs_24 pnpm_11 stockfish lc0 zstd ];
-          PLAYWRIGHT_BROWSERS_PATH = pkgs.playwright-driver.browsers;
-          PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS = "true";
-          LUCENA_FONTS = own.fonts;
-          LUCENA_ENGINES = data.engines;
-          LUCENA_OPENINGS = data.openings;
-        };
-      });
+      devShells = forSystems (pkgs: own:
+        let
+          data = pkgs.callPackage ./nix/data.nix { inherit (own) indexer maia3; };
+          tools = {
+            packages = with pkgs; [ cargo rustc clippy rustfmt rust-analyzer cargo-deny nodejs_24 pnpm_11 stockfish lc0 zstd ];
+            PLAYWRIGHT_BROWSERS_PATH = pkgs.playwright-driver.browsers;
+            PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS = "true";
+            LUCENA_TEST_STOCKFISH = lib.getExe' pkgs.stockfish "stockfish";
+            # Apple's own git and python3 look for themselves in DEVELOPER_DIR and fail with the SDK of Nix. The compiler
+            # does not need it.
+            # Development must not touch the user's own games: a newer schema would lock out the installed program.
+            shellHook = ''
+              unset DEVELOPER_DIR
+              LUCENA_DATA_DIR=''${LUCENA_DEV_DATA_DIR:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)/.data/dev}
+              export LUCENA_DATA_DIR
+            '';
+          };
+        in
+        {
+          # The same engines, networks and databases as in the finished program.
+          default = pkgs.mkShell (tools // {
+            LUCENA_FONTS = own.fonts;
+            LUCENA_ENGINES = data.engines;
+            LUCENA_OPENINGS = data.openings;
+            LUCENA_REFERENCES = "${own.broadcasts}/broadcasts.sqlite:${own.lichess}/lichess.sqlite";
+          });
+          # Only what comes ready-made from the binary cache. Enough to build and test, without the 680 MB of data.
+          tools = pkgs.mkShell tools;
+        });
     };
 }

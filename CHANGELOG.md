@@ -3,6 +3,15 @@
 Versions follow [Semantic Versioning](https://semver.org); [docs/releasing.md](docs/releasing.md#version) says what
 that means here.
 
+## Unreleased
+
+- `nix run` works on a machine that has none of the data yet: Lichess refuses more than five downloads at a time, so
+  they now run one after the other
+- A guide with pictures, documentation for developers, `nix run .#dev` with hot reload, and a prepared environment for
+  Claude Code
+- A new installation shows the famous game and the endgame on its boards again instead of empty boards
+- The development shell uses its own data folder and never the games of the installed program
+
 ## 0.2.0 – 2026-12-24
 
 - Maia 3: the playing strength is a slider from 600 to 2600 instead of nine steps from 1100 to 1900, in the engine

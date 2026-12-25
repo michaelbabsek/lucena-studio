@@ -10,3 +10,6 @@ web/public/fonts/
 .DS_Store
 .data/
 build.noindex/
+.claude/worktrees/
+.claude/settings.local.json
+CLAUDE.local.md

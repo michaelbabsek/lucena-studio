@@ -1,11 +1,29 @@
 # Lucena Trainer
 
 A chess database and analysis workbench that runs on your own machine, as a Mac app or in your browser. It keeps your
-games next to public collections, shows what was played in a position, and analyses with Stockfish, Lc0 and Maia.
+games next to public collections, shows what was played in a position, analyses with Stockfish, Lc0 and Maia, and
+turns your own mistakes into exercises. No account, no cloud: your games stay in one file on your disk.
 
-![A game opened from the file explorer, with notation, engines and the moves played](docs/workspace.png)
+![A game opened from the file explorer, with notation, engines and the moves played](docs/images/workspace.png)
 
-![Openings: what was played, the opening atlas and the board, in dark mode](docs/openings.png)
+[Get it](#get-it) · [Guide with pictures](docs/guide/README.md) · [All documentation](docs/README.md) ·
+[Start developing](docs/development/setup.md) · [Changelog](CHANGELOG.md)
+
+## What it does
+
+| | |
+| --- | --- |
+| **Your games and public ones side by side.** One click opens a game on the current board; a board with unsaved moves is never replaced. Tell it your name once, and your games read as "me against someone". [Games](docs/guide/games.md) | ![The game table with filters](docs/images/game-table.png) |
+| **What was played, and how it went.** Explorer and opening atlas over your games, 97,000 tournament games of 2026 and Lichess Masters. Repertoire gaps shows common replies you have no answer to. [Openings](docs/guide/openings.md) | ![Openings in dark mode](docs/images/openings-dark.png) |
+| **What is best, and what people play.** Stockfish and Lc0 next to Maia 3, which predicts the moves of players rated 600 to 2600. [Analysis](docs/guide/analysis.md) | ![Maia with the slider for the playing strength](docs/images/maia.png) |
+| **Where the game turned.** The report shows the evaluation, marks the moves and finds the point where the game left known paths. [Game report](docs/guide/analysis.md) | ![A finished game report](docs/images/report.png) |
+| **Practice.** Your own mistakes with spaced repetition, games against a human-like opponent, and endgames. [Training](docs/guide/training.md) | ![An exercise from an own game](docs/images/training.png) |
+| **Who you play next.** Player profiles, comparison, preparation and tournaments. [Players](docs/guide/players-and-tournaments.md) | ![The profile of a player](docs/images/player.png) |
+
+Windows can be docked, stacked as tabs or moved into a browser window of their own, and layouts can be saved. Import
+reads PGN, also ZIP and GZ and with German piece letters, and fetches games from Lichess and Chess.com; everything can
+be exported again. The interface is in English and German, light and dark, and ⌘K or Ctrl-K finds games, openings,
+positions and commands.
 
 ## Get it
 
@@ -37,7 +55,8 @@ nix run . -- --open        # in the browser, macOS and Linux
 nix build .#app            # the Mac app: result/Applications/Lucena Trainer.app
 ```
 
-The first start downloads the data and builds two databases from it; later starts take a moment. With nix-darwin,
+The first start downloads the data, builds the program and two databases, and takes a while; later starts take a
+moment. If it stops with an error, see [docs/install.md](docs/install.md#when-nix-run-fails). With nix-darwin,
 `programs.lucena-trainer.enable = true` puts the app into /Applications, see [docs/install.md](docs/install.md).
 
 ### 3. Without Nix
@@ -76,44 +95,12 @@ out, and with an Apple developer account the app can be notarized so that it ope
 ## Use it
 
 The Mac app stops its server when you quit. Started from a terminal, the server listens on `http://127.0.0.1:7327`;
-stop it with Ctrl-C.
+stop it with Ctrl-C. `--port N` chooses another port, `--data DIR` another folder for your games, `--open` opens the
+browser. All options, variables and [your own engines](docs/configuration.md#your-own-engines) are in
+[docs/configuration.md](docs/configuration.md).
 
-| Option       | Meaning                                                                             |
-| ------------ | ----------------------------------------------------------------------------------- |
-| `--port N`   | Port on 127.0.0.1 (default 7327; `0` picks a free one)                              |
-| `--data DIR` | Folder for your games and settings                                                  |
-| `--open`     | Open the app in the default browser, also one that already runs with this folder    |
-| `--desktop`  | For the Mac app: stop when standard input closes, share a program that already runs |
-
-## Data in the package
-
-The downloads are pinned by hash in [data/sources.json](data/sources.json), for Nix and for the scripts. Two
-read-only reference databases are built from them.
-
-| Data                                                     | Download |
-| -------------------------------------------------------- | -------- |
-| Lichess tournament broadcasts, April to November 2026    | 184 MB   |
-| Lc0 network T1-256x10                                    | 37 MB    |
-| Rated Lichess games, January 2013                        | 18 MB    |
-| Maia 3 networks 79M, 23M and 5M                         | 428 MB   |
-| Maia 1 networks, 1100 to 1900                            | 12 MB    |
-| Opening names and the Inter Tight font                   | small    |
-
-The two databases take about 230 MB on disk. "Broadcasts 2026" holds games in which both players are rated 2000
-or higher and indexes the first 40 half-moves; "Lichess 2013" indexes the first 30. On top of this come Stockfish
-(about 95 MB installed), Lc0 and fonts.
-
-## Where your data lives
-
-| System | Folder                                                          |
-| ------ | --------------------------------------------------------------- |
-| macOS  | `~/Library/Application Support/Lucena Trainer`                  |
-| Linux  | `$XDG_DATA_HOME/lucena-trainer` (`~/.local/share/lucena-trainer`) |
-
-The Mac app and the program in the browser use the same folder. If one of them runs already, the Mac app shows that
-one. `--data DIR` or the variable `LUCENA_DATA_DIR` choose another folder. Your games, settings and layouts are in
-`lucena.sqlite`. To back up, stop the program and copy the folder. A new database starts with an empty folder "My games"
-and a few annotated classics, which do not count as your own games.
+Your games, settings and layouts are in one file, `lucena.sqlite`, in `~/Library/Application Support/Lucena Trainer`
+on a Mac and in `~/.local/share/lucena-trainer` on Linux. To back up, stop the program and copy the folder.
 
 ## What goes over the network
 
@@ -125,88 +112,34 @@ The server makes no requests. The page contacts other services only when you ask
 
 The page's content security policy allows no other hosts. Everything else works offline once the program is installed.
 
-## Features
+## Develop
 
-- File explorer beside the boards: your folders and the public databases. One click opens a game on the current board;
-  a board with unsaved moves is never replaced
-- Several boards and dockable windows, which can also move into a window of their own; saved layouts. The program
-  starts where you left it
-- Tell it your name once, and your games read as "me against someone": result, colour and rating are yours or your
-  opponent's, for sorting ("strongest opponents first") and for filters
-- Import of PGN files, also ZIP and GZ and with German piece letters, and from Lichess and Chess.com; export of single
-  games, selections and everything
-- Opening explorer over your games, the reference databases and Lichess Masters
-- Stockfish, Lc0 and Maia side by side. Maia 3 plays and predicts like people rated 600 to 2600 on Lichess, with three
-  networks to choose from
-- Game report: evaluation curve, move marks and the point where the game leaves known paths
-- Training on your own mistakes, with spaced repetition
-- Repertoire gaps: common replies you have no answer to
-- Moves by playing strength: what people rated 600 to 2600 would play, according to Maia
-- Player profiles, tournaments and an opening atlas
-- Play against a human-like opponent and practise endgames
-- Command palette for games, openings, positions and windows (⌘K or Ctrl-K)
-
-## Your own engines
-
-`LUCENA_ENGINES` names a JSON file that replaces the built-in engine list. `{dir}` stands for the folder of this file:
-
-```json
-[
-  { "id": "stockfish", "name": "Stockfish", "family": "stockfish", "kind": "search", "command": "/path/to/stockfish" },
-  { "id": "maia-1500", "name": "Maia 1500", "family": "maia", "kind": "policy", "rating": 1500,
-    "command": "/path/to/lc0", "args": ["--weights={dir}/maia-1500.pb.gz", "--verbose-move-stats=true"] },
-  { "id": "maia3-5m", "name": "Maia 3 5M", "family": "maia", "kind": "policy", "elo": [600, 2600],
-    "command": "/path/to/maia3-uci", "args": ["{dir}/maia3-5m.pt"] }
-]
-```
-
-`kind` is `search` for normal analysis or `policy` for move prediction. Optional fields are `rating` (the fixed
-strength of a network), `elo` (lowest and highest strength, set with the UCI option `Elo`), `args` and `options` (UCI
-options as strings). Functions that evaluate whole games need a search engine of the family
-`stockfish`. Engines are programs that run with your rights, so only list ones you trust.
+With Nix and flakes enabled there is nothing else to install:
 
 ```sh
-LUCENA_ENGINES=$PWD/engines.json nix run .          # or: scripts/run.sh
+nix run .#dev              # server and web app from the source, with hot reload: http://127.0.0.1:5173
+nix develop                # a shell with Rust, Node.js, pnpm, engines, browser and data
+nix flake check            # all tests, lints and builds
+nix run .#e2e              # browser tests against the real program
 ```
 
-## Development
+Development never touches your own games; it uses `.data/dev`. Without Nix, `scripts/dev.sh` does the same as
+`nix run .#dev` after `scripts/setup.sh`.
 
-```sh
-nix develop
-```
+**With Claude Code**, run `claude` in the project folder and trust it. A hook loads the development shell into every
+command, [AGENTS.md](AGENTS.md) holds the rules, and there are skills for the usual tasks. More in
+[docs/development/claude-code.md](docs/development/claude-code.md).
 
-Server, in `server/`:
-
-```sh
-cargo run                                          # http://127.0.0.1:7327
-cargo test --workspace
-cargo clippy --workspace --all-targets -- -D warnings
-```
-
-Web app with hot reload, in `web/`, while the server runs:
-
-```sh
-pnpm install --frozen-lockfile
-mkdir -p public/fonts && cp -f "$LUCENA_FONTS"/* public/fonts/
-pnpm dev                                           # http://127.0.0.1:5173
-pnpm typecheck && pnpm test
-```
-
-From the project folder:
-
-```sh
-nix flake check        # server tests, web typecheck and tests, rustfmt, clippy, app bundle, scripts
-nix run .#e2e          # browser tests against the real program
-nix run .#mac-checks   # signature, disk image and installer with Apple's tools (macOS)
-nix run .#audit        # known vulnerabilities and licences (needs network)
-```
-
-Without Nix, install the tools listed [above](#3-without-nix); the commands in `server/` and `web/` are the same.
-
-See [AGENTS.md](AGENTS.md) for the structure and the rules for changes, and [SECURITY.md](SECURITY.md) for the
-security model.
+| Read | for |
+| ---- | --- |
+| [Setup](docs/development/setup.md) | the first hour: clone, run, change, check |
+| [Architecture](docs/development/architecture.md) | the parts and how they work together |
+| [Server](docs/development/server.md), [data](docs/development/data.md), [web app](docs/development/web.md) | the inside, all API routes, the database schema |
+| [Recipes](docs/development/recipes.md) | add a window, a route, an engine, a migration, a data source |
+| [Testing](docs/development/testing.md) | which check fits which change |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | branches, commits, pull requests |
 
 ## Licence
 
 GPL-3.0-or-later, see [LICENSE](LICENSE). Engines, networks, game collections, fonts and libraries have their own
-terms, listed in [THIRD_PARTY.md](THIRD_PARTY.md).
+terms, listed in [THIRD_PARTY.md](THIRD_PARTY.md). For the security model see [SECURITY.md](SECURITY.md).

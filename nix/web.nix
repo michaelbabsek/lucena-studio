@@ -34,7 +34,7 @@ stdenvNoCC.mkDerivation (final: {
     pname = "lucena-web-e2e";
     buildPhase = "true";
     doCheck = false;
-    installPhase = "mkdir $out && cp -r e2e playwright.config.ts package.json node_modules $out/";
+    installPhase = "mkdir $out && cp -r e2e screenshots playwright.config.ts playwright.screenshots.config.ts package.json node_modules $out/";
     dontFixup = true;
   };
 })
