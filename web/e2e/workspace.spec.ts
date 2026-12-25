@@ -30,6 +30,10 @@ const file = (name: string, text: string) => ({ name, mimeType: "application/x-c
 const files = (page: import("@playwright/test").Page) => page.getByRole("listbox", { name: /^Files:/ });
 const list = (page: import("@playwright/test").Page) => page.getByRole("grid", { name: /^Games:/ });
 
+test("starts with a famous game on the first board", async ({ app }) => {
+  await expect(app.locator("[data-tour=tab]", { hasText: "Kasparov – Topalov" })).toBeVisible();
+});
+
 test("opens games from the file explorer on the current board and keeps unsaved moves", async ({ app }) => {
   await app.getByRole("button", { name: /^Classics/ }).click();
   await files(app).getByRole("option", { name: /Fischer – Spassky/ }).click();
@@ -95,6 +99,8 @@ test("sets the strength of Maia from 600 to 2600 and moves old windows to the ne
   const popular = app.getByRole("list", { name: "What people play here" }).getByRole("listitem");
   const tab = (name: string) => app.locator("[data-tour=tab]", { hasText: name });
   await expect(tab("Maia 3 (1500)")).toBeVisible();
+  // From the famous game on the board back to the start position.
+  await app.keyboard.press("Home");
   await expect(popular.filter({ hasText: "e4" })).toContainText("%", { timeout: 30_000 });
   const share = () => popular.filter({ hasText: "e4" }).innerText();
   const before = await share();
