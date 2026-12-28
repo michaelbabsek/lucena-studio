@@ -12,3 +12,4 @@ web/public/fonts/
 .claude/worktrees/
 .claude/settings.local.json
 CLAUDE.local.md
+browser/pkg/

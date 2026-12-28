@@ -76,6 +76,8 @@ allowed set.
 | serde, serde_json, thiserror, futures-core | MIT OR Apache-2.0 |
 | matchit (through axum) | MIT AND BSD-3-Clause |
 | foldhash (through rusqlite) | Zlib |
+| sqlite-wasm-rs, sqlite-wasm-vfs, rsqlite-vfs (only `browser/`, see `browser/Cargo.lock`) | MIT |
+| wasm-bindgen, wasm-bindgen-futures, js-sys (only `browser/`) | MIT OR Apache-2.0 |
 | unicode-ident (build) | (MIT OR Apache-2.0) AND Unicode-3.0 |
 
 SQLite itself, compiled in through libsqlite3-sys, is in the [public domain](https://sqlite.org/copyright.html).

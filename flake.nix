@@ -240,6 +240,14 @@
             LUCENA_OPENINGS = data.openings;
             LUCENA_REFERENCES = "${own.broadcasts}/broadcasts.sqlite:${own.lichess}/lichess.sqlite";
           });
+          # Builds the storage for the browser, see browser/build.sh. The wrapped compiler of Nix is for one system only.
+          browser = pkgs.mkShell {
+            packages = with pkgs; [ cargo rustc wasm-bindgen-cli binaryen lld nodejs_24 ];
+            CC_wasm32_unknown_unknown = lib.getExe' pkgs.llvmPackages.clang-unwrapped "clang";
+            CFLAGS_wasm32_unknown_unknown = "-isystem ${lib.getLib pkgs.llvmPackages.clang-unwrapped}/lib/clang/${lib.versions.major pkgs.llvmPackages.clang-unwrapped.version}/include";
+            AR_wasm32_unknown_unknown = lib.getExe' pkgs.llvmPackages.llvm "llvm-ar";
+            CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_LINKER = lib.getExe' pkgs.lld "wasm-ld";
+          };
           # Only what comes ready-made from the binary cache. Enough to build and test, without the 680 MB of data.
           tools = pkgs.mkShell tools;
         });
