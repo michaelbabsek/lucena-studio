@@ -196,7 +196,7 @@ export function shareStep(cell: Pick<Cell, "share" | "otherShare">, swapped: boo
 const DARK = "#1a0205";
 const LIGHT = "#ffffff";
 const fill = (light: string, dark: string, lightInk: string, darkInk: string) => ({ background: `light-dark(${light}, ${dark})`, color: `light-dark(${lightInk}, ${darkInk})` });
-const NEUTRAL = fill("#e0d8ce", "#483938", DARK, LIGHT);
+const NEUTRAL = { background: "var(--neutral)", color: `light-dark(${DARK}, ${LIGHT})` };
 
 /** From "good for Black" (blue) to "good for White" (gold). */
 export const SCORE_FILLS = [

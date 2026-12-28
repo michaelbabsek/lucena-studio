@@ -13,7 +13,7 @@ ignore = []
 [licenses]
 version = 2
 # Only licences that occur in Cargo.lock, all compatible with GPL-3.0-or-later.
-allow = ["MIT", "Apache-2.0", "BSD-3-Clause", "GPL-3.0-or-later", "Unicode-3.0", "Zlib"]
+allow = ["MIT", "Apache-2.0", "BSD-3-Clause", "GPL-3.0-or-later", "ISC", "Unicode-3.0", "Zlib"]
 confidence-threshold = 0.9
 # A separate program that the server starts; see server/maia3 and THIRD_PARTY.md.
 exceptions = [{ crate = "maia3-uci", allow = ["AGPL-3.0-only"] }]

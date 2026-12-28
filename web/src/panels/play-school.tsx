@@ -8,6 +8,7 @@ import { useBoard } from "@/lib/state";
 import { Button } from "@/ui/button";
 import { MiniBoard } from "@/ui/chessboard";
 import { Input, Select } from "@/ui/field";
+import { useBoardNumber } from "@/workspace/dock";
 import { ENDGAMES, type Endgame, GROUPS } from "./play-endgames";
 import { GoalTag } from "./play-match";
 import { type Side, goalFrom, normal, scoreFor, turnOf } from "./play-rules";
@@ -127,6 +128,7 @@ const reveal = (form: HTMLFormElement | null) => form?.scrollIntoView({ block: "
 function AddOwn({ number, className, onClose }: { number: number; className?: string; onClose: () => void }) {
   const { t } = useI18n();
   const board = useBoard(number);
+  const label = useBoardNumber(number);
   const [name, setName] = useState("");
   const [text, setText] = useState("");
   const [chosen, setSide] = useState<Side | null>(null);
@@ -152,7 +154,7 @@ function AddOwn({ number, className, onClose }: { number: number; className?: st
         <div className="flex flex-wrap gap-2">
           <Button onClick={() => setText(fenAt(board.tree, board.path))}>
             <ClipboardPaste aria-hidden="true" />
-            {t("play.fromBoard", { number })}
+            {t("play.fromBoard", { number: label })}
           </Button>
           <Select aria-label={t("play.color")} value={side} onChange={(e) => setSide(e.target.value as Side)}>
             <option value="white">{t("play.youAre", { side: t("common.white") })}</option>

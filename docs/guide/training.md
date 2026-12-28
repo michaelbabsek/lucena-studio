@@ -2,23 +2,48 @@
 
 [Contents](README.md)
 
-## My mistakes
+The **Training** window asks positions. The list at its top right chooses where they come from: **Repertoire**,
+**Mistakes in my games** or **Classics**. It starts with your repertoire.
 
-**My mistakes** turns the moves that cost you most into exercises. Each one comes back after growing gaps until you
-know it.
+## Your repertoire
+
+Do you remember what you wanted to play? The window shows a random position from the repertoires you ticked, and you play
+the next move on the board. Every move that your repertoire has in this position counts as right, whichever order of
+moves led there.
+
+1. Open the **Training** layout and tick the repertoires you want to practise: one, several or **All**. At first it is
+   the one selected in the **Repertoire** window. With several, the name of the repertoire stands above the question.
+2. Play the move. A move that is not in your repertoire is taken back, and you can try again. **Show the move** gives
+   it away.
+3. You then see the other moves of your repertoire, your comment and the moves that lead here. **Next** (or Enter)
+   brings another position. **Open on the board** goes to the position, for example to change the repertoire there.
+
+The crossed swords beside the question [play the position on](#play-against-the-computer) against the computer, with the
+moves that led to it and your colour. If you have found the move already, it is the engine's turn. To return, choose the
+**Training** layout again.
+
+Above the question you see how many you got right at the first try since you opened the window.
+
+If the repertoire is empty, the window says so and asks nothing.
+
+## Mistakes in my games
+
+**Mistakes in my games** turns the moves that cost you most into exercises. Each one comes back after growing gaps
+until you know it.
 
 ![An exercise from your own game, with the move you played](../images/training.png)
 
 ### Make the exercises
 
-1. Open the **Training** layout. Under **Which names are you?** tick your names.
+1. Open the **Training** layout and choose **Mistakes in my games** at the top right of the window.
+   Under **Whose mistakes?** tick the name you play under. Only this training uses it.
 2. Choose how many of your newest games to search: 20, 50, 200 or 1000.
 3. Choose **Create exercises**.
 
 Stockfish goes through the games. The first exercise appears as soon as it is found, and **Stop** keeps what is done.
 No games yet? **Try it with the classics** uses the supplied famous games instead.
 
-A move becomes an exercise when it loses enough expected score (see [Game report](analysis.md#game-report)) while the
+A move becomes an exercise when it loses enough expected score (see [Game Review](analysis.md#game-review)) while the
 game was still open. Under **Overview** you choose the limit: 10, 15, 20 or 30 %. The default is 15 %. The same mistake
 in several games is one exercise.
 
@@ -53,20 +78,35 @@ a group to solve only that group. **Names and more games** searches further game
 
 ## Play against the computer
 
-Choose the **Play** layout.
+Click the crossed swords below any board, **Continue from here against the computer**. The position on the board is then
+chosen already. Or choose **New game** in the **Play** layout.
 
-1. Choose the opponent. **Maia** moves like people with a given Lichess rating, mistakes included. **Stockfish** sees
-   tactics, but only 1, 2, 4, 6, 9 or 13 plies deep.
-2. Choose **Your colour** and a **Clock**: none, or 3+2, 5+3, 10+5, 15+10 or 30+0.
-3. Under **Start from**, choose the starting position or the position on the board.
+1. Under **Start from**, keep **Custom position** or choose the starting position. The field below shows the
+   FEN of the position; paste another one to change it.
+2. Choose the opponent from the list. **Maia** moves like people with a given Lichess rating, mistakes included. **Stockfish**
+   plays at full strength and decides itself how long it thinks: with a clock it divides its time, without one it takes a
+   few seconds for a move. **Lc0** does the same with a neural network and has a style of its own.
+3. Choose **Your colour** and a **Clock**: none, or 3+2, 5+3, 10+5, 15+10 or 30+0. **Custom** takes any time from
+   half a minute to 180 minutes, with up to 180 seconds added per move.
+   The clocks run beside the board and in the **Play** window.
 4. Choose **Start game** and move on the board.
+
+The game is played in the **Play** layout, so your analysis stays as it is. Opponent, colour and clock are remembered.
+
+**Engine against engine** lets two engines play each other while you watch: choose one for White and one for Black. You
+can look at earlier moves meanwhile, and engine windows may judge the game. **Stop** ends it and leaves the moves on the
+board. The game waits while its window is not on the screen.
 
 During the game you can **Take back**, ask for a **Hint** (Stockfish's suggestion) or **Resign**. You may look at other
 positions; the game waits until you return. Draws by repetition and by the 50-move rule count without a claim.
 
-At the end choose **Game report**, **Save** or **Rematch, colours switched**. Saved games go to their own folder,
-**Training games**. They give exercises in **My mistakes** and appear in **Moves played**, but do not count in your
-profile or repertoire.
+At the end choose **Game Review**, **Save** or **Rematch, colours switched**. Saved games go to their own folder,
+**Training games**, with the clock times of every move. They give exercises in **Mistakes in my games** and appear in **Moves played**, but do not
+count in your profile or repertoire.
+
+During the game nothing helps you: the bar beside the board stays empty, and the windows of engines, **Moves by level**,
+**Pitfalls** and **Game Review** on this board pause. A **Hint** shows only a move. When the game is over, Stockfish evaluates every position you go to, and
+**Game Review** [estimates the Elo](analysis.md#estimated-elo) of both sides if you choose Maia there.
 
 ![A game against Maia with clocks and the list of moves](../images/play.png)
 
@@ -85,5 +125,3 @@ Tiles show **Solved**, **Solved with help** or **Tried**; **Unsolved only** hide
 
 To practise a position of your own, choose **Add a position**, paste a FEN or take it from the board, and pick your
 side. Stockfish judges whether the goal is to win or to draw.
-
-The start page also shows a **Position of the day**.

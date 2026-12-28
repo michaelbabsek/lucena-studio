@@ -13,17 +13,19 @@ export interface Over {
 }
 
 /** The "Site" of games against the computer; the save dialog knows them by it. */
-export const SITE = "Lucena Trainer";
+export const SITE = "Lucena Studio";
+/** Also those from the time when the program was called Lucena Trainer. */
+export const isOwnSite = (site: string | undefined) => site === SITE || site === "Lucena Trainer";
 
 /** One game per board. The moves are stored themselves, so that the board may be used for something else in between. */
 export interface Session {
   kind: "game" | "endgame";
   side: Side;
   engine: string;
-  /** Search depth of a throttled Stockfish. */
-  depth?: number;
   /** Rating of an opponent whose strength can be chosen. */
   elo?: number;
+  /** Another engine that plays `side`. The user then only watches. */
+  rival?: { engine: string; elo?: number };
   headers: Record<string, string>;
   start: string;
   /** From the start of the tree, including what had been played before the game began. */
@@ -31,6 +33,8 @@ export interface Session {
   /** Number of `moves` played before the game began. */
   from: number;
   clock?: { white: number; black: number; increment: number };
+  /** Time left after each of `moves`, as far as it is known. */
+  times?: (number | null)[];
   over?: Over;
   /** Id of a position in the endgame school or of an own one. */
   endgame?: string;
@@ -79,7 +83,7 @@ export function look(session: Session, board: { tree: Tree; path: Path }): View 
   const tip = locate(tree, session);
   if (!tip) return { at: "gone" };
   if (tip.length === path.length && startsWith(path, tip)) return { at: "tip", tip };
-  if (session.over) return { at: "away", tip };
+  if (session.over || session.rival) return { at: "away", tip };
   if (session.slip && startsWith(path, tip)) return { at: "away", tip };
   const base = session.slip ? tip.slice(0, -1) : tip;
   if (path.length > base.length && startsWith(path, base) && turnOf(fenAt(tree, base)) === session.side) {

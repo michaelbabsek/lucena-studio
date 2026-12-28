@@ -1,8 +1,7 @@
 //! What players of different strength choose in a position.
 //!
-//! Either one network that can imitate every strength (Maia 3), or a series of networks with one strength each
-//! (Maia 1). An answer takes a few milliseconds, starting the process takes much longer. So the processes stay
-//! alive between questions and end by themselves after a while without work.
+//! One network imitates every strength (Maia 3). An answer takes a few milliseconds, starting the process takes much
+//! longer. So the processes stay alive between questions and end by themselves after a while without work.
 
 use std::{
     collections::HashMap,
@@ -16,23 +15,20 @@ use shakmaty::{CastlingMode, Chess, Position, uci::UciMove};
 use tokio::{
     sync::{mpsc, oneshot},
     task::JoinSet,
-    time::timeout,
 };
 
 use crate::{
     analysis,
     api::{App, Failure, Reply, bad},
     chess,
-    engine::{self, Analyse, Budget, Chance, Definition, Event, Kind, Request},
+    engine::{self, Analyse, Ask, Budget, Chance, Definition, Kind},
 };
 
 const IDLE: Duration = Duration::from_secs(180);
 const ANSWER: Duration = Duration::from_secs(40);
 const MAX_LEVELS: u16 = 16;
-/// Distance of the levels for a network whose strength can be set.
+/// Distance of the levels.
 const STEP: u16 = 200;
-/// Stands for the networks with a fixed strength.
-const FIXED: &str = "maia-1";
 const MAX_PLIES: usize = 600;
 /// Positions per cache generation; two generations are kept.
 const REMEMBERED: usize = 4_000;
@@ -54,7 +50,7 @@ pub fn routes() -> Router<App> {
 struct Played {
     start: Option<String>,
     moves: Vec<String>,
-    /// Id of a network whose strength can be set, or `FIXED`. Without it the first one in the engine list.
+    /// Id of a network. Without it the first one in the engine list.
     engine: Option<String>,
 }
 
@@ -71,11 +67,6 @@ struct Chances {
     levels: Vec<u16>,
     /// Most likely move first, measured by its best level.
     moves: Vec<Choice>,
-}
-
-struct Ask {
-    request: Analyse,
-    reply: oneshot::Sender<Vec<Chance>>,
 }
 
 #[derive(Default)]
@@ -104,7 +95,7 @@ impl Cache {
 
 /// The networks have their own small budget: they are almost always idle and must not take the places of
 /// the engine windows.
-struct Pool {
+pub struct Pool {
     budget: Budget,
     workers: Mutex<HashMap<String, mpsc::Sender<Ask>>>,
     cache: Mutex<Cache>,
@@ -129,7 +120,7 @@ impl Pool {
         Ok(tx)
     }
 
-    async fn ask(&self, def: &Definition, request: &Analyse) -> Reply<Vec<Chance>> {
+    pub async fn ask(&self, def: &Definition, request: &Analyse) -> Reply<Vec<Chance>> {
         // The process may have ended just now (idle, crashed), so there is a second try with a new one.
         for _ in 0..2 {
             let (reply, answer) = oneshot::channel();
@@ -145,17 +136,19 @@ impl Pool {
     /// `pos` is the position after `moves`.
     async fn chances(
         self: &Arc<Self>,
-        networks: &[Definition],
+        network: Option<&Network>,
         start: Option<&str>,
         moves: &[String],
         pos: &Chess,
     ) -> Reply<Arc<Chances>> {
-        let levels = networks.iter().filter_map(|d| d.rating).collect();
+        let Some(Network { def, levels }) = network else {
+            return Ok(Arc::new(Chances { levels: Vec::new(), moves: Vec::new() }));
+        };
+        let levels = levels.clone();
         if pos.legal_moves().is_empty() {
             return Ok(Arc::new(Chances { levels, moves: Vec::new() }));
         }
-        let source = networks.first().map_or("", |d| if d.elo.is_some() { &d.id } else { FIXED });
-        let key = format!("{source}|{}|{}", start.unwrap_or_default(), moves.join(" "));
+        let key = format!("{}|{}|{}", def.id, start.unwrap_or_default(), moves.join(" "));
         if let Some(known) = self.cache.lock().unwrap_or_else(PoisonError::into_inner).get(&key) {
             return Ok(known);
         }
@@ -167,14 +160,16 @@ impl Pool {
             threads: 1,
             hash: 16,
             depth: None,
+            clock: None,
             elo: None,
         };
         let mut tasks = JoinSet::new();
-        for (level, def) in networks.iter().cloned().enumerate() {
-            let (pool, request) = (self.clone(), Analyse { elo: def.rating, ..request.clone() });
+        for (level, elo) in levels.iter().copied().enumerate() {
+            let (pool, request) = (self.clone(), Analyse { elo: Some(elo), ..request.clone() });
+            let def = def.clone();
             tasks.spawn(async move { (level, pool.ask(&def, &request).await) });
         }
-        let mut answers = vec![Vec::new(); networks.len()];
+        let mut answers = vec![Vec::new(); levels.len()];
         while let Some(done) = tasks.join_next().await {
             let (level, answer) = done.map_err(|e| Failure(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
             answers[level] = answer?;
@@ -185,36 +180,17 @@ impl Pool {
     }
 }
 
-/// Owns one process and answers one question after the other. Dropping an `Ask` tells the caller to try again.
+/// Owns one process.
 async fn serve(def: Definition, seat: engine::Seat, mut asks: mpsc::Receiver<Ask>) {
-    let (requests, rx) = mpsc::channel(1);
-    let (events, mut out) = mpsc::channel(16);
-    let process = tokio::spawn(engine::run(def, seat, rx, events));
-    let mut id = 0;
-    while let Ok(Some(Ask { request, reply })) = timeout(IDLE, asks.recv()).await {
-        id += 1;
-        if requests.send(Request::Analyse(Analyse { id, ..request })).await.is_err() {
-            break;
-        }
-        let answer = async {
-            loop {
-                match out.recv().await? {
-                    Event::Policy { id: of, moves } if of == id => return Some(moves),
-                    Event::Error { .. } => return None,
-                    _ => {}
-                }
-            }
-        };
-        let Ok(Some(chances)) = timeout(ANSWER, answer).await else { break };
-        let _ = reply.send(chances);
+    if let Err(e) = engine::predict(&def, seat, &mut asks, IDLE, ANSWER).await {
+        tracing::warn!(engine = %def.id, error = %e, "network ended");
     }
     // The seat is free again before `asks` closes, so a successor always finds one.
-    drop((requests, out));
-    let _ = process.await;
+    drop(asks);
 }
 
 /// Lc0 writes castling as "king takes rook"; everything else in the app uses the king's own move.
-fn standard(pos: &Chess, uci: &str) -> Option<String> {
+pub fn standard(pos: &Chess, uci: &str) -> Option<String> {
     let m = uci.parse::<UciMove>().ok()?.to_move(pos).ok()?;
     Some(m.to_uci(CastlingMode::Standard).to_string())
 }
@@ -240,21 +216,20 @@ fn peak(choice: &Choice) -> f32 {
     choice.percent.iter().copied().fold(0.0, f32::max)
 }
 
-/// One definition per level. Those of an adjustable network share its id and thereby its process, which is told all
-/// levels at the start, so that it can evaluate them together.
-fn networks(engines: &[Definition], wanted: Option<&str>) -> Vec<Definition> {
-    let policy = || engines.iter().filter(|e| e.kind == Kind::Policy);
-    let mut adjustable = policy().filter(|e| wanted.is_none_or(|w| w == e.id));
-    if let Some((def, [low, high])) = adjustable.find_map(|e| Some((e, e.elo?))) {
-        let levels: Vec<_> = (low..=high).step_by(STEP.into()).take(MAX_LEVELS.into()).collect();
-        let mut def = def.clone();
-        def.options.insert("Levels".into(), levels.iter().map(u16::to_string).collect::<Vec<_>>().join(" "));
-        return levels.into_iter().map(|level| Definition { rating: Some(level), ..def.clone() }).collect();
-    }
-    let mut list: Vec<_> = policy().filter(|e| e.rating.is_some()).cloned().collect();
-    list.sort_by_key(|e| e.rating);
-    list.truncate(usize::from(MAX_LEVELS));
-    list
+/// A network and the strengths it is asked for. The process is told all of them at the start, so that it can evaluate
+/// them together.
+struct Network {
+    def: Definition,
+    levels: Vec<u16>,
+}
+
+fn network(engines: &[Definition], wanted: Option<&str>) -> Option<Network> {
+    let mut policy = engines.iter().filter(|e| e.kind == Kind::Policy && wanted.is_none_or(|w| w == e.id));
+    let (def, [low, high]) = policy.find_map(|e| Some((e, e.elo?)))?;
+    let levels: Vec<_> = (low..=high).step_by(STEP.into()).take(MAX_LEVELS.into()).collect();
+    let mut def = def.clone();
+    def.options.insert("Levels".into(), levels.iter().map(u16::to_string).collect::<Vec<_>>().join(" "));
+    Some(Network { def, levels })
 }
 
 /// All positions of the line (one more than moves) and its moves in the notation the engines use.
@@ -285,8 +260,8 @@ async fn position(
 ) -> Reply<Json<Chances>> {
     let (positions, moves) = replay(&played)?;
     let pos = &positions[moves.len()];
-    let chances =
-        pool.chances(&networks(&app.inner.engines, played.engine.as_deref()), played.start.as_deref(), &moves, pos).await?;
+    let network = network(&app.inner.engines, played.engine.as_deref());
+    let chances = pool.chances(network.as_ref(), played.start.as_deref(), &moves, pos).await?;
     Ok(Json(Arc::unwrap_or_clone(chances)))
 }
 
@@ -313,8 +288,8 @@ async fn verdict(
 ) -> Reply<Json<Verdict>> {
     let (positions, moves) = replay(&played)?;
     let pos = &positions[moves.len()];
-    let chances =
-        pool.chances(&networks(&app.inner.engines, played.engine.as_deref()), played.start.as_deref(), &moves, pos).await?;
+    let network = network(&app.inner.engines, played.engine.as_deref());
+    let chances = pool.chances(network.as_ref(), played.start.as_deref(), &moves, pos).await?;
     let mut fens = vec![chess::to_fen(pos)];
     let mut names = Vec::new();
     for choice in chances.moves.iter().filter(|c| peak(c) >= NOTICEABLE).take(JUDGED) {
@@ -352,14 +327,15 @@ async fn game(
     Json(played): Json<Played>,
 ) -> Reply<Json<Humanity>> {
     let (positions, moves) = replay(&played)?;
-    let networks = networks(&app.inner.engines, played.engine.as_deref());
+    let network = network(&app.inner.engines, played.engine.as_deref());
+    let levels = network.as_ref().map_or_else(Vec::new, |n| n.levels.clone());
     let mut plies = Vec::with_capacity(moves.len());
     for (i, uci) in moves.iter().enumerate() {
-        let chances = pool.chances(&networks, played.start.as_deref(), &moves[..i], &positions[i]).await?;
+        let chances = pool.chances(network.as_ref(), played.start.as_deref(), &moves[..i], &positions[i]).await?;
         let choice = chances.moves.iter().find(|c| c.uci == *uci);
-        plies.push(choice.map_or_else(|| vec![0.0; networks.len()], |c| c.percent.clone()));
+        plies.push(choice.map_or_else(|| vec![0.0; levels.len()], |c| c.percent.clone()));
     }
-    Ok(Json(Humanity { levels: networks.iter().filter_map(|d| d.rating).collect(), plies }))
+    Ok(Json(Humanity { levels, plies }))
 }
 
 #[cfg(test)]
@@ -367,35 +343,37 @@ mod tests {
     use super::*;
     use std::{collections::BTreeMap, path::Path};
 
-    /// Answers with the share given as second argument, writes a line per start and dies after three answers.
+    /// Answers differently for each strength, writes a line per start and dies after three positions with two levels.
     const FAKE: &str = r#"
 echo start >> "$1"
 n=0
+share=
 while read -r line; do
   case "$line" in
     uci) echo uciok ;;
     isready) echo readyok ;;
+    "setoption name Elo value 1100") share=60.00 ;;
+    "setoption name Elo value 1900") share=90.00 ;;
     "go nodes 1")
       n=$((n + 1))
-      echo "info string e7e5  (322 ) N: 0 (+ 0) (P: $2%) (WL: -)"
-      [ "$2" = 60.00 ] && echo "info string c7c5  (264 ) N: 0 (+ 0) (P: 40.00%) (WL: -)"
+      echo "info string e7e5  (322 ) N: 0 (+ 0) (P: $share%) (WL: -)"
+      [ "$share" = 60.00 ] && echo "info string c7c5  (264 ) N: 0 (+ 0) (P: 40.00%) (WL: -)"
       echo "bestmove e7e5"
-      [ $n = 3 ] && exit 0 ;;
+      [ $n = 6 ] && exit 0 ;;
   esac
 done
 "#;
 
-    fn fake(dir: &Path, rating: u16, share: &str) -> Definition {
+    fn fake(dir: &Path, id: &str) -> Definition {
         let script = dir.join("fake.sh");
         std::fs::write(&script, FAKE).unwrap();
-        let args = [script, dir.join(rating.to_string()), share.into()];
+        let args = [script, dir.join("starts")];
         Definition {
-            id: format!("maia-{rating}"),
+            id: id.into(),
             name: "Fake".into(),
             family: "maia".into(),
             kind: Kind::Policy,
-            rating: Some(rating),
-            elo: None,
+            elo: Some([600, 2600]),
             command: "/bin/sh".into(),
             args: args.iter().map(|a| a.to_string_lossy().into_owned()).collect(),
             options: BTreeMap::new(),
@@ -409,13 +387,13 @@ done
     #[tokio::test]
     async fn processes_stay_warm_and_are_replaced_when_they_die() {
         let dir = crate::store::temp_dir("level");
-        let networks = [fake(&dir, 1100, "60.00"), fake(&dir, 1900, "90.00")];
-        let starts = || std::fs::read_to_string(dir.join("1100")).unwrap().lines().count();
+        let network = Network { def: fake(&dir, "maia"), levels: vec![1100, 1900] };
+        let starts = || std::fs::read_to_string(dir.join("starts")).unwrap().lines().count();
         let pool = Arc::new(Pool::default());
         let first = ["e2e4", "d2d4", "g1f3", "c2c4", "b1c3"];
         for (n, m) in first.iter().enumerate() {
             let (positions, moves) = replay(&played(&[m])).ok().unwrap();
-            let got = pool.chances(&networks, None, &moves, &positions[1]).await.ok().unwrap();
+            let got = pool.chances(Some(&network), None, &moves, &positions[1]).await.ok().unwrap();
             assert_eq!(got.levels, [1100, 1900]);
             assert_eq!((got.moves[0].san.as_str(), got.moves[0].percent.as_slice()), ("e5", &[60.0, 90.0][..]));
             assert_eq!((got.moves[1].san.as_str(), got.moves[1].percent.as_slice()), ("c5", &[40.0, 0.0][..]));
@@ -424,27 +402,21 @@ done
         // Known positions ask nobody.
         for m in first {
             let (positions, moves) = replay(&played(&[m])).ok().unwrap();
-            assert!(pool.chances(&networks, None, &moves, &positions[1]).await.is_ok());
+            assert!(pool.chances(Some(&network), None, &moves, &positions[1]).await.is_ok());
         }
         assert_eq!(starts(), 2);
     }
 
     #[test]
-    fn levels_come_from_one_adjustable_network_or_from_several() {
+    fn levels_cover_the_range_of_the_wanted_network() {
         let dir = crate::store::temp_dir("level-choice");
-        let adjustable = |id: &str| Definition { id: id.into(), rating: None, elo: Some([600, 2600]), ..fake(&dir, 0, "") };
-        let all = [fake(&dir, 1900, ""), fake(&dir, 1100, ""), adjustable("large"), adjustable("small")];
-        let chosen = |engines: &[Definition], wanted: Option<&str>| {
-            let list = networks(engines, wanted);
-            (list[0].id.clone(), list.iter().filter_map(|d| d.rating).collect::<Vec<_>>())
-        };
-        let full: Vec<u16> = (3..=13).map(|n| n * 200).collect();
-        assert_eq!(chosen(&all, None), ("large".into(), full.clone()));
-        assert_eq!(chosen(&all, Some("small")), ("small".into(), full));
-        assert_eq!(chosen(&all, Some(FIXED)), ("maia-1100".into(), vec![1100, 1900]));
-        assert_eq!(chosen(&all[..2], None), ("maia-1100".into(), vec![1100, 1900]));
-        assert_eq!(networks(&all, None)[3].options["Levels"], "600 800 1000 1200 1400 1600 1800 2000 2200 2400 2600");
-        assert!(networks(&[], None).is_empty());
+        let search = Definition { kind: Kind::Search, elo: None, ..fake(&dir, "stockfish") };
+        let all = [search, fake(&dir, "large"), fake(&dir, "small")];
+        let found = network(&all, None).unwrap();
+        assert_eq!((found.def.id.as_str(), found.levels.len()), ("large", 11));
+        assert_eq!(found.def.options["Levels"], "600 800 1000 1200 1400 1600 1800 2000 2200 2400 2600");
+        assert_eq!(network(&all, Some("small")).unwrap().def.id, "small");
+        assert!(network(&all, Some("gone")).is_none() && network(&all[..1], None).is_none());
     }
 
     #[test]

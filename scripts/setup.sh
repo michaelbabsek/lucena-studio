@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds Lucena Trainer without Nix. Everything stays in this folder; missing tools are named, not installed.
+# Builds Lucena Studio without Nix. Everything stays in this folder; missing tools are named, not installed.
 set -euo pipefail
 # shellcheck source=scripts/common.sh
 source "$(dirname "$0")/common.sh"
@@ -63,7 +63,7 @@ if [ "${#minimal[@]}" -eq 0 ]; then
     if [ "$(uname)" = Darwin ]; then echo "  brew install stockfish"; else echo "  for example: sudo apt install stockfish"; fi
   fi
   if ! command -v lc0 >/dev/null 2>&1; then
-    echo "Lc0 is not installed, so Lc0 and the older Maia 1 are left out. Maia 3 works without it."
+    echo "Lc0 is not installed, so it is left out. Maia 3 works without it."
     if [ "$(uname)" = Darwin ]; then echo "  brew install lc0"; else echo "  see https://lczero.org/play/download/"; fi
   fi
 fi

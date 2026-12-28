@@ -1,4 +1,4 @@
-export type PanelKind = "board" | "notation" | "engine" | "explorer" | "games" | "library" | "training" | "repertoire" | "levels" | "players" | "report" | "play" | "events" | "atlas";
+export type PanelKind = "board" | "notation" | "engine" | "explorer" | "games" | "library" | "training" | "book" | "levels" | "pitfalls" | "players" | "report" | "play" | "events" | "atlas";
 
 /** Everything a window remembers. Saved with the layout, so it must stay plain JSON. */
 export interface PanelParams {
@@ -26,4 +26,4 @@ export interface PanelProps {
 }
 
 /** Windows that follow a board. The others work on the database. */
-export const LINKED: ReadonlySet<PanelKind> = new Set(["board", "notation", "engine", "explorer", "levels", "report", "play", "atlas"]);
+export const LINKED: ReadonlySet<PanelKind> = new Set(["board", "notation", "book", "engine", "explorer", "levels", "pitfalls", "report", "play", "atlas"]);

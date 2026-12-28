@@ -1,6 +1,6 @@
 ---
 name: update-docs
-description: Keep README, guide, developer documentation and pictures of Lucena Trainer in line with the program. Use it after a change that users or developers notice, and to take the pictures in docs/images again.
+description: Keep README, guide, developer documentation and pictures of Lucena Studio in line with the program. Use it after a change that users or developers notice, and to take the pictures in docs/images again.
 ---
 
 # Update the documentation

@@ -21,16 +21,13 @@ export const test = base.extend({
 });
 export { expect };
 
-/** The invented player whose games the pictures show as "my games". */
-export const ME = "Brenner, Falk";
-
 export interface Setup {
-  layout?: "analyse" | "prepare" | "three" | "train" | "practise";
-  theme?: "light" | "dark";
+  layout?: "analyse" | "openings" | "train" | "practise";
+  theme?: "light" | "dark" | "lucena";
   language?: "en" | "de";
   /** Positions on the boards: the moves of the game and how many of them are played. */
   boards?: Record<number, { pgn: string; ply: number }>;
-  /** Imports the invented games and says who the user is. */
+  /** Imports the invented games. */
   games?: boolean;
   files?: boolean;
   firstStart?: boolean;
@@ -61,27 +58,24 @@ async function importGames(page: Page, url: string) {
 /** Prepares the stored workspace and opens the program. */
 export async function open(page: Page, url: string, setup: Setup = {}) {
   if (!setup.firstStart) await send(page, url, "PUT", "/settings/tour", "seen");
-  if (setup.games) {
-    await importGames(page, url);
-    await send(page, url, "PUT", "/settings/player", [ME]);
-  }
+  if (setup.games) await importGames(page, url);
   if (!setup.firstStart || setup.boards) {
     const boards = setup.boards && {
       ...Object.fromEntries([1, 2, 3, 4].map((n) => [n, { pgn: "*", path: [], flipped: false, dirty: false }])),
       ...Object.fromEntries(Object.entries(setup.boards).map(([n, b]) => [n, { pgn: b.pgn, path: Array<number>(b.ply).fill(0), flipped: false, dirty: false }])),
     };
-    const layouts = ["analyse", "prepare", "three", "train", "practise"].map((id) => ({ id, template: id }));
+    const layouts = ["analyse", "openings", "train", "practise"].map((id) => ({ id, template: id }));
     // Without boards the program puts its own samples on them.
     if (boards || setup.theme || setup.language || setup.layout || setup.files === false) {
       await send(page, url, "PUT", "/settings/workspace", {
-        version: 3,
+        version: 8,
         layouts,
         active: setup.layout ?? "analyse",
         theme: setup.theme ?? "light",
         language: setup.language ?? "en",
         files: { open: setup.files !== false, width: 300 },
         boards: boards ?? {},
-        activeBoard: setup.layout === "prepare" ? 2 : setup.layout === "practise" ? 4 : 1,
+        activeBoard: setup.layout === "practise" ? 4 : 1,
       });
     }
   }
@@ -93,14 +87,14 @@ export const tab = (page: Page, name: string | RegExp) => page.locator("[data-to
 /** A place in the layout with its tabs and the window in front. */
 export const group = (page: Page, name: string | RegExp) => page.locator(".dv-groupview").filter({ has: tab(page, name) });
 
-/** Waits until fonts and animations are done, then takes the picture without pointer and focus. */
-export async function shot(target: Page | Locator, name: string) {
+/** Waits until fonts and animations are done, then takes the picture without pointer and focus. `focus` keeps what is only open while one types. */
+export async function shot(target: Page | Locator, name: string, focus = false) {
   const page = "goto" in target ? target : target.page();
   await page.mouse.move(0, 0);
-  await page.evaluate(async () => {
-    (document.activeElement as HTMLElement | null)?.blur();
+  await page.evaluate(async (keep) => {
+    if (!keep) (document.activeElement as HTMLElement | null)?.blur();
     await document.fonts.ready;
-  });
+  }, focus);
   await page.waitForTimeout(700);
   const dir = process.env.LUCENA_SCREENSHOTS;
   if (!dir) throw new Error("LUCENA_SCREENSHOTS is not set; use `nix run .#screenshots`");

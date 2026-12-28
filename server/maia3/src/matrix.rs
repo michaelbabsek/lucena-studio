@@ -41,6 +41,19 @@ impl Matrix {
         }
     }
 
+    /// The weights in blocks of four outputs times four inputs, the inputs of one output next to each other. Both sizes
+    /// have to be multiples of four.
+    pub fn blocks_of_four(&self) -> Vec<f32> {
+        let mut out = Vec::with_capacity(self.outputs * self.inputs);
+        for first in (0..self.outputs).step_by(4) {
+            let strip = &self.strips[first / WIDTH * self.inputs..][..self.inputs];
+            for inputs in strip.as_chunks::<4>().0 {
+                out.extend((first..first + 4).flat_map(|output| inputs.iter().map(move |cell| cell[output % WIDTH])));
+            }
+        }
+        out
+    }
+
     /// Multiplies every row of `x` (`inputs` numbers each) with the matrix; `out` gets `outputs` numbers per row.
     pub fn apply(&self, x: &[f32], out: &mut [f32]) {
         assert_eq!(x.len() / self.inputs, out.len() / self.outputs);

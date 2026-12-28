@@ -11,7 +11,7 @@ export const buttonStyles = cva(
         outline: "border-border bg-card text-card-foreground hover:bg-muted",
         ghost: "border-transparent bg-transparent text-muted-foreground hover:bg-muted hover:text-foreground",
         bar: "border-bar-foreground/40 bg-transparent text-bar-foreground hover:bg-bar-foreground/15 focus-visible:ring-bar-foreground",
-        plainBar: "border-transparent bg-transparent text-bar-foreground/85 hover:bg-bar-foreground/15 hover:text-bar-foreground focus-visible:ring-bar-foreground data-popup-open:bg-bar-foreground/15",
+        plainBar: "border-transparent bg-transparent text-bar-foreground/85 hover:bg-bar-foreground/15 hover:text-bar-foreground focus-visible:ring-bar-foreground aria-pressed:border-transparent aria-pressed:bg-bar-foreground/15 aria-pressed:text-bar-foreground data-popup-open:bg-bar-foreground/15",
         destructive: "border-destructive bg-destructive text-destructive-foreground hover:opacity-90",
       },
       size: { default: "h-7 px-2.5", large: "h-9 px-4 text-sm", icon: "size-7", small: "h-6 px-2" },

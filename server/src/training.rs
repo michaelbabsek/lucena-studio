@@ -27,7 +27,7 @@ use crate::{
     analysis::{self, Evaluation},
     api::{App, Failure, Reply, bad, blocking},
     chess,
-    engine::{self, Kind, Line},
+    engine::{self, Kind, Limit, Line},
     names,
     store::{OWN, SERIOUS, StoreError},
 };
@@ -231,7 +231,7 @@ async fn search(app: &App, positions: Vec<Chess>, mut done: impl FnMut()) -> Rep
             let (def, queue, positions, results) = (def.clone(), queue.clone(), positions.clone(), results.clone());
             tasks.spawn(async move {
                 let next = || lock(&queue).pop().map(|i| (i, positions[i].clone()));
-                engine::evaluate(&def, seat, CHECK_DEPTH, next, results).await
+                engine::evaluate(&def, seat, Limit::Depth(CHECK_DEPTH), next, results).await
             });
         }
         drop(results);
@@ -1040,7 +1040,7 @@ mod tests {
     #[test]
     fn games_against_the_computer_give_exercises_but_no_name() {
         let store = store();
-        let game = "[Site \"Lucena Trainer\"]\n[White \"Me\"]\n[Black \"Maia 1500\"]\n\n1. e4 e5 2. Ke2 0-1\n";
+        let game = "[Site \"Lucena Studio\"]\n[White \"Me\"]\n[Black \"Maia 1500\"]\n\n1. e4 e5 2. Ke2 0-1\n";
         store.insert(1, &[read_all(game).remove(0).unwrap()], true).unwrap();
         store
             .write(|c| {

@@ -1,6 +1,5 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { boards, openDialog, state } from "@/lib/state";
-import { view } from "./dock";
 import { hintOf, matches, onKey, overlay, shortcuts, showOverlay } from "./shortcuts";
 
 const press = (key: string, more: KeyboardEventInit = {}, target: HTMLElement = document.body) => {
@@ -14,11 +13,10 @@ const press = (key: string, more: KeyboardEventInit = {}, target: HTMLElement = 
 beforeEach(() => {
   showOverlay(null);
   openDialog(null);
-  view.set({ page: "workspace" });
 });
 
 it("gives every key combination one meaning", () => {
-  const combos = Object.values(shortcuts).map((s) => s.combo);
+  const combos = Object.values(shortcuts).flatMap((s) => ("also" in s ? [s.combo, s.also] : [s.combo]));
   expect(new Set(combos).size).toBe(combos.length);
 });
 
@@ -50,13 +48,42 @@ it("opens the palette from everywhere", () => {
   input.remove();
 });
 
-it("moves on the active board only among the windows", () => {
+it("opens the search for players with a letter, but not while typing or in a menu", () => {
+  const input = document.body.appendChild(document.createElement("input"));
+  const menu = document.body.appendChild(document.createElement("div"));
+  menu.setAttribute("role", "menu");
+  press("p", {}, input);
+  press("p", {}, menu);
+  press("p", { ctrlKey: true });
+  expect(overlay.get().open).toBeNull();
+  press("p");
+  expect(overlay.get()).toMatchObject({ open: "palette", players: true });
+  showOverlay("palette");
+  expect(overlay.get().players).toBe(false);
+  input.remove();
+  menu.remove();
+});
+
+it("moves on the active board, but not behind a dialog", () => {
   const step = vi.spyOn(boards, "step");
   press("ArrowRight");
   expect(step).toHaveBeenCalledWith(state.get().active, "next");
-  view.set({ page: "home" });
+  openDialog({ type: "account" });
   press("ArrowRight");
   expect(step).toHaveBeenCalledTimes(1);
+});
+
+it("goes to the start and the end of the game with the arrows, unless a list or menu uses them", () => {
+  const step = vi.spyOn(boards, "step").mockClear();
+  press("ArrowUp");
+  expect(step).toHaveBeenLastCalledWith(state.get().active, "first");
+  press("ArrowDown");
+  expect(step).toHaveBeenLastCalledWith(state.get().active, "last");
+  const menu = document.body.appendChild(document.createElement("div"));
+  menu.addEventListener("keydown", (e) => e.preventDefault(), { once: true });
+  press("ArrowDown", {}, menu);
+  expect(step).toHaveBeenCalledTimes(2);
+  menu.remove();
 });
 
 it("shows the same keys that it listens to", () => {

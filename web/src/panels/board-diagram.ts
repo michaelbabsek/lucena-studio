@@ -32,16 +32,17 @@ export interface Diagram {
 export function diagramSvg({ fen, flipped, lastMove, shapes, coordinates }: Diagram, resolve: (color: string) => string): string {
   const place = (column: number, row: number): [number, number] => [(flipped ? 7 - column : column) * S, (flipped ? 7 - row : row) * S];
   const square = (name: string) => place("abcdefgh".indexOf(name.charAt(0)), 8 - Number(name.charAt(1)));
-  const out: string[] = [`<rect width="360" height="360" fill="#f3ecdf"/>`];
+  const out: string[] = [`<rect width="360" height="360" fill="${resolve("var(--square-light)")}"/>`];
+  const dark = resolve("var(--square-dark)");
   for (let row = 0; row < 8; row++)
-    for (let column = 1 - (row % 2); column < 8; column += 2) out.push(`<rect x="${column * S}" y="${row * S}" width="${S}" height="${S}" fill="#b98a8a"/>`);
+    for (let column = 1 - (row % 2); column < 8; column += 2) out.push(`<rect x="${column * S}" y="${row * S}" width="${S}" height="${S}" fill="${dark}"/>`);
   for (const name of lastMove ? moveSquares(lastMove) : []) {
     const [x, y] = square(name);
-    out.push(`<rect x="${x}" y="${y}" width="${S}" height="${S}" fill="#e9b949" fill-opacity="0.5"/>`);
+    out.push(`<rect x="${x}" y="${y}" width="${S}" height="${S}" fill="${resolve("var(--square-last)")}" fill-opacity="0.5"/>`);
   }
   if (coordinates) {
     const text = (x: number, y: number, value: string | number, anchor: string) => `<text x="${x}" y="${y}" text-anchor="${anchor}">${value}</text>`;
-    out.push(`<g font-family="Inter, Helvetica, Arial, sans-serif" font-size="8" font-weight="600" fill="#2a0a0e">`);
+    out.push(`<g font-family="Inter, Helvetica, Arial, sans-serif" font-size="8" font-weight="600" fill="${resolve("var(--ink)")}">`);
     for (let i = 0; i < 8; i++) {
       out.push(text(2.5, i * S + 9, flipped ? i + 1 : 8 - i, "start"));
       out.push(text((i + 1) * S - 2.5, 357, "abcdefgh".charAt(flipped ? 7 - i : i), "end"));
@@ -59,7 +60,7 @@ export function diagramSvg({ fen, flipped, lastMove, shapes, coordinates }: Diag
     }
   });
   for (const shape of shapes) {
-    const color = resolve(shape.brush ?? "#59000a");
+    const color = resolve(shape.brush ?? "var(--square-selected)");
     const [x1, y1] = square(shape.from).map((v) => v + S / 2) as [number, number];
     if (!shape.to) {
       out.push(`<circle cx="${x1}" cy="${y1}" r="20" fill="none" stroke="${color}" stroke-width="3" opacity="0.82"/>`);

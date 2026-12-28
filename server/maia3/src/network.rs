@@ -23,46 +23,46 @@ pub struct Output {
     pub result: [f32; 3],
 }
 
-struct Linear {
-    matrix: Matrix,
-    bias: Vec<f32>,
+pub struct Linear {
+    pub matrix: Matrix,
+    pub bias: Vec<f32>,
 }
 
-struct LayerNorm {
-    weight: Vec<f32>,
-    bias: Vec<f32>,
+pub struct LayerNorm {
+    pub weight: Vec<f32>,
+    pub bias: Vec<f32>,
 }
 
-struct Block {
-    projection: Matrix,
-    out: Matrix,
-    per_square: Option<Linear>,
-    reduce: Linear,
-    norm_reduced: LayerNorm,
-    expand: Linear,
-    norm_expanded: LayerNorm,
-    norm_attention: Vec<f32>,
-    widen: Linear,
-    narrow: Linear,
-    norm_block: Vec<f32>,
+pub struct Block {
+    pub projection: Matrix,
+    pub out: Matrix,
+    pub per_square: Option<Linear>,
+    pub reduce: Linear,
+    pub norm_reduced: LayerNorm,
+    pub expand: Linear,
+    pub norm_expanded: LayerNorm,
+    pub norm_attention: Vec<f32>,
+    pub widen: Linear,
+    pub narrow: Linear,
+    pub norm_block: Vec<f32>,
 }
 
 pub struct Network {
-    width: usize,
-    heads: usize,
-    elo_low: Vec<f32>,
-    elo_high: Vec<f32>,
-    embed: Linear,
-    pairs: Matrix,
-    blocks: Vec<Block>,
-    norm: LayerNorm,
-    norm_mean: LayerNorm,
-    result_hidden: Linear,
-    result: Linear,
-    from: Matrix,
-    to: Matrix,
-    promotion: Matrix,
-    gelu: Gelu,
+    pub width: usize,
+    pub heads: usize,
+    pub elo_low: Vec<f32>,
+    pub elo_high: Vec<f32>,
+    pub embed: Linear,
+    pub pairs: Matrix,
+    pub blocks: Vec<Block>,
+    pub norm: LayerNorm,
+    pub norm_mean: LayerNorm,
+    pub result_hidden: Linear,
+    pub result: Linear,
+    pub from: Matrix,
+    pub to: Matrix,
+    pub promotion: Matrix,
+    pub gelu: Gelu,
 }
 
 impl Linear {
@@ -208,11 +208,15 @@ impl Network {
         Ok(this)
     }
 
-    /// `planes` has `PLANES` numbers per square. The ratings are those of the side to move and of its opponent.
-    pub fn evaluate(&self, planes: &[f32], own: f32, other: f32) -> Output {
+    /// What the first layer gets. `planes` has `PLANES` numbers per square. The ratings are those of the side to move and
+    /// of its opponent.
+    pub fn input(&self, planes: &[f32], own: f32, other: f32) -> Vec<f32> {
         let elos = [self.elo(own), self.elo(other)].concat();
-        let input: Vec<f32> = planes.as_chunks::<PLANES>().0.iter().flat_map(|p| p.iter().chain(&elos)).copied().collect();
-        let mut x = self.embed.apply(&input);
+        planes.as_chunks::<PLANES>().0.iter().flat_map(|p| p.iter().chain(&elos)).copied().collect()
+    }
+
+    pub fn evaluate(&self, input: &[f32]) -> Output {
+        let mut x = self.embed.apply(input);
         for block in &self.blocks {
             let attention = self.attention(block, &x);
             add_and_normalise(&mut x, &attention, &block.norm_attention);
@@ -221,7 +225,18 @@ impl Network {
             add_and_normalise(&mut x, &block.narrow.apply(&wide), &block.norm_block);
         }
         self.norm.apply(&mut x);
-        Output { moves: self.moves(&x), result: self.result(&x) }
+        self.output(&product(&self.from, &x), &product(&self.to, &x), self.mean(&x))
+    }
+
+    /// The end of the network, from the last layer seen as start and as target of a move, and from its average.
+    pub fn output(&self, from: &[f32], to: &[f32], mean: Vec<f32>) -> Output {
+        Output { moves: self.moves(from, to), result: self.result(mean) }
+    }
+
+    /// Frees what only `evaluate` needs.
+    pub fn keep_only_the_end(&mut self) {
+        self.blocks = Vec::new();
+        self.pairs = Matrix::new(0, 1);
     }
 
     /// The published code weighs the "low" vector with the rating, not the other way round.
@@ -281,10 +296,9 @@ impl Network {
         product(&block.out, &joined)
     }
 
-    fn moves(&self, x: &[f32]) -> Vec<f32> {
+    fn moves(&self, from: &[f32], to: &[f32]) -> Vec<f32> {
         let size = self.from.outputs;
-        let (from, to) = (product(&self.from, x), product(&self.to, x));
-        let mut scores = product(&Matrix::from_rows(SQUARES, size, &to), &from);
+        let mut scores = product(&Matrix::from_rows(SQUARES, size, to), from);
         let scale = (size as f32).sqrt();
         scores.iter_mut().for_each(|s| *s /= scale);
         let promotions = product(&self.promotion, &to[56 * size..]);
@@ -297,8 +311,7 @@ impl Network {
         scores
     }
 
-    fn result(&self, x: &[f32]) -> [f32; 3] {
-        let mut mean = self.mean(x);
+    fn result(&self, mut mean: Vec<f32>) -> [f32; 3] {
         self.norm_mean.apply(&mut mean);
         let mut hidden = self.result_hidden.apply(&mean);
         hidden.iter_mut().for_each(|v| *v = v.max(0.0));
@@ -316,13 +329,13 @@ pub fn softmax(row: &mut [f32]) {
 
 /// `x` times the share of the normal distribution below `x`. That share comes from a table that is computed at the
 /// start by summing up the bell curve; between two entries a cubic with the known slopes is exact to about 1e-9.
-struct Gelu {
+pub struct Gelu {
     /// Share, and slope times the step, for every entry.
-    table: Vec<[f32; 2]>,
+    pub table: Vec<[f32; 2]>,
 }
 
-const REACH: f32 = 6.0;
-const STEPS: f32 = 64.0;
+pub const REACH: f32 = 6.0;
+pub const STEPS: f32 = 64.0;
 
 impl Gelu {
     fn new() -> Self {

@@ -1,0 +1,10 @@
+{
+  "pitfallsGame.title": "Pitfalls",
+  "pitfallsGame.side": "Your side",
+  "pitfallsGame.search": "Find pitfalls",
+  "pitfallsGame.stop": "Stop search",
+  "pitfallsGame.yours": "Played",
+  "pitfallsGame.costHint": "Pawns, compared with the move played",
+  "pitfallsGame.betterHint": "Winning chance on average, compared with the move played",
+  "pitfallsGame.maxCostHint": "At most this much worse than the move played"
+}

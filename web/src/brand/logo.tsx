@@ -25,7 +25,7 @@ export function Lockup() {
     <span className="flex items-center gap-2">
       <Wordmark height={17} />
       <Squares size={10} />
-      <span className="font-mono text-[11px] leading-none tracking-[.2em]">TRAINER</span>
+      <span className="font-mono text-[11px] leading-none tracking-[.2em]">STUDIO</span>
     </span>
   );
 }

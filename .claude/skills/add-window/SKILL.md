@@ -1,6 +1,6 @@
 ---
 name: add-window
-description: Add a new window (panel) to the workspace of Lucena Trainer, or extend one, including server route, translations, layout, tests and documentation. Use it when a feature needs its own place in the interface.
+description: Add a new window (panel) to the workspace of Lucena Studio, or extend one, including server route, translations, layout, tests and documentation. Use it when a feature needs its own place in the interface.
 ---
 
 # Add a window

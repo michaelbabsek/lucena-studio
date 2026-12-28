@@ -11,6 +11,8 @@ export interface Board {
   stored?: number;
   /** Where the game came from, so that lists can point it out. */
   origin?: Origin;
+  /** The repertoire this board shows. It then follows every change of it. */
+  book?: number;
   dirty: boolean;
 }
 export interface Origin {
@@ -25,6 +27,8 @@ export interface Hint {
   family: string;
   cp: number | null;
   mate: number | null;
+  /** Only for the bar, and only where no engine window has looked. Draws no arrow. */
+  quiet?: boolean;
 }
 
 export interface ImportJob {
@@ -54,10 +58,13 @@ interface State {
 export type DialogState =
   | { type: "import"; files?: File[] }
   | { type: "account" }
-  | { type: "me" }
   | { type: "setup"; board: number }
+  /** A game against the computer. With `line` that position is chosen already, and `side` is the user's. */
+  | { type: "play"; line?: { tree: Tree; path: Path }; side?: "white" | "black" }
   | { type: "save"; board: number }
+  | { type: "edit"; id: number }
   | { type: "database" }
+  | { type: "book" }
   | { type: "rename"; id: number; name: string }
   | { type: "deleteGames"; ids: number[] }
   | { type: "deleteDatabase"; id: number; name: string; games: number }
@@ -92,8 +99,12 @@ export const boards = {
   create(id: number) {
     state.set((s) => (s.boards[id] ? {} : { boards: { ...s.boards, [id]: fresh() } }));
   },
-  load(id: number, tree: Tree, options: { stored?: number; origin?: Origin; path?: Path; flipped?: boolean } = {}) {
-    change(id, (b) => ({ tree, path: options.path ?? [], stored: options.stored, origin: options.origin, flipped: options.flipped ?? b.flipped, dirty: false }));
+  /** Empties a board that is not in use. */
+  clear(id: number) {
+    state.set((s) => ({ boards: { ...s.boards, [id]: fresh() } }));
+  },
+  load(id: number, tree: Tree, options: { stored?: number; origin?: Origin; book?: number; path?: Path; flipped?: boolean } = {}) {
+    change(id, (b) => ({ tree, path: options.path ?? [], stored: options.stored, origin: options.origin, book: options.book, flipped: options.flipped ?? b.flipped, dirty: false }));
     state.set({ active: id });
   },
   activate(id: number) {
@@ -130,7 +141,11 @@ export const boards = {
   promote: (id: number) => change(id, (b) => ({ ...game.promote(b.tree, b.path), dirty: true })),
   remove: (id: number) => change(id, (b) => ({ ...game.remove(b.tree, b.path), dirty: true })),
   saved(id: number, stored: number, headers: Record<string, string>) {
-    change(id, (b) => ({ stored, origin: { source: "mine", id: stored }, dirty: false, tree: { ...b.tree, headers } }));
+    change(id, (b) => ({ stored, origin: { source: "mine", id: stored }, book: undefined, dirty: false, tree: { ...b.tree, headers } }));
+  },
+  /** A stored game got other headers. Boards that show it take them over and keep moves that are not saved. */
+  described(stored: number, headers: Record<string, string>) {
+    state.set((s) => ({ boards: Object.fromEntries(Object.entries(s.boards).map(([id, b]) => [id, b.stored === stored ? { ...b, tree: { ...b.tree, headers } } : b])) }));
   },
   hint(id: number, panel: string, hint: Hint | null) {
     state.set((s) => {

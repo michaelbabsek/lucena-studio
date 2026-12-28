@@ -9,7 +9,6 @@ web/public/fonts/
 *.sqlite*
 .DS_Store
 .data/
-build.noindex/
 .claude/worktrees/
 .claude/settings.local.json
 CLAUDE.local.md

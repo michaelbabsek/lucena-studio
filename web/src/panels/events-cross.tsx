@@ -10,7 +10,7 @@ const line = "border-b border-border/60";
 
 /** Everybody against everybody; one table for each separate round robin. Narrow windows show the points first. */
 export function EventCrosstable({ source, detail, width }: ViewProps) {
-  const { t } = useI18n();
+  const { t, num } = useI18n();
   const { standings, groups } = detail;
   const cells = useMemo(() => crossCells(standings, detail.rounds), [standings, detail.rounds]);
   return (
@@ -67,7 +67,7 @@ export function EventCrosstable({ source, detail, width }: ViewProps) {
                     </td>
                   ))}
                   {!early && <PointsCell player={player} />}
-                  {ranked && <td className={cn("px-2 text-right text-muted-foreground group-hover:bg-muted", line)}>{player.tiebreak?.toLocaleString() ?? "–"}</td>}
+                  {ranked && <td className={cn("px-2 text-right text-muted-foreground group-hover:bg-muted", line)}>{player.tiebreak == null ? "–" : num(player.tiebreak)}</td>}
                   <td className={cn("pr-3 pl-2 text-right group-hover:bg-muted", line)}>
                     <Performance player={player} />
                   </td>

@@ -4,7 +4,6 @@ import { cn } from "@/lib/cn";
 import { useRemote } from "@/lib/data";
 import { fail } from "@/lib/actions";
 import { useI18n } from "@/lib/i18n";
-import { useMe } from "@/lib/me";
 import { state } from "@/lib/state";
 import { Button } from "@/ui/button";
 import { Select } from "@/ui/field";
@@ -13,18 +12,43 @@ import { type Deck, type DeckQuery, type Phase, type Progress, type Theme, searc
 import { PER_DAY, remaining, shortfall, todayOf } from "./training-logic";
 import { TrainingOverview } from "./training-overview";
 import { TrainingExercise } from "./training-exercise";
+import { RepertoireTraining } from "./training-repertoire";
 import { TrainingSetup } from "./training-setup";
 import type { PanelProps } from "./types";
 
-export default function TrainingPanel({ params, update }: PanelProps) {
+/** The repertoire, or mistakes from the user's own games or the classics. */
+export default function TrainingPanel(props: PanelProps) {
+  const { params, update } = props;
+  const deck = params.options?.deck;
+  if (deck === "mine" || deck === "classics") return <Mistakes {...props} deck={deck} />;
+  return (
+    <Panel>
+      <Toolbar>
+        <DeckSelect value="repertoire" onChange={(next) => update({ options: { ...params.options, deck: next } })} />
+      </Toolbar>
+      <RepertoireTraining choice={params.options?.books} onChoose={(books) => update({ options: { ...params.options, books } })} />
+    </Panel>
+  );
+}
+
+function DeckSelect({ value, onChange }: { value: Deck | "repertoire"; onChange: (deck: string) => void }) {
+  const { t } = useI18n();
+  return (
+    <Select className="ml-auto min-w-0 max-w-52" aria-label={t("training.deck")} value={value} onChange={(e) => onChange(e.target.value)}>
+      <option value="repertoire">{t("training.repertoire")}</option>
+      <option value="mine">{t("training.mine")}</option>
+      <option value="classics">{t("training.classics")}</option>
+    </Select>
+  );
+}
+
+function Mistakes({ params, update, deck }: PanelProps & { deck: Deck }) {
   const { t, num } = useI18n();
   const options = params.options ?? {};
-  const deck: Deck = options.deck === "classics" ? "classics" : "mine";
   const threshold = typeof options.threshold === "number" ? options.threshold : 15;
   const view = options.view === "overview" ? "overview" : "practice";
   const set = (change: Record<string, string | number>) => update({ options: { ...options, ...change } });
 
-  const me = useMe();
   const [focus, setFocus] = useState<Phase | Theme>();
   const [setup, setSetup] = useState(false);
   const revision = state.use((s) => s.revision);
@@ -75,10 +99,7 @@ export default function TrainingPanel({ params, update }: PanelProps) {
             {t("training.overview")}
           </Button>
         </div>
-        <Select className="ml-auto max-w-40" aria-label={t("training.deck")} value={deck} onChange={(e) => { setFocus(undefined); setSetup(false); set({ deck: e.target.value }); }}>
-          <option value="mine">{t("training.mine")}</option>
-          <option value="classics">{t("training.classics")}</option>
-        </Select>
+        <DeckSelect value={deck} onChange={(next) => { setFocus(undefined); setSetup(false); set({ deck: next }); }} />
       </Toolbar>
       {progress && (running || progress.message) ? (
         <SearchBar progress={progress} />
@@ -114,7 +135,7 @@ export default function TrainingPanel({ params, update }: PanelProps) {
       ) : view === "overview" ? (
         <TrainingOverview data={data} deck={deck} threshold={threshold} running={running} why={done ? "" : why} onThreshold={(n) => set({ threshold: n })} onPractise={practise} onSearch={() => setSetup(true)} />
       ) : (
-        <Practice key={`${deck} ${threshold} ${focus ?? ""} ${me.join()}`} query={{ ...query, focus, more }} left={focus ? undefined : left} onMore={() => setMore(true)} onAnswered={() => setAnswered((n) => n + 1)} onFocus={setFocus} onOverview={() => set({ view: "overview" })} nextDue={data.nextDue === null ? null : data.nextDue - data.today} waiting={data.waiting} running={running} finished={finished} />
+        <Practice key={`${deck} ${threshold} ${focus ?? ""} ${data.names.join()}`} query={{ ...query, focus, more }} left={focus ? undefined : left} onMore={() => setMore(true)} onAnswered={() => setAnswered((n) => n + 1)} onFocus={setFocus} onOverview={() => set({ view: "overview" })} nextDue={data.nextDue === null ? null : data.nextDue - data.today} waiting={data.waiting} running={running} finished={finished} />
       )}
     </Panel>
   );

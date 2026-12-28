@@ -1,12 +1,10 @@
 import { api } from "@/lib/api";
 import { createStore } from "@/lib/store";
-import { view } from "./dock";
 
 /** `step` is null while no tour runs. */
 export const tour = createStore<{ step: number | null }>({ step: null });
 
 export function startTour() {
-  view.set({ page: "workspace" });
   tour.set({ step: 0 });
 }
 

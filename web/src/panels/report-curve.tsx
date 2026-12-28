@@ -93,9 +93,9 @@ export function EvaluationCurve({ points, current, onSelect, className, label, m
           })}
         </svg>
         {dividers.map((i) => (
-          <i key={i} className="absolute inset-y-0 w-px bg-[#a98d86]/60" style={{ left: `${x(i)}%` }} />
+          <i key={i} className="absolute inset-y-0 w-px bg-muted-foreground/60" style={{ left: `${x(i)}%` }} />
         ))}
-        <i className="absolute inset-x-0 top-1/2 h-px bg-[#a98d86]/80" />
+        <i className="absolute inset-x-0 top-1/2 h-px bg-muted-foreground/80" />
       </div>
       <div className="pointer-events-none absolute inset-0 rounded-[inherit] border border-border" />
       {marks.map(({ index, severe }) => {
@@ -108,7 +108,7 @@ export function EvaluationCurve({ points, current, onSelect, className, label, m
           />
         );
       })}
-      {shown !== null && shown !== current && <i className="pointer-events-none absolute inset-y-0 w-px -translate-x-1/2 bg-[#a98d86]" style={{ left: `${x(shown)}%` }} />}
+      {shown !== null && shown !== current && <i className="pointer-events-none absolute inset-y-0 w-px -translate-x-1/2 bg-muted-foreground" style={{ left: `${x(shown)}%` }} />}
       {current !== undefined && <i className="pointer-events-none absolute inset-y-0 w-[2px] -translate-x-1/2 bg-[#e9b949] shadow-[0_0_0_1px_#2a0a0e99]" style={{ left: `${x(current)}%` }} />}
       {shown !== null && (
         <div

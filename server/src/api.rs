@@ -17,7 +17,7 @@ use axum::{
         DefaultBodyLimit, Path, Query, Request, State, WebSocketUpgrade,
         ws::{Message, WebSocket},
     },
-    http::{HeaderMap, HeaderValue, Method, StatusCode, Uri, header},
+    http::{HeaderMap, HeaderName, HeaderValue, Method, StatusCode, Uri, header},
     middleware::{self, Next},
     response::{IntoResponse, Response},
     routing::{get, post, put},
@@ -33,14 +33,19 @@ use tower_http::{
 use crate::{
     chess,
     engine::{self, Budget, Definition, Kind},
+    list::List,
     pgn::{self, Broken},
-    store::{Filter, Inserted, Sort, Store, StoreError},
+    store::{Filter, Inserted, Recent, Skip, Store, StoreError},
 };
 
 /// Only the hosts for which the user starts a request (masters explorer, account import) are reachable.
-const CSP: &str = "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; \
+/// Engines run in the page as WebAssembly, in workers.
+const CSP: &str = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; img-src 'self' data:; style-src 'self' 'unsafe-inline'; \
 connect-src 'self' https://explorer.lichess.org https://lichess.org https://api.chess.com; \
 object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+
+/// Id of the database with the fetched games of other people's accounts.
+pub const ONLINE: &str = "online";
 
 const MAX_IMPORT: u64 = 8 << 30;
 const MAX_REPORTED_ERRORS: usize = 200;
@@ -52,10 +57,14 @@ pub struct App {
 
 pub struct Inner {
     pub mine: Store,
+    /// Games of other people's accounts, one folder per account. They never count as the user's own.
+    online: Option<Store>,
     pub references: Vec<Reference>,
     pub engines: Vec<Definition>,
     pub openings: HashMap<i64, Opening>,
     pub budget: Budget,
+    /// Lists over several databases. Those of one are kept by its store.
+    pub lists: Recent<List>,
     jobs: Mutex<HashMap<u32, Arc<Job>>>,
     next_job: AtomicU32,
     tmp: PathBuf,
@@ -162,10 +171,12 @@ impl App {
         Self {
             inner: Arc::new(Inner {
                 mine,
+                online: None,
                 references,
                 engines,
                 openings,
-                budget: Budget::new(threads, 12),
+                budget: Budget::new(threads, 16),
+                lists: Recent::default(),
                 jobs: Mutex::default(),
                 next_job: AtomicU32::new(1),
                 tmp,
@@ -173,12 +184,27 @@ impl App {
         }
     }
 
-    pub fn store(&self, source: &str) -> Reply<Store> {
-        if source == "mine" {
-            return Ok(self.inner.mine.clone());
+    /// Adds the database for the accounts of other people. Only before the first clone of the app.
+    pub fn with_online(mut self, store: Store) -> Self {
+        if let Some(inner) = Arc::get_mut(&mut self.inner) {
+            inner.online = Some(store);
         }
-        let found = self.inner.references.iter().find(|r| r.id == source);
-        found.map(|r| r.store.clone()).ok_or_else(|| Failure(StatusCode::NOT_FOUND, "unknown database".into()))
+        self
+    }
+
+    pub fn store(&self, source: &str) -> Reply<Store> {
+        let found = match source {
+            "mine" => Some(&self.inner.mine),
+            ONLINE => self.inner.online.as_ref(),
+            _ => self.inner.references.iter().find(|r| r.id == source).map(|r| &r.store),
+        };
+        found.cloned().ok_or_else(|| Failure(StatusCode::NOT_FOUND, "unknown database".into()))
+    }
+
+    /// The two databases that take games. Reference databases never change.
+    fn writable(&self, source: &str) -> Reply<Store> {
+        let store = self.store(source)?;
+        if matches!(source, "mine" | ONLINE) { Ok(store) } else { Err(bad("this database is read-only")) }
     }
 
     pub fn router(self, web: Option<PathBuf>, port: u16) -> Router {
@@ -187,9 +213,8 @@ impl App {
             .route("/sources", get(sources))
             .route("/collections", get(collections).post(create_collection))
             .route("/collections/{id}", put(rename_collection).delete(delete_collection))
-            .route("/games", get(games).post(create_game))
+            .route("/games", post(create_game))
             .route("/games/{id}", put(replace_game))
-            .route("/games/export", post(export))
             .route("/games/delete", post(delete_games))
             .route("/games/move", post(move_games))
             .route("/games/{source}/{id}/pgn", get(game_pgn))
@@ -201,11 +226,14 @@ impl App {
             .route("/settings/{key}", get(setting).put(set_setting))
             .route("/engines", get(engines))
             .route("/engines/{id}/session", get(engine_session))
+            .route("/networks/{id}", get(network))
             .merge(crate::atlas::routes())
+            .merge(crate::book::routes())
             .merge(crate::events::routes())
+            .merge(crate::games::routes())
             .merge(crate::level::routes())
+            .merge(crate::pitfalls::routes())
             .merge(crate::player::routes())
-            .merge(crate::repertoire::routes())
             .merge(crate::report::routes())
             .merge(crate::training::routes())
             .fallback(async || Failure(StatusCode::NOT_FOUND, "no such endpoint".into()))
@@ -221,6 +249,9 @@ impl App {
             .layer(fixed(header::X_CONTENT_TYPE_OPTIONS, "nosniff"))
             .layer(fixed(header::REFERRER_POLICY, "no-referrer"))
             .layer(fixed(header::X_FRAME_OPTIONS, "DENY"))
+            // Together they let the page use memory shared between threads, which Stockfish needs.
+            .layer(fixed(HeaderName::from_static("cross-origin-opener-policy"), "same-origin"))
+            .layer(fixed(HeaderName::from_static("cross-origin-embedder-policy"), "require-corp"))
     }
 }
 
@@ -245,13 +276,28 @@ async fn guard(port: u16, request: Request, next: Next) -> Response {
     response
 }
 
-async fn sources(State(app): State<App>) -> impl IntoResponse {
-    let list: Vec<_> = app.inner.references.iter().map(|r| json!({ "id": r.id, "name": r.name, "games": r.games })).collect();
-    Json(list)
+async fn sources(State(app): State<App>) -> Reply<impl IntoResponse> {
+    let mut list: Vec<_> = app.inner.references.iter().map(|r| json!({ "id": r.id, "name": r.name, "games": r.games })).collect();
+    if let Some(store) = app.inner.online.clone() {
+        let games: i64 = blocking(move || store.collections()).await?.iter().map(|c| c.games).sum();
+        // An empty database would only be one more name in every list.
+        if games > 0 {
+            list.push(json!({ "id": ONLINE, "name": "Online", "games": games }));
+        }
+    }
+    Ok(Json(list))
 }
 
-async fn collections(State(app): State<App>) -> Reply<impl IntoResponse> {
-    let store = app.inner.mine.clone();
+/// Which of the two writable databases is meant.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Target {
+    #[serde(default = "mine")]
+    source: String,
+}
+
+async fn collections(State(app): State<App>, Query(q): Query<Target>) -> Reply<impl IntoResponse> {
+    let store = app.writable(&q.source)?;
     Ok(Json(blocking(move || store.collections()).await?))
 }
 
@@ -263,8 +309,12 @@ struct CollectionBody {
     parent: Option<i64>,
 }
 
-async fn create_collection(State(app): State<App>, Json(body): Json<CollectionBody>) -> Reply<impl IntoResponse> {
-    let store = app.inner.mine.clone();
+async fn create_collection(
+    State(app): State<App>,
+    Query(q): Query<Target>,
+    Json(body): Json<CollectionBody>,
+) -> Reply<impl IntoResponse> {
+    let store = app.writable(&q.source)?;
     let id = blocking(move || store.create_collection(&body.name, body.parent)).await?;
     Ok((StatusCode::CREATED, Json(json!({ "id": id }))))
 }
@@ -275,8 +325,8 @@ async fn rename_collection(State(app): State<App>, Path(id): Path<i64>, Json(bod
     Ok(StatusCode::NO_CONTENT)
 }
 
-async fn delete_collection(State(app): State<App>, Path(id): Path<i64>) -> Reply<StatusCode> {
-    let store = app.inner.mine.clone();
+async fn delete_collection(State(app): State<App>, Path(id): Path<i64>, Query(q): Query<Target>) -> Reply<StatusCode> {
+    let store = app.writable(&q.source)?;
     blocking(move || store.delete_collection(id)).await?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -285,33 +335,8 @@ fn mine() -> String {
     "mine".into()
 }
 
-fn page_size() -> u32 {
-    100
-}
-
-#[derive(Deserialize)]
-struct GamesQuery {
-    #[serde(default = "mine")]
-    source: String,
-    #[serde(default)]
-    sort: Sort,
-    #[serde(default)]
-    descending: bool,
-    #[serde(default = "page_size")]
-    limit: u32,
-    #[serde(default)]
-    offset: u32,
-    filter: Option<String>,
-}
-
-fn filter(text: Option<&str>) -> Reply<Filter> {
+pub fn filter(text: Option<&str>) -> Reply<Filter> {
     text.map_or(Ok(Filter::default()), |t| serde_json::from_str(t).map_err(|e| bad(&format!("invalid filter: {e}"))))
-}
-
-async fn games(State(app): State<App>, Query(q): Query<GamesQuery>) -> Reply<impl IntoResponse> {
-    let store = app.store(&q.source)?;
-    let filter = filter(q.filter.as_deref())?;
-    Ok(Json(blocking(move || store.list(&filter, q.sort, q.descending, q.limit, q.offset)).await?))
 }
 
 async fn game_pgn(State(app): State<App>, Path((source, id)): Path<(String, i64)>) -> Reply<impl IntoResponse> {
@@ -356,57 +381,12 @@ async fn replace_game(State(app): State<App>, Path(id): Path<i64>, Json(body): J
     Ok(StatusCode::NO_CONTENT)
 }
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Selection {
-    #[serde(default = "mine")]
-    source: String,
-    ids: Option<Vec<i64>>,
-    filter: Option<Filter>,
-}
-
 /// Games without an ECO code get the one of the last position that the opening book knows.
 fn classify(game: &mut pgn::Game, openings: &HashMap<i64, Opening>) {
     if game.eco.is_empty()
         && let Some(opening) = game.keys.iter().rev().find_map(|key| openings.get(key))
     {
         game.eco.clone_from(&opening.eco);
-    }
-}
-
-/// Streams the export in chunks, so that its size is not limited by memory.
-async fn export(State(app): State<App>, Json(body): Json<Selection>) -> Reply<impl IntoResponse> {
-    let store = app.store(&body.source)?;
-    let reader = store.clone();
-    let ids = match (body.ids, body.filter) {
-        (Some(ids), None) => ids,
-        (None, Some(filter)) => blocking(move || reader.ids(&filter)).await?,
-        _ => return Err(bad("send either ids or a filter")),
-    };
-    let (tx, rx) = mpsc::channel::<Result<String, StoreError>>(4);
-    tokio::task::spawn_blocking(move || {
-        for chunk in ids.chunks(500) {
-            let text = store.pgn_batch(chunk);
-            let failed = text.is_err();
-            if tx.blocking_send(text).is_err() || failed {
-                break;
-            }
-        }
-    });
-    let headers = [
-        (header::CONTENT_TYPE, "application/x-chess-pgn; charset=utf-8"),
-        (header::CONTENT_DISPOSITION, "attachment; filename=\"lucena-export.pgn\""),
-    ];
-    Ok((headers, Body::from_stream(Chunks(rx))))
-}
-
-struct Chunks(mpsc::Receiver<Result<String, StoreError>>);
-
-impl futures_core::Stream for Chunks {
-    type Item = Result<String, StoreError>;
-
-    fn poll_next(mut self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>) -> std::task::Poll<Option<Self::Item>> {
-        self.0.poll_recv(cx)
     }
 }
 
@@ -433,6 +413,8 @@ async fn move_games(State(app): State<App>, Json(body): Json<Ids>) -> Reply<impl
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct ImportQuery {
+    #[serde(default = "mine")]
+    source: String,
     collection: i64,
     #[serde(default)]
     keep_duplicates: bool,
@@ -440,8 +422,9 @@ struct ImportQuery {
 
 /// Stores the upload in a temporary file, then imports it in the background.
 async fn import(State(app): State<App>, Query(q): Query<ImportQuery>, body: Body) -> Reply<impl IntoResponse> {
-    let store = app.inner.mine.clone();
-    let known = blocking(move || store.collections()).await?;
+    let store = app.writable(&q.source)?;
+    let reader = store.clone();
+    let known = blocking(move || reader.collections()).await?;
     if !known.iter().any(|c| c.id == q.collection) {
         return Err(Failure(StatusCode::NOT_FOUND, "unknown database".into()));
     }
@@ -474,7 +457,13 @@ async fn import(State(app): State<App>, Query(q): Query<ImportQuery>, body: Body
         jobs.insert(id, job.clone());
     }
     tokio::task::spawn_blocking(move || {
-        let result = run_import(&app.inner, &upload.0, q.collection, !q.keep_duplicates, &job);
+        let skip = match (q.keep_duplicates, q.source.as_str()) {
+            (true, _) => Skip::Nothing,
+            // Two accounts that played each other both need the game, or one of them would lack it.
+            (false, ONLINE) => Skip::InFolder,
+            (false, _) => Skip::Anywhere,
+        };
+        let result = run_import(&app.inner.openings, &store, &upload.0, q.collection, skip, &job);
         let mut state = lock(&job.state);
         if let Err(e) = result {
             tracing::error!(error = %e, "import failed");
@@ -511,11 +500,18 @@ impl Read for Counting<'_> {
     }
 }
 
-fn run_import(app: &Inner, path: &std::path::Path, collection: i64, skip: bool, job: &Job) -> Result<(), StoreError> {
+fn run_import(
+    openings: &HashMap<i64, Opening>,
+    store: &Store,
+    path: &std::path::Path,
+    collection: i64,
+    skip: Skip,
+    job: &Job,
+) -> Result<(), StoreError> {
     let mut batch = Vec::new();
     let mut number = 0;
     let commit = |batch: &mut Vec<pgn::Game>| -> Result<(), StoreError> {
-        let done = app.mine.insert(collection, batch, skip)?;
+        let done = store.insert_unless(skip, collection, batch)?;
         let fresh = done.iter().filter(|d| **d == Inserted::New).count() as u64;
         let mut state = lock(&job.state);
         state.imported += fresh;
@@ -528,7 +524,7 @@ fn run_import(app: &Inner, path: &std::path::Path, collection: i64, skip: bool, 
         number += 1;
         match game {
             Ok(mut g) => {
-                classify(&mut g, &app.openings);
+                classify(&mut g, openings);
                 batch.push(g);
             }
             Err(Broken { label, reason }) => {
@@ -638,9 +634,18 @@ async fn engines(State(app): State<App>) -> impl IntoResponse {
         .inner
         .engines
         .iter()
-        .map(|e| json!({ "id": e.id, "name": e.name, "family": e.family, "kind": e.kind, "rating": e.rating, "elo": e.elo }))
+        .map(|e| json!({ "id": e.id, "name": e.name, "family": e.family, "kind": e.kind, "elo": e.elo }))
         .collect();
     Json(list)
+}
+
+/// The network of an engine, for engines that run in the browser. Only files of the engine list can be asked for.
+async fn network(State(app): State<App>, Path(id): Path<String>, request: Request) -> Reply<Response> {
+    let missing = || Failure(StatusCode::NOT_FOUND, "this engine has no network".into());
+    let def = app.inner.engines.iter().find(|e| e.id == id).ok_or_else(missing)?;
+    let file = def.args.iter().map(|a| a.strip_prefix("--weights=").unwrap_or(a)).find(|a| !a.starts_with("--"));
+    let served = ServeFile::new(file.ok_or_else(missing)?).try_call(request).await;
+    Ok(served.map_err(|e| Failure(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?.into_response())
 }
 
 async fn engine_session(
@@ -740,7 +745,8 @@ mod tests {
         let store = Store::open(&dir.join("db.sqlite")).unwrap();
         crate::seed(&store).unwrap();
         std::fs::write(dir.join("index.html"), "<title>app</title>").unwrap();
-        let app = App::new(store, vec![], vec![], HashMap::new(), 2, dir.clone());
+        let app = App::new(store, vec![], vec![], HashMap::new(), 2, dir.clone())
+            .with_online(Store::open(&dir.join("online.sqlite")).unwrap());
         Client { router: app.router(Some(dir.clone()), 7327), dir }
     }
 
@@ -775,7 +781,11 @@ mod tests {
         }
 
         async fn import(&self, pgn: &str) -> serde_json::Value {
-            let (status, body) = self.post("/api/import?collection=1", pgn.into()).await;
+            self.import_to("collection=1", pgn).await
+        }
+
+        async fn import_to(&self, target: &str, pgn: &str) -> serde_json::Value {
+            let (status, body) = self.post(&format!("/api/import?{target}"), pgn.into()).await;
             assert_eq!(status, 202, "{body}");
             let job = serde_json::from_str::<serde_json::Value>(&body).unwrap()["job"].to_string();
             for _ in 0..500 {
@@ -829,6 +839,9 @@ mod tests {
         let (status, headers, body) = c.send("GET", "/some/page", &[("host", "localhost:7327")], "").await;
         assert_eq!((status.as_u16(), body.as_str()), (200, "<title>app</title>"));
         assert!(headers["content-security-policy"].to_str().unwrap().contains("default-src 'self'"));
+        assert_eq!(headers["cross-origin-opener-policy"], "same-origin");
+        assert_eq!(headers["cross-origin-embedder-policy"], "require-corp");
+        assert_eq!(c.send("GET", "/api/networks/nope", &[("host", "localhost:7327")], "").await.0, 404);
         let (status, _, _) = c.send("GET", "/../../etc/passwd", &[("host", "localhost:7327")], "").await;
         assert_ne!(status, 500);
         assert_eq!(c.send("GET", "/api/nope", &[("host", "localhost:7327")], "").await.0, 404);
@@ -843,7 +856,8 @@ mod tests {
         let marks = c.get("/api/collections").await;
         assert_eq!([&marks[0]["sample"], &marks[1]["sample"]], [&json!(false), &json!(true)]);
         let ends: Vec<_> = crate::pgn::read_all(crate::CLASSICS).into_iter().map(|g| g.unwrap()).collect();
-        let mates = ends.iter().filter(|g| chess::movetext(g.start_fen.as_deref(), &g.moves).unwrap().ends_with('#')).count();
+        let mates =
+            ends.iter().filter(|g| chess::movetext(g.start_fen.as_deref(), &g.moves, &[]).unwrap().ends_with('#')).count();
         assert_eq!(mates, 6);
     }
 
@@ -870,6 +884,65 @@ mod tests {
         assert_eq!(c.post("/api/games/export", "{}".into()).await.0, 400);
         assert_eq!(c.post("/api/import?collection=1", "PK\u{3}\u{4}zip".into()).await.0, 400);
         assert_eq!(c.post("/api/import?collection=99", "1. e4 *".into()).await.0, 404);
+    }
+
+    #[tokio::test]
+    async fn games_of_other_accounts_stay_apart_from_the_own_ones() {
+        let c = client();
+        assert_eq!(c.get("/api/sources").await, json!([]), "an empty database is not listed");
+        let folder = async |name: &str| {
+            let (status, body) = c.post("/api/collections?source=online", json!({ "name": name }).to_string()).await;
+            assert_eq!(status, 201, "{body}");
+            serde_json::from_str::<serde_json::Value>(&body).unwrap()["id"].as_i64().unwrap()
+        };
+        let (anna, ben) = (folder("Lichess: anna").await, folder("Lichess: ben").await);
+        let pgn = "[White \"anna\"]\n[Black \"ben\"]\n[Date \"2026.01.02\"]\n\n1. e4 e5 1-0\n";
+        for _ in 0..2 {
+            c.import_to(&format!("source=online&collection={anna}"), pgn).await;
+        }
+        let both = c.import_to(&format!("source=online&collection={ben}"), pgn).await;
+        assert_eq!(both["imported"], 1, "each account has all of its games");
+        let folders = c.get("/api/collections?source=online").await;
+        assert_eq!([&folders[0]["games"], &folders[1]["games"]], [&json!(1), &json!(1)]);
+        assert_eq!(c.get("/api/sources").await, json!([{ "id": "online", "name": "Online", "games": 2 }]));
+
+        let own = c.get("/api/collections").await;
+        assert!(own.as_array().unwrap().iter().all(|f| f["name"] != "Lichess: anna"));
+        assert_eq!(c.get("/api/games").await["total"], 0, "none of them is the user's");
+        let start = "fen=rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR%20w%20KQkq%20-%200%201";
+        assert_eq!(c.get(&format!("/api/explorer?{start}")).await["total"], 0);
+        assert_eq!(c.import("[White \"anna\"]\n[Black \"ben\"]\n[Date \"2026.01.02\"]\n\n1. e4 e5 1-0\n").await["imported"], 1);
+
+        assert_eq!(c.get("/api/games?source=online").await["total"], 2);
+        assert_eq!(c.get(&format!("/api/explorer?source=online&{start}")).await["moves"][0]["san"], "e4");
+        let host = [("host", "127.0.0.1:7327")];
+        let (status, _, text) = c.send("GET", "/api/games/online/1/pgn", &host, "").await;
+        assert!(status == 200 && text.contains("[White \"anna\"]"), "{text}");
+        assert_eq!(c.get("/api/events?source=online").await["error"], json!(null));
+
+        let headers = [host[0], ("origin", "http://127.0.0.1:7327")];
+        assert_eq!(c.send("DELETE", &format!("/api/collections/{anna}?source=online"), &headers, "").await.0, 204);
+        assert_eq!(c.get("/api/games?source=online").await["total"], 1);
+        assert_eq!(c.get("/api/games").await["total"], 1);
+        assert_eq!(c.get("/api/collections").await.as_array().unwrap().len(), 2);
+    }
+
+    #[tokio::test]
+    async fn references_take_no_games() {
+        let dir = crate::store::temp_dir("read-only");
+        let path = dir.join("r.sqlite");
+        let mut builder = crate::store::ReferenceBuilder::create(&path, "Test", 40).unwrap();
+        builder.add(&pgn::read_all("1. e4 *").remove(0).unwrap()).unwrap();
+        builder.finish().unwrap();
+        let reference =
+            Reference { id: "test".into(), name: "Test".into(), games: 1, store: Store::open_reference(&path).unwrap() };
+        let mine = Store::open(&dir.join("db.sqlite")).unwrap();
+        let app = App::new(mine, vec![reference], vec![], HashMap::new(), 2, dir.clone());
+        let c = Client { router: app.router(None, 7327), dir };
+        assert_eq!(c.post("/api/collections?source=test", "{\"name\":\"X\"}".into()).await.0, 400);
+        assert_eq!(c.post("/api/import?source=test&collection=1", "1. e4 *".into()).await.0, 400);
+        assert_eq!(c.post("/api/import?source=nope&collection=1", "1. e4 *".into()).await.0, 404);
+        assert_eq!(c.get("/api/sources").await.as_array().unwrap().len(), 1, "no online database, no entry");
     }
 
     #[tokio::test]

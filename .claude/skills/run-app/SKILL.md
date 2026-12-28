@@ -1,6 +1,6 @@
 ---
 name: run-app
-description: Start Lucena Trainer from the source and look at it in a headless browser. Use it to try out a change, to reproduce a problem in the interface, or before saying that a visible change works.
+description: Start Lucena Studio from the source and look at it in a headless browser. Use it to try out a change, to reproduce a problem in the interface, or before saying that a visible change works.
 ---
 
 # Run the app and look at it
@@ -12,7 +12,7 @@ description: Start Lucena Trainer from the source and look at it in a headless b
 3. **Look** at it. The script saves a picture and prints errors of the browser console; open the picture with Read:
 
    ```sh
-   node .claude/skills/run-app/look.mjs --layout Openings --theme dark
+   node .claude/skills/run-app/look.mjs --layout Training --theme dark
    node .claude/skills/run-app/look.mjs --click Classics --click "Fischer – Spassky" --out .data/look/game.png
    ```
 

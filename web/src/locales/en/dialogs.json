@@ -52,7 +52,7 @@
   "dialogs.job.hide": "Continue in background",
   "dialogs.job.show": "View games",
   "dialogs.job.stopped": "The import stopped early. Games up to this point were kept.",
-  "dialogs.job.lost": "The server no longer answers. Check that Lucena Trainer is running and import the file again; stored games are skipped.",
+  "dialogs.job.lost": "The server no longer answers. Check that Lucena Studio is running and import the file again; stored games are skipped.",
   "dialogs.job.notice": "Import finished: {imported} new, {duplicates} already stored, {failed} faulty.",
   "dialogs.errors.show": "Errors",
   "dialogs.errors.export": "Save error list",
@@ -75,7 +75,7 @@
   "dialogs.account.asOf": "as of {date}",
   "dialogs.account.update": "Get new games",
   "dialogs.account.updateAll": "Update all",
-  "dialogs.account.everything": "Fetch everything again (stored games are skipped)",
+  "dialogs.account.everything": "Fetch everything again (stored games stay, missing clock times are added)",
   "dialogs.account.forget": "Remove from this list (the games stay)",
   "dialogs.account.asking": "Waiting for {service}…",
   "dialogs.account.progress": "Games fetched: {count}, up to {date}",
@@ -115,11 +115,5 @@
   "dialogs.deleteDatabase.empty": "The folder is empty, no games are lost.",
   "dialogs.deleteDatabase.below": "The folders below it stay and move to the top level: {names}.",
   "dialogs.deleteDatabase.action": "Delete folder",
-  "dialogs.deleteDatabase.done": "“{name}” deleted.",
-  "dialogs.me.title": "Under which names do you play?",
-  "dialogs.me.text": "Then your lists, training, profile and repertoire show your side. Several names are fine, for example from Lichess and your club.",
-  "dialogs.me.frequent": "Most frequent in your games",
-  "dialogs.me.yours": "Your name",
-  "dialogs.me.other": "Another name",
-  "dialogs.me.example": "Surname, first name or user name"
+  "dialogs.deleteDatabase.done": "“{name}” deleted."
 }

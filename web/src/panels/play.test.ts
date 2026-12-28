@@ -6,7 +6,7 @@ import { ENDGAMES } from "./play-endgames";
 import { type Session, ending, flagged, goalFrom, isMating, look, pickHuman, pickLine, spoiled, thinkingTime } from "./play-rules";
 import { type Start, begin, checkFlag, drop, finish, followBoard, goOn, loadMatches, markSlip, matches, occupied, onlyLine, pauseClock, reply, resign, restore, runClock, sessionOf, takeBack, timeLeft } from "./play-session";
 
-const start = (extra: Partial<Start> = {}): Start => ({ kind: "game", side: "white", engine: "maia-1500", headers: { White: "You", Black: "Maia" }, line: { tree: emptyTree(), path: [] }, ...extra });
+const start = (extra: Partial<Start> = {}): Start => ({ kind: "game", side: "white", engine: "maia3-79m", headers: { White: "You", Black: "Maia" }, line: { tree: emptyTree(), path: [] }, ...extra });
 const fenOn = (board: number) => fenAt(boardOf(board).tree, boardOf(board).path);
 const move = (board: number, uci: string) => {
   expect(boards.play(board, uci)).toBe(true);
@@ -158,6 +158,14 @@ describe("a game", () => {
     expect(timeLeft(1, "black")).toBe(57_000);
     reply(1, fenOn(1), "e7e5");
     expect(session(1).clock).toMatchObject({ white: 60_000, black: 59_000 });
+    // The game keeps the times, also when it is put back on a board.
+    const pgn = () => toPgn(boardOf(1).tree).replace(/\s+/g, " ");
+    const played = "1. e4 { [%clk 0:01:00] } e5 { [%clk 0:00:59] }";
+    expect(pgn()).toContain(played);
+    expect(pgn()).toContain('[TimeControl "60+2"]');
+    boards.clear(1);
+    restore(1, 1);
+    expect(pgn()).toContain(played);
     vi.advanceTimersByTime(1000);
     pauseClock(1);
     vi.advanceTimersByTime(90_000);

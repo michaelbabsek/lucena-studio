@@ -8,29 +8,31 @@
 @font-face { font-family: "Inter Tight"; src: url("/fonts/InterTight.woff2") format("woff2"); font-weight: 100 900; }
 @font-face { font-family: "JetBrains Mono"; src: url("/fonts/JetBrainsMono-Bold.woff2") format("woff2"); font-weight: 700; }
 
-/* Brand: burgundy #59000A and cream #F3ECDF from the club logo. The --data-* colours are computed to stay
-   apart from each other in both schemes, also with colour vision deficiency. Do not adjust them by eye. */
+/* Three looks: light and dark in greys, and "lucena" in the burgundy #59000A and cream #F3ECDF of the club logo, which
+   is a dark one. The --data-* colours are the same in all of them. They are computed to stay apart from each other in
+   both schemes, also with colour vision deficiency. Do not adjust them by eye. */
 :root {
   color-scheme: light dark;
-  --wine: #59000a;
-  --cream: #f3ecdf;
-  --bar-foreground: #f3ecdf;
-  --background: #59000a;
-  --foreground: light-dark(#2a0a0e, #f3ecdf);
-  --card: light-dark(#fbf7ef, #2a0a10);
-  --muted: light-dark(#f3ecdf, #35121a);
-  --muted-foreground: light-dark(#73565a, #c6a9a4);
-  --border: light-dark(#ddd0bb, #6a3038);
-  --primary: light-dark(#59000a, #f3ecdf);
-  --primary-foreground: light-dark(#f3ecdf, #59000a);
+  --background: light-dark(#e2e4e6, #0e0f10);
+  --bar-foreground: light-dark(#1b1d20, #eceef0);
+  --bar-active: light-dark(#ffffff, #eceef0);
+  --bar-active-foreground: #1b1d20;
+  --foreground: light-dark(#1b1d20, #eceef0);
+  --card: light-dark(#ffffff, #1b1c1f);
+  --muted: light-dark(#f1f2f4, #27292c);
+  --muted-foreground: light-dark(#5c626a, #a5abb2);
+  --border: light-dark(#d9dce0, #3b3e43);
+  --primary: light-dark(#23282e, #eceef0);
+  --primary-foreground: light-dark(#ffffff, #1b1d20);
   --destructive: light-dark(#a3231b, #ef8f80);
-  --destructive-foreground: light-dark(#ffffff, #2a0a10);
+  --destructive-foreground: light-dark(#ffffff, #1b1d20);
   --good: light-dark(#1d6b4f, #7fcfa9);
-  --ring: light-dark(#59000a, #f3ecdf);
+  --ring: light-dark(#23282e, #eceef0);
   --selected: color-mix(in srgb, var(--primary) 13%, var(--card));
-  --active: light-dark(#e9b949, #f3ecdf);
-  --tag: #e3b7ae;
-  --tag-foreground: #2a0a0e;
+  --active: light-dark(#5d86ad, #8fb3d4);
+  --drop: var(--active);
+  --tag: light-dark(#ccd9e6, #3d4b59);
+  --tag-foreground: light-dark(#1b1d20, #eceef0);
   --radius: 12px;
   --data-stockfish: light-dark(#20947d, #2d8e6b);
   --data-stockfish-ink: #1a0205;
@@ -42,21 +44,68 @@
   --data-masters-ink: light-dark(#ffffff, #1a0205);
   --data-lichess: light-dark(#a976dd, #6857d1);
   --data-lichess-ink: light-dark(#1a0205, #ffffff);
+  /* What belongs to White, to a draw and to Black. They look alike in both schemes, like the pieces. */
   --win: #ffffff;
-  --draw: #c9b6ab;
-  --loss: #2a0a0e;
-  --square-light: light-dark(#f3ecdf, #dccfbc);
-  --square-dark: light-dark(#b98a8a, #99676a);
+  --draw: #b9bec4;
+  --loss: #17191c;
+  /* Behind an evaluation that is better for Black; deeper than every card. */
+  --score-black: #000000;
+  /* Writing on light and on dark squares, bars and tiles. */
+  --ink: #17191c;
+  --paper: #f2f4f6;
+  /* A player's draws, between the green of wins and the red of losses, and the middle of the atlas scales. */
+  --result-draw: light-dark(#bcc1c7, #5a5f66);
+  --result-draw-ink: light-dark(#17191c, #ffffff);
+  --neutral: light-dark(#dcdfe2, #404349);
+  --square-light: light-dark(#e3e8ed, #ccd3d9);
+  --square-dark: light-dark(#7e919e, #6b7d8a);
+  --square-last: #dfe05a;
+  --square-selected: #12385a;
 }
 :root[data-theme="light"] { color-scheme: light; }
 :root[data-theme="dark"] { color-scheme: dark; }
+:root[data-theme="lucena"] {
+  color-scheme: dark;
+  --background: #59000a;
+  --bar-foreground: #f3ecdf;
+  --bar-active: #f3ecdf;
+  --bar-active-foreground: #59000a;
+  --foreground: #f3ecdf;
+  --card: #2a0a10;
+  --muted: #35121a;
+  --muted-foreground: #c6a9a4;
+  --border: #6a3038;
+  --primary: #f3ecdf;
+  --primary-foreground: #59000a;
+  --destructive-foreground: #2a0a10;
+  --ring: #f3ecdf;
+  --active: #f3ecdf;
+  --drop: #e3b7ae;
+  --tag: #e3b7ae;
+  --tag-foreground: #2a0a0e;
+  --draw: #c9b6ab;
+  --loss: #2a0a0e;
+  --ink: #2a0a0e;
+  --paper: #f3ecdf;
+  --result-draw: #7b5a5a;
+  --result-draw-ink: #f3ecdf;
+  --neutral: #483938;
+  /* The light values are for diagrams, which are saved for white paper. */
+  --square-light: light-dark(#f3ecdf, #dccfbc);
+  --square-dark: light-dark(#b98a8a, #99676a);
+  --square-last: #e9b949;
+  --square-selected: #59000a;
+}
 
 @theme inline {
   --font-sans: "Inter", system-ui, sans-serif;
   --font-display: "Inter Tight", "Inter", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
-  --color-wine: var(--wine);
-  --color-cream: var(--cream);
+  --color-bar-active: var(--bar-active);
+  --color-bar-active-foreground: var(--bar-active-foreground);
+  --color-drop: var(--drop);
+  --color-ink: var(--ink);
+  --color-paper: var(--paper);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-bar-foreground: var(--bar-foreground);
@@ -89,7 +138,7 @@
   html, body, #root { height: 100%; }
   body { margin: 0; overflow: hidden; background: var(--background); color: var(--foreground); font-family: var(--font-sans); font-size: 13px; line-height: 18px; letter-spacing: -0.006em; font-variant-numeric: tabular-nums lining-nums; -webkit-font-smoothing: antialiased; }
   input, select, textarea { font: inherit; letter-spacing: inherit; }
-  ::selection { background: var(--active); color: #2a0a0e; }
+  ::selection { background: var(--active); color: var(--ink); }
   * { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--muted-foreground) 45%, transparent) transparent; }
   @media (prefers-reduced-motion: reduce) { *, ::before, ::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; } }
 }
@@ -97,7 +146,7 @@
 @utility heading { font-family: var(--font-mono); font-size: 10.5px; font-weight: 700; line-height: 14px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted-foreground); }
 @utility figurine { font-family: "Apple Symbols", "Noto Sans Symbols 2", "Segoe UI Symbol", "DejaVu Sans", sans-serif; font-size: 1.38em; line-height: 0; font-weight: 400; vertical-align: -0.04em; margin-right: 0.5px; }
 
-/* Docking: cards on the burgundy table. */
+/* Docking: cards on a table. */
 .dockview-theme-lucena {
   --dv-background-color: transparent;
   --dv-group-view-background-color: transparent;
@@ -116,9 +165,9 @@
   --dv-tab-divider-color: var(--border);
   --dv-separator-border: transparent;
   --dv-sash-color: transparent;
-  --dv-active-sash-color: color-mix(in srgb, var(--tag) 70%, transparent);
-  --dv-drag-over-background-color: color-mix(in srgb, var(--tag) 30%, transparent);
-  --dv-drag-over-border: 2px dashed var(--tag);
+  --dv-active-sash-color: color-mix(in srgb, var(--drop) 70%, transparent);
+  --dv-drag-over-background-color: color-mix(in srgb, var(--drop) 30%, transparent);
+  --dv-drag-over-border: 2px dashed var(--drop);
   --dv-icon-hover-background-color: var(--border);
   --dv-floating-box-shadow: 0 14px 34px #1a020588;
   --dv-scrollbar-background-color: color-mix(in srgb, var(--muted-foreground) 45%, transparent);
@@ -144,10 +193,10 @@
 
 /* Board */
 cg-board { background: conic-gradient(var(--square-dark) 25%, var(--square-light) 0 50%, var(--square-dark) 0 75%, var(--square-light) 0) 0 0 / 25% 25%; }
-cg-board square.last-move { background: #e9b94980; }
-cg-board square.selected { background: #59000a59; }
-cg-board square.move-dest { background: radial-gradient(#2a0a0e66 21%, transparent 22%); }
-cg-board square.move-dest:hover { background: #59000a40; }
-cg-board square.oc.move-dest { background: radial-gradient(transparent 0 78%, #2a0a0e66 79%); }
+cg-board square.last-move { background: color-mix(in srgb, var(--square-last) 50%, transparent); }
+cg-board square.selected { background: color-mix(in srgb, var(--square-selected) 35%, transparent); }
+cg-board square.move-dest { background: radial-gradient(color-mix(in srgb, var(--ink) 40%, transparent) 21%, transparent 22%); }
+cg-board square.move-dest:hover { background: color-mix(in srgb, var(--square-selected) 25%, transparent); }
+cg-board square.oc.move-dest { background: radial-gradient(transparent 0 78%, color-mix(in srgb, var(--ink) 40%, transparent) 79%); }
 cg-board square.check { background: radial-gradient(ellipse at center, #d3150b 0%, #d3150baa 35%, transparent 89%); }
-.cg-wrap coords { font-family: var(--font-sans); font-size: 10px; font-weight: 600; line-height: 1; color: #2a0a0e; opacity: 0.8; }
+.cg-wrap coords { font-family: var(--font-sans); font-size: 10px; font-weight: 600; line-height: 1; color: var(--ink); opacity: 0.8; }

@@ -65,7 +65,7 @@ export function ResultTile({ source, seat, detail, large }: { source: string; se
         "grid shrink-0 cursor-pointer place-items-center rounded-[4px] border text-[11px] leading-none outline-none hover:ring-2 hover:ring-ring focus-visible:ring-2 focus-visible:ring-ring",
         large ? "size-6 text-[12px]" : "size-5",
         seat.score === "1" ? "font-bold" : "font-medium",
-        seat.white ? "border-[#c9b6ab] bg-[#fffdf8] text-[#2a0a0e]" : "border-[#8a5a60] bg-[#2a0a0e] text-[#f3ecdf]",
+        seat.white ? "border-(--draw) bg-(--win) text-ink" : "border-muted-foreground bg-(--loss) text-paper",
       )}
     >
       {seat.score}
@@ -78,11 +78,11 @@ export function TileLegend() {
   return (
     <span className="flex items-center gap-3 text-muted-foreground">
       <span className="flex items-center gap-1.5">
-        <span aria-hidden="true" className="size-3 rounded-[3px] border border-[#c9b6ab] bg-[#fffdf8]" />
+        <span aria-hidden="true" className="size-3 rounded-[3px] border border-(--draw) bg-(--win)" />
         {t("events.white")}
       </span>
       <span className="flex items-center gap-1.5">
-        <span aria-hidden="true" className="size-3 rounded-[3px] border border-[#8a5a60] bg-[#2a0a0e]" />
+        <span aria-hidden="true" className="size-3 rounded-[3px] border border-muted-foreground bg-(--loss)" />
         {t("events.black")}
       </span>
     </span>

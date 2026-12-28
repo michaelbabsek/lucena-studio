@@ -1,17 +1,19 @@
 // Layouts, boards and preferences, kept on the server so that every browser shows the same workspace.
 import type { DockviewApi, SerializedDockview } from "dockview-react";
 import { api } from "@/lib/api";
+import { beyond } from "@/lib/book";
+import { books, loadBooks } from "@/lib/books";
 import * as game from "@/lib/game";
-import { currentLanguage, languages, setLanguage, text } from "@/lib/i18n";
-import { loadMe } from "@/lib/me";
+import { type Key, currentLanguage, languages, setLanguage, text } from "@/lib/i18n";
 import { type Board, type Origin, notify, refresh, state } from "@/lib/state";
 import { createStore } from "@/lib/store";
 import { modernise } from "@/lib/strength";
 import type { PanelParams } from "@/panels/types";
-import { activateShown, countBoards, getDock, view } from "./dock";
+import { activateShown, countBoards, getDock, isPlayBoard, shownBoards, view } from "./dock";
 import { firstBoards } from "./first-boards";
 import { type Outline, outline, sameOutline } from "./outline";
-import { type TemplateId, templates } from "./templates";
+import { withoutKind } from "./remove-kind";
+import { type TemplateId, buildTemplate, templates } from "./templates";
 
 export interface Layout {
   id: string;
@@ -27,7 +29,7 @@ export interface Layout {
   edited?: boolean;
 }
 
-export type Theme = "system" | "light" | "dark";
+export type Theme = "system" | "light" | "dark" | "lucena";
 /** Something chosen in the command palette: a command by id, or a stored game with its names. */
 export type Recent = { command: string } | { source: string; game: number; label: string; detail: string };
 export interface Files {
@@ -53,10 +55,11 @@ interface SavedBoard {
   flipped: boolean;
   stored?: number;
   origin?: Origin;
+  book?: number;
   dirty: boolean;
 }
-/** Raised when the layouts that come with the program have changed. */
-const VERSION = 3;
+/** Raised when the layouts that come with the program or the meaning of what is stored have changed. */
+const VERSION = 8;
 interface Saved {
   version?: number;
   files?: Files;
@@ -72,8 +75,22 @@ interface Saved {
 const initial = (): Layout[] => (Object.keys(templates) as TemplateId[]).map((id) => ({ id, template: id }));
 export const session = createStore<Session>({ layouts: initial(), active: "analyse", theme: "system", recent: [], files: { open: true, width: 300 }, loaded: false, online: true });
 
-export const layoutName = (layout: Layout, t = text) =>
-  layout.name ?? (layout.template ? t(templates[layout.template].name) : layout.id);
+const boardsIn = (json: SerializedDockview | undefined) => Object.values(json?.panels ?? {}).flatMap((p) => (p.params as PanelParams | undefined)?.board ?? []);
+
+/** The boards that the layouts out of sight show, so that a new board does not share its game with one of them. */
+export function boardsElsewhere(): number[] {
+  const { layouts, active } = session.get();
+  return layouts.flatMap((l) => (l.id === active ? [] : [...boardsIn(l.working), ...boardsIn(l.saved)]));
+}
+
+/** Layouts that no longer come with the program. Whoever kept one has its name stored, in the language of that day. */
+const FORMER: Record<string, Key> = { three: "workspace.three", prepare: "workspace.prepare" };
+
+export const layoutName = (layout: Layout, t: (key: Key) => string = text) => {
+  const former = FORMER[layout.id];
+  if (former && Object.values(languages).some((texts) => texts[former] === layout.name)) return t(former);
+  return layout.name ?? (layout.template ? t(templates[layout.template].name) : layout.id);
+};
 
 let timer: ReturnType<typeof setTimeout> | undefined;
 let pending = false;
@@ -91,7 +108,12 @@ export function touch() {
 function snapshot(): Saved {
   const { layouts, active, theme, recent, files } = session.get();
   const { boards, active: activeBoard } = state.get();
-  const pack = (b: Board): SavedBoard => ({ pgn: game.toPgn(b.tree), path: [...b.path], flipped: b.flipped, stored: b.stored, origin: b.origin, dirty: b.dirty });
+  const pack = (b: Board): SavedBoard => {
+    // A repertoire can be large and is stored already: only own moves and the way to the position are kept.
+    const { book } = books.get();
+    const { tree, path } = b.book !== undefined && b.book === book?.id ? beyond(b.tree, b.path, book.tree) : b;
+    return { pgn: game.toPgn(tree), path: [...path], flipped: b.flipped, stored: b.stored, origin: b.origin, book: b.book, dirty: b.dirty };
+  };
   return {
     version: VERSION,
     files,
@@ -142,7 +164,7 @@ const browserLanguage = () => navigator.languages.map((l) => l.split("-")[0] ?? 
 export async function load() {
   let saved: Saved | null;
   try {
-    [saved] = await Promise.all([api.setting<Saved>("workspace"), loadMe()]);
+    saved = await api.setting<Saved>("workspace");
   } catch {
     // Starting without the saved workspace would overwrite it later, so wait for the server instead.
     session.set({ online: false });
@@ -153,17 +175,54 @@ export async function load() {
     const boards: Record<number, Board> = {};
     for (const [id, b] of Object.entries(saved.boards)) {
       const tree = game.parseGame(b.pgn);
-      boards[Number(id)] = { tree, path: game.nodeAt(tree, b.path) ? b.path : [], flipped: b.flipped, stored: b.stored, origin: b.origin, dirty: b.dirty };
+      boards[Number(id)] = { tree, path: game.nodeAt(tree, b.path) ? b.path : [], flipped: b.flipped, stored: b.stored, origin: b.origin, book: b.book, dirty: b.dirty };
     }
     if (Object.keys(boards).length) state.set({ boards, active: saved.activeBoard });
+    // They get the rest of their repertoire back.
+    if (Object.values(boards).some((b) => b.book !== undefined)) void loadBooks();
     setLanguage(saved.language);
     const version = saved.version ?? 1;
-    // Supplied layouts that were never saved by the user were rebuilt for version 2; version 3 only replaced a network.
+    // Supplied layouts that were never saved by the user were rebuilt for version 2.
     const renew = (l: Layout): Layout => {
       if (version < 2 && l.template && !l.saved) return { id: l.id, name: l.name, template: l.template };
-      return version < 3 ? modernise(l) : l;
+      return modernise(l);
     };
-    session.set((s) => ({ layouts: saved?.layouts.length ? saved.layouts.map(renew) : initial(), active: saved?.active ?? s.active, theme: saved?.theme ?? s.theme, recent: saved?.recent ?? [], files: saved?.files ?? s.files }));
+    // Version 4 no longer has "Three boards", version 6 no "Openings". They stay as the user's own layout if they saved it,
+    // or if unsaved moves are on the board that no other supplied layout shows.
+    const removed: Record<string, { board: number; name: Key }> = { three: { board: 3, name: "workspace.three" }, prepare: { board: 2, name: "workspace.prepare" } };
+    const keep = (l: Layout): Layout[] => {
+      const old = removed[l.template ?? ""];
+      if (!old) return [renew(l)];
+      if (!l.saved && !(l.working && saved?.boards[old.board]?.dirty)) return [];
+      const { template: _, ...own } = l;
+      return [{ ...renew(own), name: l.name ?? text(old.name) }];
+    };
+    // Versions 5 and 6 arrange the analysis anew. A board with unsaved moves that only the old arrangement shows keeps it.
+    const rearrange = (l: Layout): Layout => {
+      if (version >= 6 || l.template !== "analyse" || l.saved) return l;
+      return hides(l) ? l : { id: l.id, name: l.name, template: l.template };
+    };
+    const hides = (l: Layout) => boardsIn(l.working).some((n) => n !== templates[l.template ?? "analyse"].board && saved?.boards[n]?.dirty);
+    // Version 8 arranges all supplied layouts anew, for those who have not changed them.
+    const refit = (l: Layout): Layout => (version >= 8 || !l.template || l.saved || l.edited || hides(l) ? l : { id: l.id, name: l.name, template: l.template });
+    // Version 6 no longer has the window "Repertoire gaps".
+    const clean = (l: Layout): Layout => {
+      if (version >= 6) return l;
+      const [own, working] = [l.saved, l.working].map((json) => json && withoutKind(json, "repertoire"));
+      if (own === l.saved && working === l.working) return l;
+      const shown = l.edited ? own : (working ?? own);
+      return { ...l, saved: own, working, base: shown ? outline(shown) : l.base };
+    };
+    const kept = saved.layouts.flatMap(keep).map(rearrange).map(clean).map(refit);
+    // It also has a layout for openings again. Whoever kept the old one does not get a second.
+    const at = version < 8 && !kept.some((l) => l.id === "prepare") ? kept.findIndex((l) => l.template === "analyse") : -1;
+    if (at >= 0) kept.splice(at + 1, 0, { id: "openings", template: "openings" });
+    const layouts = kept.length ? kept : initial();
+    const analysis = version < 5 ? layouts.find((l) => l.template === "analyse") : undefined;
+    const active = (analysis ?? layouts.find((l) => l.id === saved?.active) ?? layouts.find((l) => l.template === "analyse") ?? layouts[0])?.id;
+    // Until version 6 "dark" was the look that is now called "lucena".
+    const theme = version < 7 && saved.theme === "dark" ? "lucena" : (saved.theme ?? session.get().theme);
+    session.set((s) => ({ layouts, active: active ?? s.active, theme, recent: saved?.recent ?? [], files: saved?.files ?? s.files }));
   } else {
     setLanguage(browserLanguage());
     state.set({ boards: await firstBoards() });
@@ -185,7 +244,24 @@ function watchBoards() {
   };
 }
 
+const THEME = "theme";
+/** The colours of the last visit, until the server has answered: otherwise every start begins in the wrong ones. */
+export function earlyTheme() {
+  try {
+    const theme = localStorage.getItem(THEME);
+    if (theme) document.documentElement.dataset.theme = theme;
+  } catch {
+    // Without this storage the right colours come a moment later.
+  }
+}
+
 export function applyTheme(theme: Theme) {
+  try {
+    if (theme === "system") localStorage.removeItem(THEME);
+    else localStorage.setItem(THEME, theme);
+  } catch {
+    // See above.
+  }
   const documents = [document, ...(getDock()?.getPopouts().map((p) => p.window.document) ?? [])];
   for (const d of documents) {
     if (theme === "system") delete d.documentElement.dataset.theme;
@@ -217,20 +293,21 @@ const current = () => session.get().layouts.find((l) => l.id === session.get().a
 /** While a layout is being put on screen, changes do not come from the user. */
 let applying: ReturnType<typeof setTimeout> | undefined;
 
-export function applyLayout(source: "working" | "saved" = "working") {
+/** `keep` are the boards for a supplied arrangement, the most important one first. */
+export function applyLayout(source: "working" | "saved" = "working", keep: readonly number[] = []) {
   const dock = getDock();
   const layout = current();
   if (!dock || !layout) return;
   const json = (source === "working" ? layout.working : undefined) ?? layout.saved;
   const build = () => {
     dock.clear();
-    templates[layout.template ?? "analyse"].build(dock);
+    buildTemplate(dock, layout.template ?? "analyse", keep);
   };
   clearTimeout(applying);
   // Dockview reports its changes on later frames.
   applying = setTimeout(() => {
     applying = undefined;
-    // Windows that were opened meanwhile, for example from the start page, do count.
+    // Windows that were opened meanwhile do count.
     if (getDock() === dock) countBoards();
     if (getDock() === dock && !json?.popoutGroups?.length && !sameOutline(outline(dock.toJSON()), applied)) layoutChanged();
   }, 300);
@@ -245,11 +322,11 @@ export function applyLayout(source: "working" | "saved" = "working") {
     // A layout from another version that no longer loads falls back to the template.
     build();
   }
-  const applied = outline(dock.toJSON());
   activateShown();
+  const applied = outline(dock.toJSON());
   countBoards();
-  // An untouched template is its own saved state.
-  if (!json) change(layout.id, { base: applied, edited: false });
+  // An untouched template is its own saved state. With other boards than its own it has to be remembered.
+  if (!json) change(layout.id, { base: applied, edited: false, ...(keep.length > 0 && { working: dock.toJSON() }) });
 }
 
 /** Browsers open windows only after a click, so detached ones may be missing after a reload. */
@@ -268,21 +345,25 @@ async function findBlocked(dock: DockviewApi, json: SerializedDockview) {
 export function openLayout(id: string) {
   if (!session.get().layouts.some((l) => l.id === id)) return;
   const changed = session.get().active !== id;
+  // A supplied layout that comes up for the first time shows the board one was looking at, except for a game to play.
+  const { active } = state.get();
+  const here = shownBoards().includes(active) && !isPlayBoard(active) ? [active] : [];
   session.set({ active: id });
-  view.set({ page: "workspace" });
-  if (changed) applyLayout();
+  if (changed) applyLayout("working", current()?.template === "practise" ? [] : here);
   touch();
 }
 
 /** The windows are being arranged by the program, not by the user. */
 export const isApplying = () => applying !== undefined;
 
-/** Goes to a layout with room for a game, if the current one shows no board for it. */
-export function analysisLayout() {
-  const { layouts } = session.get();
-  const layout = layouts.find((l) => l.template === "analyse") ?? layouts.find((l) => l.template === "prepare");
+/** Goes to a supplied layout, also after the user has deleted it. */
+function suppliedLayout(template: TemplateId) {
+  const layout = session.get().layouts.find((l) => l.template === template);
   if (layout) openLayout(layout.id);
+  else addTemplate(template);
 }
+export const analysisLayout = () => suppliedLayout("analyse");
+export const playLayout = () => suppliedLayout("practise");
 
 export function setFiles(change: Partial<Files>) {
   session.set((s) => ({ files: { ...s.files, ...change } }));
@@ -304,10 +385,17 @@ export function saveLayout() {
   const saved = dock.toJSON();
   change(session.get().active, { saved, base: outline(saved), working: undefined, edited: false });
 }
+/** The boards of this layout, the current one first. */
+function boardsHere(): number[] {
+  const { active } = state.get();
+  const shown = shownBoards();
+  return shown.includes(active) ? [active, ...shown.filter((n) => n !== active)] : shown;
+}
 /** Back to the arrangement that comes with the program. */
 export function originalLayout() {
+  const keep = boardsHere();
   change(session.get().active, { saved: undefined, working: undefined, edited: false });
-  applyLayout();
+  applyLayout("working", keep);
 }
 export const missingTemplates = (layouts: Layout[]) => (Object.keys(templates) as TemplateId[]).filter((id) => !layouts.some((l) => l.template === id));
 export function addTemplate(template: TemplateId) {
@@ -316,8 +404,9 @@ export function addTemplate(template: TemplateId) {
   openLayout(id);
 }
 export function resetLayout() {
+  const keep = boardsHere();
   change(session.get().active, { working: undefined, edited: false });
-  applyLayout("saved");
+  applyLayout("saved", keep);
 }
 export function addLayout(name: string) {
   const dock = getDock();

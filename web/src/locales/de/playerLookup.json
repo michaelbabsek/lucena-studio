@@ -1,0 +1,18 @@
+{
+  "playerLookup.players": "Spieler",
+  "playerLookup.find": "Spieler nachschlagen…",
+  "playerLookup.findHint": "Partien und Züge eines Spielers",
+  "playerLookup.lookUp": "{name} nachschlagen",
+  "playerLookup.placeholder": "Name eines Spielers",
+  "playerLookup.title": "Spieler nachschlagen",
+  "playerLookup.pinned": "Angeheftet",
+  "playerLookup.recent": "Zuletzt nachgeschlagen",
+  "playerLookup.frequent": "Spieler mit den meisten Partien",
+  "playerLookup.found": "Spieler",
+  "playerLookup.more": "Weiteres",
+  "playerLookup.online": "Partien von jemandem auf Lichess oder Chess.com holen…",
+  "playerLookup.back": "Zurück zur Suche",
+  "playerLookup.elo": "Elo bis {elo}",
+  "playerLookup.nothing": "In deinen Datenbanken gibt es niemanden namens „{query}“. Versuche es nur mit dem Nachnamen oder hole die Partien von Lichess oder Chess.com.",
+  "playerLookup.failed": "Die Suche hat nicht geklappt: {reason}"
+}

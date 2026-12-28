@@ -171,8 +171,7 @@ behind the Host and Origin check.
 
 Every visible text goes through this. Reuse the existing word for the same thing: "My games", folder, database, save,
 "Moves played". Some keys are built at run time (``t(`workspace.kind.${kind}` as Key)``); the type check cannot see
-whether they exist. The menus of the Mac app have their own strings in `desktop/macos/*.lproj`, checked by
-`check_bundle.py`.
+whether they exist.
 
 A new language is a new folder beside `en/` with all files; its `common.language` is the name in the menu.
 
@@ -228,8 +227,8 @@ A data source is a read-only reference database built from PGN downloads. Models
    zstd-compressed PGN. Hashes are SRI, see [Update hashes](#update-hashes). `scripts/data.mjs` builds every entry
    without further changes.
 2. Expose it in [`flake.nix`](../../flake.nix): `inherit (data.references) ...` in the packages.
-3. Add its `.sqlite` file there to `references` of the `default` package and of `macos`, and to `LUCENA_REFERENCES` of
-   the `default` development shell.
+3. Add its `.sqlite` file there to `references` of the `default` package, and to `LUCENA_REFERENCES` of the
+   `default` development shell.
 4. If the session hook should require it for the full shell, add it to the `path-info` line of
    [`.claude/hooks/dev-shell.sh`](../../.claude/hooks/dev-shell.sh).
 5. In the web app, give the `id` two letters in [`ui/chip.tsx`](../../web/src/ui/chip.tsx) and a colour:
@@ -264,24 +263,20 @@ Lichess sometimes regenerates old months; the same list has the new hash. Take i
 1. Add an entry to [`data/engines.json`](../../data/engines.json). The fields are described in
    [configuration](../configuration.md#your-own-engines) and [data.md](data.md#dataenginesjson). To try an engine
    without changing the project, point `LUCENA_ENGINES` at your own file.
-2. `{stockfish}`, `{lc0}`, `{maia3}` and `{networks}` are filled in by [`nix/data.nix`](../../nix/data.nix),
-   [`scripts/data.mjs`](../../scripts/data.mjs) and [`desktop/macos/bundle.py`](../../desktop/macos/bundle.py). A new
-   program needs its place in all three. `data.mjs` leaves out every entry whose `command` is not a placeholder it
+2. `{stockfish}`, `{lc0}`, `{maia3}` and `{networks}` are filled in by [`nix/data.nix`](../../nix/data.nix) and
+   [`scripts/data.mjs`](../../scripts/data.mjs). A new program needs its place in both. `data.mjs` leaves out every entry whose `command` is not a placeholder it
    knows.
-3. A new program also has to be handed to `bundle.py` by [`nix/macos.nix`](../../nix/macos.nix) and
-   [`scripts/make-dmg.sh`](../../scripts/make-dmg.sh), and listed in `PROGRAMS` of
-   [`check_bundle.py`](../../desktop/macos/check_bundle.py), which accepts no unknown program in the app.
-4. Network files go to `networks` in [`data/sources.json`](../../data/sources.json), with their hashes.
-5. Record the licence of engine and network in [`THIRD_PARTY.md`](../../THIRD_PARTY.md). Without a clear licence, stop
+3. Network files go to `networks` in [`data/sources.json`](../../data/sources.json), with their hashes.
+4. Record the licence of engine and network in [`THIRD_PARTY.md`](../../THIRD_PARTY.md). Without a clear licence, stop
    and ask.
-6. A new `family` also needs a `--data-<family>` and `--data-<family>-ink` colour in `styles.css`, verified as
+5. A new `family` also needs a `--data-<family>` and `--data-<family>-ink` colour in `styles.css`, verified as
    described in [web.md](web.md#colours-and-accessibility), and two letters in
    [`ui/chip.tsx`](../../web/src/ui/chip.tsx), without which no chip appears.
-7. `nix build --no-link .#default`, and on a Mac `nix run .#mac-checks`.
-8. Leave the development shell and enter it again (in Claude Code: start a new session). It has set `LUCENA_ENGINES`,
+6. `nix build --no-link .#default`.
+7. Leave the development shell and enter it again (in Claude Code: start a new session). It has set `LUCENA_ENGINES`,
    `LUCENA_OPENINGS` and `LUCENA_REFERENCES` to the old files, and `nix run .` respects these variables.
 
-Game report and training use the search engine of the family `stockfish`.
+Game Review and training use the search engine of the family `stockfish`.
 
 ## Update a dependency
 
@@ -331,7 +326,7 @@ versions in `THIRD_PARTY.md`, and run all checks including `nix run .#e2e`.
 
 The layouts of a new installation are built in [`workspace/templates.ts`](../../web/src/workspace/templates.ts). Each
 entry adds windows with `add(params, { to, side, w, h, quiet })`; `w` and `h` are shares of the workspace, `quiet` adds
-a tab without bringing it forward. A new template also needs a `TemplateId` and a `workspace.<name>` text.
+a tab without bringing it forward. Without `to`, the window goes to the edge of the whole workspace. A new template also needs a `TemplateId` and a `workspace.<name>` text.
 
 1. Change the template.
 2. See it in the program with a fresh data folder, which starts with the supplied layouts:
@@ -342,13 +337,11 @@ a tab without bringing it forward. A new template also needs a `TemplateId` and 
    `working` state. To rebuild the layouts a user never saved, add a condition in `load()` like the one for version 2:
 
    ```ts
-   if (version < 4 && l.template && !l.saved) return { id: l.id, name: l.name, template: l.template };
+   if (version < 9 && l.template && !l.saved && !l.edited && !hides(l)) return { id: l.id, name: l.name, template: l.template };
    ```
 
-   Here 4 stands for the new `VERSION`. Layouts the user has saved do not match the condition and stay as they are.
+   Here 9 stands for the new `VERSION`. Layouts the user has saved or changed do not match the condition and stay as
+   they are, and so do those with unsaved moves on a board that only they show.
 
-5. The browser test "sets the strength of Maia ..." in
-   [`workspace.spec.ts`](../../web/e2e/workspace.spec.ts) writes `"version":3` into its expectation of the saved
-   workspace; change it with `VERSION`.
-6. `pnpm typecheck && pnpm test`, `nix run .#e2e`, and new pictures for the documentation
+5. `pnpm typecheck && pnpm test`, `nix run .#e2e`, and new pictures for the documentation
    ([testing.md](testing.md#pictures-of-the-documentation)).

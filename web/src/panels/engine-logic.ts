@@ -1,6 +1,9 @@
 import type { Line } from "@/lib/engine";
 import { type Path, type Tree, emptyTree, isLegalFen, nodeAt, nodesAlong, play, position } from "@/lib/game";
 
+/** What an engine that calculates starts with. */
+export const SEARCH = { depth: 24, threads: 2 };
+
 export type Outcome = "whiteMates" | "blackMates" | "stalemate" | "material";
 
 /** Why there is nothing left to analyse, or null. */

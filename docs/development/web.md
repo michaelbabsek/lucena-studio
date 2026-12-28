@@ -1,8 +1,8 @@
 # The web app
 
-The interface in [`web/src`](../../web/src) is a React app. The same build runs in a browser and in the window of the
-Mac app. This page explains how it is put together. For the whole program see [architecture.md](architecture.md), for
-the endpoints it calls [server.md](server.md), for step-by-step changes [recipes.md](recipes.md).
+The interface in [`web/src`](../../web/src) is a React app. This page explains how it is put together. For the
+whole program see [architecture.md](architecture.md), for the endpoints it calls [server.md](server.md), for
+step-by-step changes [recipes.md](recipes.md).
 
 ## Folders
 
@@ -12,14 +12,13 @@ the endpoints it calls [server.md](server.md), for step-by-step changes [recipes
 | [`panels/`](../../web/src/panels)             | One main file per window kind, with its helpers beside it            |
 | [`workspace/`](../../web/src/workspace)       | Docking, menu bar, layouts, session, commands, shortcuts, tour       |
 | [`dialogs/`](../../web/src/dialogs)           | Modal dialogs; `host.tsx` shows the one in `state.dialog`            |
-| [`home/`](../../web/src/home)                 | The start page                                                       |
 | [`ui/`](../../web/src/ui)                     | Small shared components: button, fields, menu, dialog, board         |
 | [`locales/`](../../web/src/locales)           | `en/` and `de/`, one JSON file per area                              |
 | [`brand/`](../../web/src/brand)               | The wordmark, traced from the club's artwork. Do not restyle it      |
 
 [`main.tsx`](../../web/src/main.tsx) calls `load()` from the session and renders [`app.tsx`](../../web/src/app.tsx).
 `App` shows a waiting screen until the saved workspace is there, then the menu bar, the file explorer and the docking
-area. The workspace stays mounted behind the start page (it is made `inert`), so engines and windows keep running.
+area. There is no separate start page.
 
 ## Data flow
 
@@ -31,7 +30,8 @@ flowchart LR
   windows -->|update| params["PanelParams, kept by Dockview"]
   params --> windows
   windows -->|useRemote, api.*| server["local server /api"]
-  windows -->|useEngine, WebSocket| server
+  windows -->|useEngine| engines[engines/, in workers]
+  engines -.->|if the browser cannot| server
   windows -->|lib/online.ts| online["Lichess, Chess.com"]
   state --> session["session (workspace/session.ts)"]
   params --> session
@@ -49,8 +49,8 @@ needed.
 | Store     | File                                                                   | Holds                                      |
 | --------- | ---------------------------------------------------------------------- | ------------------------------------------ |
 | `state`   | [`lib/state.ts`](../../web/src/lib/state.ts)                           | Boards, hints, jobs, dialog, notice        |
-| `me`      | [`lib/me.ts`](../../web/src/lib/me.ts)                                 | The user's names                           |
-| `view`    | [`workspace/dock.ts`](../../web/src/workspace/dock.ts)                 | Page, detached windows, drag, board badges |
+| `people`  | [`lib/people.ts`](../../web/src/lib/people.ts)                         | Players looked up, pinned and connected    |
+| `view`    | [`workspace/dock.ts`](../../web/src/workspace/dock.ts)                 | Detached windows, drag, board badges       |
 | `session` | [`workspace/session.ts`](../../web/src/workspace/session.ts)           | Layouts, theme, recent entries, file list  |
 | `overlay` | [`workspace/shortcuts.ts`](../../web/src/workspace/shortcuts.ts)       | Command palette or shortcut overview       |
 | `tour`    | [`workspace/tour-state.ts`](../../web/src/workspace/tour-state.ts)     | Step of the tour                           |
@@ -68,7 +68,8 @@ of child indexes from the start: `[]` is the start position, and only zeros is t
   way, so that React can compare by identity.
 - `play` follows a known move and adds a variation for a new one. It returns `null` for an illegal move.
 - Castling is written as a king move (`e1g1`); chessops itself uses "king takes rook".
-- `parseGame` and `toPgn` convert. Commands such as `[%clk ...]` are never shown but are written back.
+- `parseGame` and `toPgn` convert. Commands such as `[%clk ...]` are kept and written back. [`clock.ts`](../../web/src/lib/clock.ts) reads
+  the times that `panels/clock.tsx` shows beside the board; games against an engine write them into their moves.
 - Rules come from chessops, drawing from chessground ([`ui/chessboard.tsx`](../../web/src/ui/chessboard.tsx)).
 
 ## Boards and the windows that follow them
@@ -82,9 +83,14 @@ through `boards.*`. Several windows on one board stay in step without knowing ea
 
 Engine, explorer and play windows also tell their board about a best move with `boards.hint`. The board draws the
 arrow and the evaluation from these hints. A window takes its hint back when it no longer applies.
+A hint with `quiet` only fills the bar where no engine window has an evaluation (Game Review, finished games).
 
-The templates use boards 1 to 4. `nextBoard()` in [`dock.ts`](../../web/src/workspace/dock.ts) gives the lowest free
-number; a closed board without unsaved moves is free again.
+The supplied layouts use boards 1 and 4. `nextBoard()` in [`dock.ts`](../../web/src/workspace/dock.ts) gives a number after
+those of the layout that no other layout uses; a closed board without unsaved moves is free again. A board added from the
+menu starts empty.
+
+These numbers have gaps, so **never show them to the user**. `useBoardNumber(board)` (outside React `boardNumber`) gives
+the one to show: the place among the boards of the layout, from 1.
 
 ## Windows and docking
 
@@ -102,7 +108,10 @@ a window or brings the matching one forward (engines and boards always open anew
 yet, the work waits.
 
 `library` is a panel kind that is not offered as a window: it is the file explorer at the left of every layout
-([`workspace/files.tsx`](../../web/src/workspace/files.tsx)).
+([`workspace/files.tsx`](../../web/src/workspace/files.tsx)). The bar beside it
+([`rail.tsx`](../../web/src/workspace/rail.tsx)) is always there and unfolds one of two views: what the user has made, or
+the databases to look things up in. [`files-view.ts`](../../web/src/workspace/files-view.ts) decides which view lists the
+games in `state.selection`, follows them when they are chosen elsewhere, and remembers the last ones of each view.
 
 ## Session and layouts
 
@@ -114,7 +123,8 @@ The whole workspace is one setting, `workspace`, stored by the server, so every 
   [`first-boards.ts`](../../web/src/workspace/first-boards.ts) and the browser's language.
 - `touch()` saves 600 ms after the last change. On failure it sets `online: false` and retries. Closing the page sends
   a pending save with `keepalive` if it is small enough.
-- Boards are stored as PGN with path and flags. Hints and engine results are not stored.
+- Boards are stored as PGN with path and flags. A board that shows a repertoire (`Board.book`) stores only
+  its own moves and gets the rest from the repertoire; `matchBoards` in `lib/books.ts` keeps both in step. Hints and engine results are not stored.
 
 A layout has two states: `saved`, what "Back to the saved layout" returns to, and `working`, what is on screen. A
 layout from a template has no `saved` state until the user saves it. `edited` compares the *outline* of the two
@@ -140,7 +150,20 @@ call `boards.load` to open something.
 Why: these functions decide which board is meant. They never replace unsaved moves (the new game then gets another
 board and a notice says so), never touch a game against an engine, switch to a layout with a board if the current one
 shows none, and close a maximised table. `boards.load` does none of this. Only
-[`panels/play-session.ts`](../../web/src/panels/play-session.ts) calls it, for the game on its own board.
+[`panels/play-session.ts`](../../web/src/panels/play-session.ts), for the game on its own board, and `showBoard` in
+[`panels/player-board.ts`](../../web/src/panels/player-board.ts), for a board that was free, call it.
+
+A game against an engine is set up in one dialog ([`dialogs/play.tsx`](../../web/src/dialogs/play.tsx)). The button
+[`PlayOn`](../../web/src/panels/play-on.tsx) belongs to every board and opens it with that position. `startGame` in
+[`panels/play-open.ts`](../../web/src/panels/play-open.ts) then finds a board without a running or unsaved game.
+
+A player is opened with `openPlayer(who, {side})` from
+[`panels/player-open.ts`](../../web/src/panels/player-open.ts), and only there. It opens two windows, the table of the
+games (kind `games`) and the moves (kind `players`), both with the person in `params.options.who`, in two places beside
+the board. The windows of the same person come forward again; everybody else gets windows of their own. It also remembers
+who was looked up. For a bare name from a list or a game use
+`PlayerLink`, `PlayerButton` or `lookUp` ([`player-lookup.ts`](../../web/src/panels/player-lookup.ts)), which find out who
+is meant and open the search if that is not clear.
 
 ### Tabs share the surrounding windows
 
@@ -153,15 +176,37 @@ side wants to compare them. The code is `boardInFront`, `boardClosed` and `count
 [`tab.tsx`](../../web/src/workspace/tab.tsx) and `BoardSelect` in
 [`panels/shared.tsx`](../../web/src/panels/shared.tsx). Games against an engine never move to another board.
 
-### The user's names come from one place
+A window whose board has no window left does no work: `PanelHost` shows a message in its place, which ends its engine. The
+next board that comes to the front takes such windows over (`adopt`). A game against an engine is the exception: its window
+stays, and "Add window → Board" brings its board back.
 
-Ask [`lib/me.ts`](../../web/src/lib/me.ts): `useMe`, `mySide`, `asPlayer`. No window keeps its own copy.
+### The program does not know the user
 
-Why: the answer is used by lists, filters, orientation of the board and training, and it has to change everywhere at
-once; `saveMe` also calls `refresh()`. The user's own games are shown as "me against someone"
-([`panels/games-view.tsx`](../../web/src/panels/games-view.tsx)). `Filter.me` (in
-[`lib/api.ts`](../../web/src/lib/api.ts)) tells the server whose side "win", "own" and "opponent" mean, without leaving
-any game out.
+No list, filter or board asks who the user is. Games show White and Black with the winner highlighted. There is a point
+of view only where somebody asks for a player: `Filter.player` or a `who`. Then the server gives every row its `side`, and
+[`panels/games-view.tsx`](../../web/src/panels/games-view.tsx) shows W, D or L. Only the training from mistakes needs a
+name; it asks for it itself (`saveNames` in [`training-api.ts`](../../web/src/panels/training-api.ts)).
+
+### A player is a list of names
+
+[`lib/people.ts`](../../web/src/lib/people.ts) defines `Who`: one or more `{source, name, collection?}`, seen as one
+person. Only the user connects names (`connect`, `disconnect`), because the same name can be two people. Windows keep a
+`Who` as text in `params.options.who` (`encode`, `decode`). `ONLINE` is the database for fetched accounts of others;
+nothing in it counts as the user's own.
+
+| File in `panels/` | Content |
+| ----------------- | ------- |
+| `players.tsx`, `player-start.tsx`, `players-search.tsx` | The window of kind `players`: the moves of a person, or without one the search |
+| `player-explorer.tsx` | The moves, with `player-explorer-data.ts` and `player-explorer-logic.ts` beside it |
+| `player-menu.tsx` | The name above the table, which unfolds pin, databases, other names and online games |
+| `player-logic.ts` | Whom a window is about, and options saved by older versions |
+| `player-filter-store.ts` | The filter, one for both windows of a person: change it only with `savePlayerFilter` |
+| `player-online.tsx` | Form for the accounts of others; the download itself is in `dialogs/import-accounts.ts` |
+| `player-api.ts` | Types and hooks for `/api/people` |
+| `player-board.ts` | Puts lines and games on boards without costing the user anything there |
+
+The window with the moves of a player has no `params.board`: it follows the active board (`useFollowed`), and never a game against an
+engine.
 
 ### One word for one thing
 
@@ -177,14 +222,29 @@ follow [the recipe](recipes.md#change-a-supplied-layout). Layouts the user has s
 
 [`lib/api.ts`](../../web/src/lib/api.ts) has the types and the calls for the general endpoints. A feature with its own
 server module keeps its calls beside its window, for example
-[`panels/training-api.ts`](../../web/src/panels/training-api.ts) or `players-data.ts`. Errors of the server are JSON
+[`panels/training-api.ts`](../../web/src/panels/training-api.ts) or
+[`panels/player-api.ts`](../../web/src/panels/player-api.ts). Errors of the server are JSON
 with an `error` text and become `ApiError`.
 
 `useRemote(key, load)` in [`lib/data.ts`](../../web/src/lib/data.ts) loads whenever `key` changes, aborts the older
 request and keeps the old data visible meanwhile. The key has to name everything the request depends on. `null` loads
 nothing. `useSources` and `useCollections` follow `revision`; `useEngines` asks once.
 
-Engines run over a WebSocket per window: `useEngine` in [`lib/engine.ts`](../../web/src/lib/engine.ts).
+Every engine window has an engine of its own: `useEngine` in [`lib/engine.ts`](../../web/src/lib/engine.ts) opens it with
+[`engines/session.ts`](../../web/src/engines/session.ts), which also describes the messages. It runs in a worker:
+
+| Folder              | Engine                                                                                          |
+| ------------------- | ----------------------------------------------------------------------------------------------- |
+| `engines/stockfish` | the npm package `stockfish` (99 MB with its network) with threads                               |
+| `engines/maia3`     | Maia 3 on WebGPU, ported from `server/maia3`                                                    |
+| `engines/leela`     | the T1 network on WebGPU and Lc0's classic search. Other kinds of networks are refused          |
+
+- Threads need `SharedArrayBuffer`, hence the headers COOP and COEP, in `server/src/api.rs` and in `vite.config.ts`.
+- WebGPU needs a real graphics processor (`hasGpu`). Without these the same messages go over a
+  WebSocket to the engine of the server.
+- `/api/networks/{id}` serves the network of an engine. Stockfish and Maia stay in the Cache API of the browser.
+- The browser tests have no graphics processor and cover Stockfish only. For the others start Playwright with
+  `channel: "chromium"`, which reaches the one of a Mac.
 
 [`lib/online.ts`](../../web/src/lib/online.ts) is the only code for other services: the Lichess Masters explorer and
 the account import from Lichess and Chess.com. The requests run in the browser and only after a user action, without
@@ -209,7 +269,9 @@ English. German addresses the user with "du". See [Add a text](recipes.md#add-a-
 ## Colours and accessibility
 
 Colours are CSS variables in [`styles.css`](../../web/src/styles.css), with `light-dark()` for the two schemes.
-`data-theme` on the root element overrides the system setting.
+`data-theme` on the root element overrides the system setting: `light`, `dark` or `lucena`. Lucena is a dark scheme that
+replaces the greys with the club's colours, in one block. Write no colour into a component: White, draw and Black are
+`--win`, `--draw` and `--loss`, writing on them is `--ink` or `--paper`, and the board has the `--square-*` colours.
 
 The `--data-*` colours mark engines and databases. They were computed to stay apart in both schemes, also with colour
 vision deficiency. **Do not tune them by eye**: if one has to change, compute and verify it again. The repository has
@@ -218,7 +280,7 @@ no script for this, so bring your own method and say which one you used.
 Keep to what the code already does:
 
 - Status is never shown by colour alone: `Chip` carries two letters ([`ui/chip.tsx`](../../web/src/ui/chip.tsx)),
-  `PointsMark` a figure and a hidden word, `SideMark` a label.
+  `PointsMark` a letter and a hidden word, `SideMark` a label.
 - Controls have names (`aria-label`, `title`); tests find them by these names.
 - Notices are a `role="status"` region. Dockview announces moved windows (`messages` in `workspace.tsx`).
 - Keys are in one table, [`workspace/shortcuts.ts`](../../web/src/workspace/shortcuts.ts); F6 walks through the windows.
@@ -243,10 +305,12 @@ consequences:
 
 ## Performance
 
-- **Long lists are virtual** (`@tanstack/react-virtual`): the games table, the file explorer, tournaments, standings
-  and repertoire answers. Reference databases are large, so a new list over games should be virtual too.
+- **Long lists are virtual** (`@tanstack/react-virtual`): the games table, the file explorer, tournaments and
+  standings. Reference databases are large, so a new list over games should be virtual too.
   [`useWidth`](../../web/src/lib/width.ts) gives the width, which the virtualiser does not report on change.
 - [`games-rows.ts`](../../web/src/panels/games-rows.ts) loads only the pages on screen, drops far ones and aborts
   requests while the scroll bar is dragged.
+- [`games-scope.ts`](../../web/src/panels/games-scope.ts) holds the only difference between the table of the shared
+  selection and that of a player. Everything else, selections and exports included, names a game by database and number.
 - `useEngine` waits 150 ms when positions change in quick succession, and shows earlier results of a position at once.
 - Select small parts of a store, so that a move does not render every window.

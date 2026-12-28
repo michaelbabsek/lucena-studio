@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
 import { useI18n } from "@/lib/i18n";
-import { useMe } from "@/lib/me";
 import { cn } from "@/lib/cn";
 import { Button } from "@/ui/button";
 import { Select } from "@/ui/field";
@@ -26,7 +25,6 @@ interface Props {
 
 export function TrainingOverview({ data, deck, threshold, running, why, onThreshold, onPractise, onSearch }: Props) {
   const { t, num } = useI18n();
-  const me = useMe();
   const today = todayOf(data);
   return (
     <div className="min-h-0 flex-1 overflow-auto">
@@ -63,7 +61,7 @@ export function TrainingOverview({ data, deck, threshold, running, why, onThresh
                 </label>
                 <p className="text-muted-foreground">
                   {data.searched >= data.games ? t("training.allSearched", { games: data.games }) : t("training.searched", { count: data.searched, games: data.games })}
-                  {deck === "mine" && me.length > 0 && ` ${t("training.playingAs", { names: me.join(" · ") })}`}
+                  {deck === "mine" && data.names.length > 0 && ` ${t("training.playingAs", { names: data.names.join(" · ") })}`}
                 </p>
                 {deck === "mine" && (
                   <Button disabled={running} onClick={onSearch}>

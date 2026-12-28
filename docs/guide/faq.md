@@ -6,12 +6,11 @@
 
 | System | Folder |
 | --- | --- |
-| macOS | `~/Library/Application Support/Lucena Trainer` |
-| Linux | `~/.local/share/lucena-trainer` (or `$XDG_DATA_HOME/lucena-trainer`) |
+| macOS | `~/Library/Application Support/Lucena Studio` |
+| Linux | `~/.local/share/lucena-studio` (or `$XDG_DATA_HOME/lucena-studio`) |
 
-Your games, folders, layouts, repertoire, training progress and settings are in the file `lucena.sqlite` there. The Mac
-app and the program in the browser use the same folder. To use another one, start the program with `--data DIR`, or set
-`LUCENA_DATA_DIR`.
+Your games, folders, layouts, repertoire, training progress and settings are in the file `lucena.sqlite` there. Games you
+fetched from accounts of other players are beside it in `online.sqlite`. To use another folder, start the program with `--data DIR`, or set `LUCENA_DATA_DIR`.
 
 The public databases are not part of it; they come with the program.
 
@@ -20,7 +19,7 @@ The public databases are not part of it; they come with the program.
 1. Quit the program.
 2. Copy the whole data folder.
 
-On the new computer, install Lucena Trainer ([docs/install.md](../install.md)), quit it, and put your copy in the place
+On the new computer, install Lucena Studio ([docs/install.md](../install.md)), quit it, and put your copy in the place
 of its data folder. A database written by a newer version does not open in an older one, so keep the program up to date.
 
 To take only the games to another chess program, use [Export all my games](games.md#export-everything).
@@ -38,18 +37,22 @@ when you ask for it:
   Opening one of its games fetches it from there.
 - **Get games from Lichess or Chess.com**: your browser asks the service directly and sends the user name and from when
   on games are wanted. As with every website, the service sees your IP address.
+- **Get games** for [another player](players-and-tournaments.md#games-from-lichess-or-chesscom): the same, with the user
+  name you typed.
 
 ## Common problems
 
-**macOS will not open the app.** This is expected the first time. See [The Mac app](../install.md#the-mac-app).
+**A player has fewer games than I expect.** Check the filters: with a time control chosen, games that state none are left
+out. Other spellings of the name are not included until you
+[connect them](players-and-tournaments.md#pin-players-and-connect-their-names).
 
-**"The server does not answer."** Is Lucena Trainer still running? The page continues by itself once it is back. Changes
-made meanwhile stay in the window and are saved then. In the Mac app, **Help → Show Log File** shows what happened.
+**"The server does not answer."** Is Lucena Studio still running? The page continues by itself once it is back. Changes
+made meanwhile stay in the window and are saved then. The terminal in which it was started shows what happened.
 
 **The program does not start: it cannot listen on the address.** Another program uses the port. Start with `--port N`.
 
-**An engine window says no engines are installed, or Maia is missing.** Without Nix or the app, engines and networks
-may not have been set up. See [What the scripts do](../install.md#what-the-scripts-do).
+**An engine window says no engines are installed, or Maia is missing.** Without Nix, engines and networks may not
+have been set up. See [What the scripts do](../install.md#what-the-scripts-do).
 
 **"Too many engines are running."** Stop or close another engine window, then choose **Restart engine**.
 
@@ -59,12 +62,11 @@ games, use **Save error list**. See [Import PGN files](games.md#import-pgn-files
 **Some games of an import are missing.** They may be duplicates of games in another folder. See
 [duplicates](games.md#import-pgn-files).
 
-**My games still show White and Black, or training finds nothing.** Set
-[your name](games.md#your-name-and-me-against-someone) exactly as the games spell it.
+**Training finds nothing in my games.** Under **Names and more games**, choose the name exactly as the games spell it.
 
 **Lichess or Chess.com does not answer.** Check the user name and your connection. If the service limits requests,
 wait a minute. You can also download your games as PGN there and import the file.
 
 **A detached window does not appear.** See [Windows of their own](workspace.md#windows-of-their-own).
 
-**An export does not show up.** In a browser, look in your downloads folder. The Mac app asks where to save it.
+**An export does not show up.** Look in the downloads folder of your browser.

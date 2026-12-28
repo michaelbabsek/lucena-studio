@@ -2,7 +2,6 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { cn } from "@/lib/cn";
 import { type Key, useI18n } from "@/lib/i18n";
 import { Button } from "@/ui/button";
-import { view } from "./dock";
 import { hintOf } from "./shortcuts";
 import { endTour, offerTour, tour } from "./tour-state";
 
@@ -58,7 +57,7 @@ function Hint({ step }: { step: number }) {
   const arrow = Math.min(Math.max(16, box.left + Math.min(box.width / 2, 200) - left), WIDTH - 24);
   return (
     <>
-      <div aria-hidden="true" className="pointer-events-none fixed z-[950] rounded-lg ring-2 ring-active ring-offset-2 ring-offset-wine transition-all duration-200" style={{ left: box.left, top: box.top, width: box.width, height: box.height }} />
+      <div aria-hidden="true" className="pointer-events-none fixed z-[950] rounded-lg ring-2 ring-active ring-offset-2 ring-offset-background transition-all duration-200" style={{ left: box.left, top: box.top, width: box.width, height: box.height }} />
       <div
         ref={card}
         role="dialog"
@@ -95,22 +94,12 @@ function Hint({ step }: { step: number }) {
   );
 }
 
-/** At most four hints about the frame. It starts by itself the first time the windows are shown. */
+/** A few hints about the frame. It starts by itself the first time. */
 export function Tour() {
   const step = tour.use((s) => s.step);
-  const page = view.use((s) => s.page);
-  const offered = useRef(false);
   useEffect(() => {
-    if (page !== "workspace") {
-      if (tour.get().step !== null) tour.set({ step: null });
-      return;
-    }
-    if (offered.current) return;
-    const timer = setTimeout(() => {
-      offered.current = true;
-      void offerTour();
-    }, 900);
+    const timer = setTimeout(() => void offerTour(), 900);
     return () => clearTimeout(timer);
-  }, [page]);
-  return step === null || page !== "workspace" ? null : <Hint step={step} />;
+  }, []);
+  return step === null ? null : <Hint step={step} />;
 }

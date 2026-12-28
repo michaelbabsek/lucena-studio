@@ -1,5 +1,5 @@
 // Imports run here, outside of the dialogs, so that they go on when a dialog is closed. `state.jobs` mirrors them.
-import { api, ApiError, type JobState } from "@/lib/api";
+import { api, ApiError, type JobState, type Target } from "@/lib/api";
 import { text } from "@/lib/i18n";
 import { type ImportJob, notify, refresh, state } from "@/lib/state";
 import { createStore } from "@/lib/store";
@@ -35,9 +35,9 @@ const PATIENCE = 30;
 
 let line: Promise<unknown> = Promise.resolve();
 /** Sends PGN to the server and follows it until it is stored. Imports run one after the other. */
-export function importPgn(collection: number, keepDuplicates: boolean, data: Blob | string, onState: (s: JobState) => void): Promise<JobState> {
+export function importPgn(collection: number, keepDuplicates: boolean, data: Blob | string, onState: (s: JobState) => void, target: Target = "mine"): Promise<JobState> {
   const run = async () => {
-    const { job } = await api.startImport(collection, keepDuplicates, data);
+    const { job } = await api.startImport(collection, keepDuplicates, data, target);
     for (let misses = 0, wait = 60; ; wait = Math.min(wait * 1.6, 350)) {
       await pause(wait);
       try {

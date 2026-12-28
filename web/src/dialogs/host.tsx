@@ -1,11 +1,13 @@
 import { state } from "@/lib/state";
 import AccountDialog from "./account";
+import BookDialog from "./book";
 import DatabaseDialog from "./database";
 import DeleteDatabaseDialog from "./deleteDatabase";
 import DeleteGamesDialog from "./deleteGames";
+import EditDialog from "./edit";
 import ImportDialog from "./import";
 import JobDialog from "./job";
-import MeDialog from "./me";
+import PlayDialog from "./play";
 import RenameDialog from "./rename";
 import SaveDialog from "./save";
 import SetupDialog from "./setup";
@@ -20,14 +22,18 @@ export function DialogHost() {
       return <ImportDialog files={dialog.files} />;
     case "account":
       return <AccountDialog />;
-    case "me":
-      return <MeDialog />;
     case "database":
       return <DatabaseDialog />;
+    case "book":
+      return <BookDialog />;
     case "setup":
       return <SetupDialog board={dialog.board} />;
+    case "play":
+      return <PlayDialog line={dialog.line} side={dialog.side} />;
     case "save":
       return <SaveDialog board={dialog.board} />;
+    case "edit":
+      return <EditDialog id={dialog.id} />;
     case "rename":
       return <RenameDialog id={dialog.id} name={dialog.name} />;
     case "deleteGames":

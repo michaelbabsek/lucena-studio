@@ -25,9 +25,9 @@ export function ResultBar({ results, className }: { results: Cell["results"]; cl
   const { t, percent } = useI18n();
   const games = results[0] + results[1] + results[2];
   const parts = [
-    { share: percent(results[0], games), fill: "var(--win)", ink: "#2a0a0e", name: t("common.white") },
-    { share: percent(results[1], games), fill: "var(--draw)", ink: "#2a0a0e", name: t("common.draw") },
-    { share: percent(results[2], games), fill: "var(--loss)", ink: "#f3ecdf", name: t("common.black") },
+    { share: percent(results[0], games), fill: "var(--win)", ink: "var(--ink)", name: t("common.white") },
+    { share: percent(results[1], games), fill: "var(--draw)", ink: "var(--ink)", name: t("common.draw") },
+    { share: percent(results[2], games), fill: "var(--loss)", ink: "var(--paper)", name: t("common.black") },
   ];
   const text = parts.map((p) => `${p.name} ${p.share} %`).join(", ");
   return (

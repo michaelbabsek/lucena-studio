@@ -6,13 +6,13 @@
 | ---- | ------- |
 | [Guide](guide/README.md) | everything the program does, with pictures; start here |
 | [Workspace](guide/workspace.md) | windows, tabs, layouts, boards, keyboard |
-| [Games](guide/games.md) | folders, import, your name, filters, export |
-| [Analysis](guide/analysis.md) | notation, Stockfish, Lc0, Maia, game report |
-| [Openings](guide/openings.md) | moves played, opening atlas, repertoire gaps |
+| [Games](guide/games.md) | folders, import, filters, export |
+| [Analysis](guide/analysis.md) | notation, Stockfish, Lc0, Maia, Game Review |
+| [Openings](guide/openings.md) | moves played, opening atlas, repertoire |
 | [Training](guide/training.md) | your own mistakes, playing against Maia, endgames |
-| [Players and tournaments](guide/players-and-tournaments.md) | profiles, comparison, preparation, tables |
+| [Players and tournaments](guide/players-and-tournaments.md) | games and moves of a player, tournament tables |
 | [Questions and problems](guide/faq.md) | data folder, backup, offline use, errors |
-| [Installation in detail](install.md) | Mac app, Nix, nix-darwin, Linux, scripts, failed downloads |
+| [Installation in detail](install.md) | Nix, Linux, scripts, failed downloads |
 | [Configuration](configuration.md) | options, variables, your own engines, data in the package |
 
 ## Develop it
@@ -27,7 +27,7 @@
 | [Web app](development/web.md) | state, boards, docking, translations, colours |
 | [Recipes](development/recipes.md) | add a window, a route, an engine, a migration, a data source |
 | [Testing](development/testing.md) | all checks and when to use them |
-| [Releasing](releasing.md) | version, disk image, signature, publishing |
+| [Releasing](releasing.md) | version, checks, licences, publishing |
 
 The rules for changes are in [AGENTS.md](../AGENTS.md), the way of working together in
 [CONTRIBUTING.md](../CONTRIBUTING.md), the security model in [SECURITY.md](../SECURITY.md), and sources and licences of

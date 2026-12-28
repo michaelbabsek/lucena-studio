@@ -37,7 +37,7 @@ to be wrong, correct the recipe.
 
 - "Show me how the opening explorer gets its numbers, from the click to the SQL."
 - "Add a window that lists my longest winning streaks. Plan it first."
-- "The game report is slow for games with 200 moves. Measure where the time goes, then suggest something."
+- "The Game Review is slow for games with 200 moves. Measure where the time goes, then suggest something."
 - "Take the pictures again and update the guide for what we changed today."
 
 For bigger changes ask for a plan first, let Claude work on a branch, and have a look at the picture it takes of the

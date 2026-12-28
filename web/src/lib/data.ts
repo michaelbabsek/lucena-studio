@@ -30,12 +30,19 @@ export function useRemote<T>(key: string | null, load: (signal: AbortSignal) => 
   return { data: result.data, error: result.error, loading: result.loading, reload: () => setRound((n) => n + 1) };
 }
 
+/** Reference databases never change; the user's own games and the fetched accounts do. */
+export const changes = (source: string | undefined) => source === "mine" || source === "online";
+/** A number for the key of `useRemote` that is new whenever games of this database changed. */
+export function useRevisionOf(source: string | undefined): number {
+  return state.use((s) => (changes(source) ? s.revision : 0));
+}
+
 /** These three reload by themselves when stored games change. */
 export function useSources(): Remote<Source[]> {
   return useRemote(`sources ${state.use((s) => s.revision)}`, api.sources);
 }
 export function useCollections(): Remote<Collection[]> {
-  return useRemote(`collections ${state.use((s) => s.revision)}`, api.collections);
+  return useRemote(`collections ${state.use((s) => s.revision)}`, () => api.collections());
 }
 let engines: Promise<EngineInfo[]> | undefined;
 export function useEngines(): Remote<EngineInfo[]> {

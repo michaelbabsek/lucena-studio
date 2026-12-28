@@ -1,4 +1,4 @@
-//! Evaluates whole games: many positions at a fixed depth, spread over several Stockfish processes.
+//! Evaluates whole games: many positions at a fixed depth or for a fixed time, spread over several Stockfish processes.
 //! Results are stored in the user's database, so the same position is never calculated twice.
 
 use std::{
@@ -14,7 +14,7 @@ use tokio::{sync::mpsc, task::JoinSet};
 use crate::{
     api::{App, Failure, bad, blocking},
     chess,
-    engine::{self, Definition, Kind},
+    engine::{self, Definition, Kind, Limit},
     store::{Store, StoreError},
 };
 
@@ -41,25 +41,47 @@ impl Evaluation {
 
 const TABLE: &str = "CREATE TABLE IF NOT EXISTS evaluation (
     hash INTEGER PRIMARY KEY, depth INTEGER NOT NULL, cp INTEGER, mate INTEGER, best INTEGER) STRICT";
+/// Results of the other engines, which judge the same position differently.
+const OTHERS: &str = "CREATE TABLE IF NOT EXISTS evaluation_by (
+    engine TEXT NOT NULL, hash INTEGER NOT NULL, depth INTEGER NOT NULL, cp INTEGER, mate INTEGER, best INTEGER,
+    PRIMARY KEY (engine, hash)) STRICT, WITHOUT ROWID";
+/// Results of searches by time. How deep they came depends on the computer, so depths do not say which is good enough.
+const TIMED: &str = "CREATE TABLE IF NOT EXISTS evaluation_timed (
+    engine TEXT NOT NULL, hash INTEGER NOT NULL, millis INTEGER NOT NULL, depth INTEGER NOT NULL, cp INTEGER, mate INTEGER,
+    best INTEGER, PRIMARY KEY (engine, hash)) STRICT, WITHOUT ROWID";
+/// Stockfish's name there.
+const STOCKFISH: &str = "stockfish";
 const WORKERS: usize = 6;
+/// Lc0 loads its network once per process and keeps a core busy for much longer. On a Mac the processes share one
+/// graphics processor, where more of them only get in each other's way.
+const HEAVY_WORKERS: usize = if cfg!(target_os = "macos") { 2 } else { 4 };
 
-fn known(conn: &Connection, key: i64, depth: u16) -> Result<Option<Evaluation>, StoreError> {
-    let row = conn
-        .prepare_cached("SELECT cp, mate, best, depth FROM evaluation WHERE hash = ? AND depth >= ?")?
-        .query_row(params![key, depth], |r| {
-            Ok(Evaluation {
-                cp: r.get(0)?,
-                mate: r.get(1)?,
-                best: r.get::<_, Option<u16>>(2)?.and_then(chess::decode).map(|m| m.to_string()),
-                depth: r.get(3)?,
-            })
+/// `other` is the id of an engine that is not Stockfish.
+fn known(conn: &Connection, other: Option<&str>, key: i64, limit: Limit) -> Result<Option<Evaluation>, StoreError> {
+    let read = |r: &rusqlite::Row| {
+        Ok(Evaluation {
+            cp: r.get(0)?,
+            mate: r.get(1)?,
+            best: r.get::<_, Option<u16>>(2)?.and_then(chess::decode).map(|m| m.to_string()),
+            depth: r.get(3)?,
         })
-        .optional()?;
-    Ok(row)
+    };
+    let row = match (limit, other) {
+        (Limit::Time(millis), other) => conn
+            .prepare_cached("SELECT cp, mate, best, depth FROM evaluation_timed WHERE engine = ? AND hash = ? AND millis >= ?")?
+            .query_row(params![other.unwrap_or(STOCKFISH), key, millis], read),
+        (Limit::Depth(depth), None) => conn
+            .prepare_cached("SELECT cp, mate, best, depth FROM evaluation WHERE hash = ? AND depth >= ?")?
+            .query_row(params![key, depth], read),
+        (Limit::Depth(depth), Some(engine)) => conn
+            .prepare_cached("SELECT cp, mate, best, depth FROM evaluation_by WHERE engine = ? AND hash = ? AND depth >= ?")?
+            .query_row(params![engine, key, depth], read),
+    };
+    Ok(row.optional()?)
 }
 
 /// Positions without a legal move or without mating material need no engine.
-fn finished(pos: &Chess) -> Option<Evaluation> {
+pub fn finished(pos: &Chess) -> Option<Evaluation> {
     let over = |cp, mate| Some(Evaluation { cp, mate, best: None, depth: 99 });
     match pos.outcome() {
         Outcome::Known(o) if o.winner().is_some() => over(None, Some(0)),
@@ -68,28 +90,30 @@ fn finished(pos: &Chess) -> Option<Evaluation> {
     }
 }
 
-type Row = (i64, Option<i32>, Option<i32>, Option<u16>);
+/// Position, depth, score, mate, best move.
+type Row = (i64, u16, Option<i32>, Option<i32>, Option<u16>);
 
 /// Results that are not in the database yet. A cancelled run still stores what it has calculated.
 struct Fresh {
     store: Store,
-    depth: u16,
+    other: Option<String>,
+    limit: Limit,
     rows: Vec<Row>,
 }
 
 impl Fresh {
     async fn save(mut self) -> Result<(), Failure> {
-        let (store, depth, rows) = (self.store.clone(), self.depth, std::mem::take(&mut self.rows));
-        blocking(move || save(&store, depth, &rows)).await
+        let (store, other, limit, rows) = (self.store.clone(), self.other.take(), self.limit, std::mem::take(&mut self.rows));
+        blocking(move || save(&store, other.as_deref(), limit, &rows)).await
     }
 }
 
 impl Drop for Fresh {
     fn drop(&mut self) {
-        let (store, depth, rows) = (self.store.clone(), self.depth, std::mem::take(&mut self.rows));
+        let (store, other, limit, rows) = (self.store.clone(), self.other.take(), self.limit, std::mem::take(&mut self.rows));
         if let (false, Ok(runtime)) = (rows.is_empty(), tokio::runtime::Handle::try_current()) {
             runtime.spawn_blocking(move || {
-                if let Err(e) = save(&store, depth, &rows) {
+                if let Err(e) = save(&store, other.as_deref(), limit, &rows) {
                     tracing::warn!(error = %e, "evaluations were not stored");
                 }
             });
@@ -97,11 +121,33 @@ impl Drop for Fresh {
     }
 }
 
-fn save(store: &Store, depth: u16, rows: &[Row]) -> Result<(), StoreError> {
+fn save(store: &Store, other: Option<&str>, limit: Limit, rows: &[Row]) -> Result<(), StoreError> {
     store.write(|conn| {
-        let mut insert =
-            conn.prepare_cached("INSERT OR REPLACE INTO evaluation (hash, depth, cp, mate, best) VALUES (?, ?, ?, ?, ?)")?;
-        for (key, cp, mate, best) in rows {
+        if let Limit::Time(millis) = limit {
+            let mut insert = conn.prepare_cached(
+                "INSERT OR REPLACE INTO evaluation_timed (engine, hash, millis, depth, cp, mate, best) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            )?;
+            for (key, depth, cp, mate, best) in rows {
+                insert.execute(params![other.unwrap_or(STOCKFISH), key, millis, depth, cp, mate, best])?;
+            }
+        } else if let Some(engine) = other {
+            let mut insert = conn.prepare_cached(
+                "INSERT OR REPLACE INTO evaluation_by (engine, hash, depth, cp, mate, best) VALUES (?, ?, ?, ?, ?, ?)",
+            )?;
+            for (key, depth, cp, mate, best) in rows {
+                insert.execute(params![engine, key, depth, cp, mate, best])?;
+            }
+        }
+        if other.is_some() {
+            return Ok(());
+        }
+        // What Stockfish found is of use to everything that asks for a depth, unless a deeper result is known.
+        let mut insert = conn.prepare_cached(
+            "INSERT INTO evaluation (hash, depth, cp, mate, best) VALUES (?, ?, ?, ?, ?) ON CONFLICT (hash) DO UPDATE
+             SET depth = excluded.depth, cp = excluded.cp, mate = excluded.mate, best = excluded.best
+             WHERE excluded.depth >= evaluation.depth",
+        )?;
+        for (key, depth, cp, mate, best) in rows {
             insert.execute(params![key, depth, cp, mate, best])?;
         }
         Ok(())
@@ -109,34 +155,59 @@ fn save(store: &Store, depth: u16, rows: &[Row]) -> Result<(), StoreError> {
 }
 
 /// What is already known about these positions, without starting an engine.
-pub async fn stored(app: &App, positions: Vec<Chess>, depth: u16) -> Result<Vec<Option<Evaluation>>, Failure> {
+pub async fn stored(
+    app: &App,
+    engine: Option<&str>,
+    positions: Vec<Chess>,
+    limit: Limit,
+) -> Result<Vec<Option<Evaluation>>, Failure> {
     let mine = app.inner.mine.clone();
+    let other = other(app, engine)?;
     blocking(move || {
-        mine.write(|conn| Ok(conn.execute_batch(TABLE)?))?;
+        mine.write(|conn| {
+            conn.execute_batch(TABLE)?;
+            conn.execute_batch(TIMED)?;
+            Ok(conn.execute_batch(OTHERS)?)
+        })?;
         mine.read(|conn| {
-            positions.iter().map(|p| finished(p).map_or_else(|| known(conn, chess::key(p), depth), |e| Ok(Some(e)))).collect()
+            positions
+                .iter()
+                .map(|p| finished(p).map_or_else(|| known(conn, other.as_deref(), chess::key(p), limit), |e| Ok(Some(e))))
+                .collect()
         })
     })
     .await
 }
 
-fn stockfish(app: &App) -> Result<Definition, Failure> {
-    let def = app.inner.engines.iter().find(|e| e.kind == Kind::Search && e.family == "stockfish");
-    def.cloned().ok_or_else(|| bad("this needs Stockfish, which is not installed"))
+/// The engine with this id, Stockfish without one.
+pub fn searcher(app: &App, engine: Option<&str>) -> Result<Definition, Failure> {
+    let mut list = app.inner.engines.iter().filter(|e| e.kind == Kind::Search);
+    match engine {
+        None => list.find(|e| e.family == "stockfish").ok_or_else(|| bad("this needs Stockfish, which is not installed")),
+        Some(id) => list.find(|e| e.id == id).ok_or_else(|| bad("this engine cannot evaluate positions")),
+    }
+    .cloned()
+}
+
+/// The id under which results are kept apart from those of Stockfish, which every other feature uses.
+fn other(app: &App, engine: Option<&str>) -> Result<Option<String>, Failure> {
+    let Some(id) = engine else { return Ok(None) };
+    let def = searcher(app, Some(id))?;
+    Ok((def.family != "stockfish").then_some(def.id))
 }
 
 /// Principal variation from one position as UCI moves. Empty when the game is over.
-pub async fn line(app: &App, fen: &str, depth: u16) -> Result<Vec<String>, Failure> {
+pub async fn line(app: &App, engine: Option<&str>, fen: &str, limit: Limit) -> Result<Vec<String>, Failure> {
     let pos = chess::parse_fen(fen).map_err(|e| bad(&e.to_string()))?;
     if finished(&pos).is_some() {
         return Ok(Vec::new());
     }
-    let def = stockfish(app)?;
+    let def = searcher(app, engine)?;
     let seat = app.inner.budget.seat().map_err(|e| bad(&e.to_string()))?;
     let work = Mutex::new(Some((0, pos)));
     let next = || work.lock().unwrap_or_else(PoisonError::into_inner).take();
     let (results, mut incoming) = mpsc::channel(1);
-    engine::evaluate(&def, seat, depth, next, results).await.map_err(|e| bad(&e.to_string()))?;
+    engine::evaluate(&def, seat, limit, next, results).await.map_err(|e| bad(&e.to_string()))?;
     Ok(incoming.recv().await.map(|(_, line)| line.pv).unwrap_or_default())
 }
 
@@ -146,10 +217,21 @@ pub async fn evaluate(
     app: &App,
     fens: Vec<String>,
     depth: u16,
+    progress: impl FnMut(usize, &Evaluation),
+) -> Result<Vec<Evaluation>, Failure> {
+    evaluate_with(app, None, fens, Limit::Depth(depth), progress).await
+}
+
+/// The same with a chosen engine.
+pub async fn evaluate_with(
+    app: &App,
+    engine: Option<&str>,
+    fens: Vec<String>,
+    limit: Limit,
     mut progress: impl FnMut(usize, &Evaluation),
 ) -> Result<Vec<Evaluation>, Failure> {
     let positions = fens.iter().map(|f| chess::parse_fen(f)).collect::<Result<Vec<_>, _>>().map_err(|e| bad(&e.to_string()))?;
-    let mut out = stored(app, positions.clone(), depth).await?;
+    let mut out = stored(app, engine, positions.clone(), limit).await?;
     for (i, e) in out.iter().enumerate() {
         if let Some(e) = e {
             progress(i, e);
@@ -162,10 +244,10 @@ pub async fn evaluate(
         same.entry(chess::key(&positions[i])).or_default().push(i);
     }
     if !same.is_empty() {
-        let def = stockfish(app)?;
+        let def = searcher(app, engine)?;
         let mut order: Vec<usize> = same.values().map(|v| v[0]).collect();
         order.sort_unstable_by(|a, b| b.cmp(a));
-        let workers = order.len().min(WORKERS);
+        let workers = order.len().min(if def.family == "lc0" { HEAVY_WORKERS } else { WORKERS });
         let queue = Arc::new(Mutex::new(order));
         let (results, mut incoming) = mpsc::channel(64);
         let mut tasks = JoinSet::new();
@@ -182,15 +264,16 @@ pub async fn evaluate(
                     let i = queue.lock().unwrap_or_else(PoisonError::into_inner).pop()?;
                     Some((i, positions[i].clone()))
                 };
-                engine::evaluate(&def, seat, depth, next, results).await
+                engine::evaluate(&def, seat, limit, next, results).await
             });
         }
         drop(results);
-        let mut fresh = Fresh { store: app.inner.mine.clone(), depth, rows: Vec::new() };
+        let mut fresh = Fresh { store: app.inner.mine.clone(), other: other(app, engine)?, limit, rows: Vec::new() };
         while let Some((i, line)) = incoming.recv().await {
             let key = chess::key(&positions[i]);
             let best = line.pv.first().and_then(|m| m.parse::<UciMove>().ok()).and_then(chess::encode);
-            fresh.rows.push((key, line.cp, line.mate, best));
+            let depth = if let Limit::Depth(depth) = limit { depth } else { line.depth };
+            fresh.rows.push((key, depth, line.cp, line.mate, best));
             let e = Evaluation { cp: line.cp, mate: line.mate, best: line.pv.first().cloned(), depth };
             for &same in &same[&key] {
                 progress(same, &e);
@@ -230,6 +313,33 @@ mod tests {
         assert_eq!(e(None, Some(0)).win_percent(false), 100.0);
         assert!(loss(&e(Some(0), None), &e(Some(-300), None), Color::White) > 20.0);
         assert_eq!(loss(&e(Some(0), None), &e(Some(-300), None), Color::Black), 0.0);
+    }
+
+    #[test]
+    fn engines_keep_their_own_results() {
+        let store = Store::open(&crate::store::temp_dir("analysis").join("db.sqlite")).unwrap();
+        store
+            .write(|c| {
+                c.execute_batch(TABLE)?;
+                c.execute_batch(TIMED)?;
+                Ok(c.execute_batch(OTHERS)?)
+            })
+            .unwrap();
+        save(&store, None, Limit::Depth(14), &[(7, 14, Some(30), None, None)]).unwrap();
+        save(&store, Some("lc0"), Limit::Depth(5), &[(7, 5, Some(-10), None, None)]).unwrap();
+        let cp = |other, depth| store.read(|c| known(c, other, 7, Limit::Depth(depth))).unwrap().and_then(|e| e.cp);
+        assert_eq!((cp(None, 14), cp(Some("lc0"), 5)), (Some(30), Some(-10)));
+        assert_eq!((cp(None, 18), cp(Some("lc0"), 6), cp(Some("other"), 1)), (None, None, None));
+
+        // A search by time counts for its time, and for its depth only where that is not less than what is known.
+        let timed = |other, millis| store.read(|c| known(c, other, 7, Limit::Time(millis))).unwrap().and_then(|e| e.cp);
+        assert_eq!(timed(None, 1), None);
+        save(&store, None, Limit::Time(1000), &[(7, 12, Some(50), None, None)]).unwrap();
+        assert_eq!((timed(None, 500), timed(None, 1000), timed(None, 2000), cp(None, 14)), (Some(50), Some(50), None, Some(30)));
+        save(&store, None, Limit::Time(5000), &[(7, 22, Some(40), None, None)]).unwrap();
+        assert_eq!((timed(None, 2000), cp(None, 18), timed(Some("lc0"), 1)), (Some(40), Some(40), None));
+        save(&store, Some("lc0"), Limit::Time(5000), &[(7, 9, Some(-20), None, None)]).unwrap();
+        assert_eq!((timed(Some("lc0"), 5000), cp(None, 22), cp(Some("lc0"), 5)), (Some(-20), Some(40), Some(-10)));
     }
 
     #[test]

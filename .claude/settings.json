@@ -18,7 +18,6 @@
       "Bash(nix run .#audit)",
       "Bash(nix run .#dev)",
       "Bash(nix run .#e2e *)",
-      "Bash(nix run .#mac-checks)",
       "Bash(nix run .#screenshots *)",
       "Bash(scripts/dev.sh)"
     ]

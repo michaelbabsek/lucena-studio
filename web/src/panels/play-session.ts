@@ -1,8 +1,11 @@
 // Running games, one per board, and what happens in them. Kept on the server, independent of windows and layouts.
+import { useEffect } from "react";
 import { api } from "@/lib/api";
-import { type Path, type Tree, emptyTree, fenAt, nodeAt, play, promote } from "@/lib/game";
+import { withClock } from "@/lib/clock";
+import { type Path, type Tree, emptyTree, fenAt, nodeAt, play, promote, updateNode } from "@/lib/game";
 import { type Board, boardOf, boards, state } from "@/lib/state";
 import { createStore } from "@/lib/store";
+import { modernise } from "@/lib/strength";
 import type { Endgame } from "./play-endgames";
 import { type Over, type Result, type Session, type Side, ending, flagged, goalReached, look, other, succeeded, turnOf, wins } from "./play-rules";
 
@@ -14,20 +17,41 @@ export interface Progress {
 }
 export type OwnEndgame = Omit<Endgame, "group"> & { name: string };
 
+/** An engine as it was chosen. */
+export interface Choice {
+  engine?: string;
+  /** The strength of Maia, also while another engine is chosen. */
+  elo?: number;
+}
+
+/** What was chosen last for a game: the opponent, and both sides of a game between two engines. */
+export interface Setup extends Choice {
+  white?: Choice;
+  black?: Choice;
+  color?: Side | "random";
+  time?: string;
+}
+
+export interface Line {
+  tree: Tree;
+  path: Path;
+}
+
 interface Store {
   loaded: boolean;
   games: Record<number, Session>;
   progress: Record<string, Progress>;
   own: OwnEndgame[];
+  setup: Setup;
 }
 
-export const matches = createStore<Store>({ loaded: false, games: {}, progress: {}, own: [] });
+export const matches = createStore<Store>({ loaded: false, games: {}, progress: {}, own: [], setup: {} });
 export const sessionOf = (board: number) => matches.get().games[board];
 
 let loading: Promise<void> | undefined;
 export function loadMatches(): Promise<void> {
-  return (loading ??= Promise.all([api.setting<Store["games"]>("play"), api.setting<Pick<Store, "progress" | "own">>("endgames")]).then(
-    ([games, school]) => matches.set((s) => ({ loaded: true, games: { ...games, ...s.games }, progress: school?.progress ?? {}, own: school?.own ?? [] })),
+  return (loading ??= Promise.all([api.setting<Store["games"]>("play"), api.setting<Pick<Store, "progress" | "own">>("endgames"), api.setting<Setup>("play-setup")]).then(
+    ([games, school, setup]) => matches.set((s) => ({ loaded: true, games: { ...modernise(games), ...s.games }, progress: school?.progress ?? {}, own: school?.own ?? [], setup: { ...setup, ...s.setup } })),
     (e: unknown) => {
       loading = undefined;
       throw e;
@@ -35,15 +59,37 @@ export function loadMatches(): Promise<void> {
   ));
 }
 
+/** Whose game goes on here: the user's own, or one between two engines. */
+function useRunning(board: number | undefined): "own" | "engines" | undefined {
+  useEffect(() => {
+    // The window of the game reports an error.
+    if (board !== undefined) loadMatches().catch(() => {});
+  }, [board]);
+  const session = matches.use((s) => (board === undefined ? undefined : s.games[board]));
+  return state.use((s) => {
+    const shown = board === undefined ? undefined : s.boards[board];
+    return session && !session.over && shown && look(session, shown).at !== "gone" ? (session.rival ? "engines" : "own") : undefined;
+  });
+}
+/** Whether the user plays here. Then no window may say how the game stands or what to play. */
+export const usePlaying = (board: number | undefined) => useRunning(board) === "own";
+/** Whether two engines play here. Then nobody else moves the pieces. */
+export const useWatching = (board: number | undefined) => useRunning(board) === "engines";
+
 const timers: Record<string, ReturnType<typeof setTimeout>> = {};
-function save(key: "play" | "endgames") {
+function save(key: "play" | "endgames" | "play-setup") {
   if (!matches.get().loaded) return;
   clearTimeout(timers[key]);
   timers[key] = setTimeout(() => {
-    const { games, progress, own } = matches.get();
+    const { games, progress, own, setup } = matches.get();
     // A lost connection is reported by the workspace, which saves at the same moments.
-    api.saveSetting(key, key === "play" ? games : { progress, own }).catch(() => {});
+    api.saveSetting(key, key === "play" ? games : key === "play-setup" ? setup : { progress, own }).catch(() => {});
   }, 400);
+}
+
+export function saveSetup(change: Setup) {
+  matches.set((s) => ({ setup: { ...s.setup, ...change } }));
+  save("play-setup");
 }
 
 function change(board: number, update: Partial<Session>) {
@@ -68,8 +114,8 @@ export function drop(board: number) {
 const setBoard = (id: number, update: Partial<Board>) => state.set((s) => ({ boards: { ...s.boards, [id]: { ...boardOf(id), ...update } } }));
 
 /** Only the moves that lead to `path`, without the rest of the game they come from. */
-export function onlyLine(tree: Tree, path: Path): { tree: Tree; path: Path } {
-  let line: { tree: Tree; path: Path } = { tree: emptyTree(tree.start), path: [] };
+export function onlyLine(tree: Tree, path: Path): Line {
+  let line: Line = { tree: emptyTree(tree.start), path: [] };
   path.forEach((_, i) => {
     const uci = nodeAt(tree, path.slice(0, i + 1))?.uci;
     line = (uci && play(line.tree, line.path, uci)) || line;
@@ -77,8 +123,8 @@ export function onlyLine(tree: Tree, path: Path): { tree: Tree; path: Path } {
   return line;
 }
 
-export interface Start extends Pick<Session, "kind" | "side" | "engine" | "depth" | "elo" | "clock" | "endgame" | "goal" | "headers"> {
-  line: { tree: Tree; path: Path };
+export interface Start extends Pick<Session, "kind" | "side" | "engine" | "elo" | "rival" | "clock" | "endgame" | "goal" | "headers"> {
+  line: Line;
 }
 
 /** Whether starting here would overwrite something the user has not saved. */
@@ -89,7 +135,10 @@ export function occupied(board: number): boolean {
   return !(session?.kind === "endgame" && look(session, b).at !== "gone");
 }
 
-export function begin(board: number, { line, ...rest }: Start) {
+export function begin(board: number, { line, ...start }: Start) {
+  const { clock } = start;
+  const control = clock && { TimeControl: `${clock.white / 1000}+${clock.increment / 1000}` };
+  const rest = { ...start, headers: { ...start.headers, ...control } };
   const moves = line.path.map((_, i) => nodeAt(line.tree, line.path.slice(0, i + 1))?.uci ?? "");
   const tree = { ...line.tree, headers: { ...rest.headers, Result: "*" } };
   boards.load(board, tree, { path: line.path, flipped: rest.side === "black" });
@@ -130,8 +179,12 @@ export function finish(board: number, over: Over) {
 function advance(board: number, session: Session, moves: string[], path: Path, extra: Partial<Session> = {}) {
   const { tree } = boardOf(board);
   const fen = fenAt(tree, path);
-  const clock = charge(board, session, other(turnOf(fen)));
-  change(board, { ...extra, moves, clock });
+  const side = other(turnOf(fen));
+  const clock = charge(board, session, side);
+  const times = clock && [...moves.slice(0, -1).map((_, i) => session.times?.[i] ?? null), clock[side]];
+  change(board, { ...extra, moves, clock, times });
+  // The time belongs to the move, so that it can be seen later and is saved with the game.
+  if (clock) setBoard(board, { tree: updateNode(tree, path, { commands: withClock(nodeAt(tree, path)?.commands, clock[side]) }) });
   const over = ending(tree, path) ?? goalReached({ ...session, ...extra, moves }, fen);
   if (over) finish(board, over);
 }
@@ -158,6 +211,15 @@ export function reply(board: number, fen: string, uci: string): boolean {
   if (!session || session.over || session.slip) return false;
   const now = boardOf(board);
   const view = look(session, now);
+  if (session.rival) {
+    // The engines go on while the user looks at earlier moves.
+    if (view.at === "gone" || fenAt(now.tree, view.tip) !== fen) return false;
+    const next = play(now.tree, view.tip, uci);
+    if (!next) return false;
+    setBoard(board, { tree: next.tree, path: view.at === "tip" ? next.path : now.path, dirty: true });
+    advance(board, session, [...session.moves, nodeAt(next.tree, next.path)?.uci ?? uci], next.path);
+    return true;
+  }
   if (view.at !== "tip" || fenAt(now.tree, view.tip) !== fen || turnOf(fen) === session.side) return false;
   if (!boards.play(board, uci)) return false;
   const { tree, path } = boardOf(board);
@@ -216,7 +278,11 @@ export function restore(from: number, board: number) {
     matches.set((s) => ({ games: { ...s.games, [board]: session } }));
   }
   let line: { tree: Tree; path: Path } = { tree: emptyTree(session.start), path: [] };
-  for (const uci of session.moves) line = play(line.tree, line.path, uci) ?? line;
+  session.moves.forEach((uci, i) => {
+    line = play(line.tree, line.path, uci) ?? line;
+    const left = session.times?.[i];
+    if (typeof left === "number") line = { ...line, tree: updateNode(line.tree, line.path, { commands: withClock(undefined, left) }) };
+  });
   boards.load(board, { ...line.tree, headers: { ...session.headers, Result: session.over?.result ?? "*" } }, { path: line.path, flipped: session.side === "black" });
   setBoard(board, { dirty: line.path.length > 0 });
 }
@@ -231,6 +297,9 @@ const started = new Map<number, number>();
 
 const ticking = (s: Session) => !!s.clock && !s.over && s.moves.length > s.from;
 const mover = (s: Session): Side => ((s.moves.length % 2 === 0) === (turnOf(s.start) === "white") ? "white" : "black");
+
+/** The side whose clock runs. */
+export const onClock = (s: Session): Side | undefined => (ticking(s) ? mover(s) : undefined);
 
 function charge(board: number, session: Session, side: Side): Session["clock"] {
   const { clock } = session;

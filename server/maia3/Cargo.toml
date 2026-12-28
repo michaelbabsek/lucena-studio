@@ -7,7 +7,10 @@ publish = false
 description = "Runs the Maia-3 networks as a UCI engine"
 
 [dependencies]
+bytemuck = "=1.25.2"
+pollster = "=1.0.2"
 shakmaty.workspace = true
+wgpu = { version = "=31.0.1", default-features = false, features = ["std", "metal", "vulkan", "wgsl"] }
 
 [dev-dependencies]
 serde.workspace = true

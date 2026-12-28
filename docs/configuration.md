@@ -10,7 +10,6 @@ Nothing here is needed for normal use. Options go after `--`: `nix run . -- --po
 | `--port N`   | Port on 127.0.0.1 (default 7327; `0` picks a free one)                              |
 | `--data DIR` | Folder for your games and settings                                                  |
 | `--open`     | Open the app in the default browser, also one that already runs with this folder    |
-| `--desktop`  | For the Mac app: stop when standard input closes, share a program that already runs |
 
 ## Environment variables
 
@@ -29,13 +28,15 @@ Those for development are in [development/setup.md](development/setup.md#variabl
 
 | System | Folder                                                          |
 | ------ | --------------------------------------------------------------- |
-| macOS  | `~/Library/Application Support/Lucena Trainer`                  |
-| Linux  | `$XDG_DATA_HOME/lucena-trainer` (`~/.local/share/lucena-trainer`) |
+| macOS  | `~/Library/Application Support/Lucena Studio`                   |
+| Linux  | `$XDG_DATA_HOME/lucena-studio` (`~/.local/share/lucena-studio`) |
 
-The Mac app and the program in the browser use the same folder. If one of them runs already, the Mac app shows that
-one. `--data DIR` or the variable `LUCENA_DATA_DIR` choose another folder. Your games, settings and layouts are in
-`lucena.sqlite`. To back up, stop the program and copy the folder. A new database starts with an empty folder "My games"
+`--data DIR` or the variable `LUCENA_DATA_DIR` choose another folder. Your games, settings and layouts are in
+`lucena.sqlite`, the fetched games of other players in `online.sqlite`. To back up, stop the program and copy the folder. A new database starts with an empty folder "My games"
 and a few annotated classics, which do not count as your own games.
+
+Up to version 0.2 the program was called Lucena Trainer, and so was its folder. The first start under the new name
+renames the folder, with everything in it. If the old program is still running, that waits until a later start.
 
 ## Your own engines
 
@@ -44,16 +45,13 @@ and a few annotated classics, which do not count as your own games.
 ```json
 [
   { "id": "stockfish", "name": "Stockfish", "family": "stockfish", "kind": "search", "command": "/path/to/stockfish" },
-  { "id": "maia-1500", "name": "Maia 1500", "family": "maia", "kind": "policy", "rating": 1500,
-    "command": "/path/to/lc0", "args": ["--weights={dir}/maia-1500.pb.gz", "--verbose-move-stats=true"] },
   { "id": "maia3-5m", "name": "Maia 3 5M", "family": "maia", "kind": "policy", "elo": [600, 2600],
     "command": "/path/to/maia3-uci", "args": ["{dir}/maia3-5m.pt"] }
 ]
 ```
 
-`kind` is `search` for normal analysis or `policy` for move prediction. Optional fields are `rating` (the fixed
-strength of a network), `elo` (lowest and highest strength, set with the UCI option `Elo`), `args` and `options` (UCI
-options as strings). Functions that evaluate whole games need a search engine of the family
+`kind` is `search` for normal analysis or `policy` for move prediction. A network of the kind `policy` needs `elo`
+(lowest and highest strength, set with the UCI option `Elo`). Optional are `args` and `options` (UCI options as strings). Functions that evaluate whole games need a search engine of the family
 `stockfish`. Engines are programs that run with your rights, so only list ones you trust.
 
 ```sh
@@ -71,7 +69,6 @@ read-only reference databases are built from them.
 | Lc0 network T1-256x10                                    | 37 MB    |
 | Rated Lichess games, January 2013                        | 18 MB    |
 | Maia 3 networks 79M, 23M and 5M                         | 428 MB   |
-| Maia 1 networks, 1100 to 1900                            | 12 MB    |
 | Opening names and the Inter Tight font                   | small    |
 
 The two databases take about 250 MB on disk. "Broadcasts 2026" holds games in which both players are rated 2000

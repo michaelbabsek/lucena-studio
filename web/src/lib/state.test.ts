@@ -18,6 +18,15 @@ it("keeps boards independent and tracks unsaved changes", () => {
   expect(nodeAt(boardOf(1).tree, [0, 0])?.nags).toEqual([1]);
 });
 
+it("takes over new headers of a stored game and keeps moves that are not saved", () => {
+  boards.saved(5, 70, { White: "A" });
+  boards.play(5, "e2e4");
+  boards.saved(6, 71, { White: "B" });
+  boards.described(70, { White: "C" });
+  expect(boardOf(5)).toMatchObject({ dirty: true, tree: { headers: { White: "C" }, children: [{ uci: "e2e4" }] } });
+  expect(boardOf(6).tree.headers.White).toBe("B");
+});
+
 it("steps stay inside the game", () => {
   boards.step(2, "next");
   expect(boardOf(2).path).toEqual([0]);

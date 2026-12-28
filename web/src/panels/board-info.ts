@@ -3,6 +3,7 @@ import { type RefObject, useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
 import { parseSan } from "chessops/san";
 import { makeUci } from "chessops/util";
+import { whiteShare } from "@/lib/engine";
 import { type MoveNode, type Path, type Tree, nodesAlong, position } from "@/lib/game";
 import type { Hint } from "@/lib/state";
 import { useOwnerWindow } from "@/ui/chessboard";
@@ -64,8 +65,21 @@ const PRIORITY = ["stockfish", "lc0"];
 
 /** The evaluation to show: the strongest engine that has looked at this position. */
 export function bestHint(hints: Hint[], fen: string): Hint | undefined {
-  const rank = (h: Hint) => (PRIORITY.includes(h.family) ? PRIORITY.indexOf(h.family) : PRIORITY.length);
+  const rank = (h: Hint) => (PRIORITY.includes(h.family) ? PRIORITY.indexOf(h.family) : PRIORITY.length) + (h.quiet ? 10 : 0);
   return hints.filter((h) => h.fen === fen && (h.cp !== null || h.mate !== null)).sort((a, b) => rank(a) - rank(b))[0];
+}
+
+/** What the bar beside the board shows: the share for White and a short number, as there is little room. */
+export function gauge(hint: Hint | undefined, info: { over: boolean; check: boolean; turn: "white" | "black" }): { share: number; text: string } | null {
+  if (info.over) {
+    if (!info.check) return { share: 50, text: "½" };
+    return info.turn === "white" ? { share: 0, text: "0–1" } : { share: 100, text: "1–0" };
+  }
+  if (!hint) return null;
+  const share = whiteShare(hint.cp, hint.mate);
+  if (hint.mate !== null) return { share, text: `#${Math.abs(hint.mate)}` };
+  const pawns = Math.abs(hint.cp ?? 0) / 100;
+  return { share, text: pawns < 9.95 ? pawns.toFixed(1) : String(Math.round(pawns)) };
 }
 
 type Opening = Awaited<ReturnType<typeof api.opening>>;
@@ -121,7 +135,7 @@ export function useSize(ref: RefObject<HTMLElement | null>) {
   return size;
 }
 
-export const BAR = 10;
+export const BAR = 24;
 export const GAP = 6;
 export const PAD = 10;
 const ROW = 26;

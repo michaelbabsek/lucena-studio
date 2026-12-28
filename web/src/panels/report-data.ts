@@ -35,9 +35,9 @@ const EMPTY: ReadonlyMap<string, Evaluation> = new Map();
 
 /**
  * Evaluations of the whole main line. Stored ones appear at once, `run` calculates the others.
- * They are remembered by position, so that a longer or changed game keeps what is still true.
+ * `time` is what the engine gets for each position, in milliseconds. Results are remembered by position, so that a longer or changed game keeps what is still true.
  */
-export function useReport({ moves, game, key }: Mainline, start: string, depth: number) {
+export function useReport({ moves, game, key }: Mainline, start: string, time: number, engine: string | undefined) {
   const [known, setKnown] = useState(EMPTY);
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -53,13 +53,13 @@ export function useReport({ moves, game, key }: Mainline, start: string, depth: 
     setRunning(false);
   }, []);
 
-  useEffect(() => setKnown(EMPTY), [depth]);
+  useEffect(() => setKnown(EMPTY), [time, engine]);
   useEffect(() => {
     const work = latest.current;
     setError(null);
     if (!work.game.moves.length) return;
     const abort = new AbortController();
-    load<(Evaluation | null)[]>("stored", abort.signal, { ...work.game, depth }).then(
+    load<(Evaluation | null)[]>("stored", abort.signal, { ...work.game, time, engine }).then(
       (list) => setKnown((old) => new Map([...old, ...list.flatMap((e, i) => (e ? [[work.fens[i] as string, e] as const] : []))])),
       // Without stored results the report simply starts empty.
       () => undefined,
@@ -68,7 +68,7 @@ export function useReport({ moves, game, key }: Mainline, start: string, depth: 
       abort.abort();
       stop();
     };
-  }, [key, depth, stop]);
+  }, [key, time, engine, stop]);
 
   const run = () => {
     stop();
@@ -78,7 +78,7 @@ export function useReport({ moves, game, key }: Mainline, start: string, depth: 
     const { protocol, host } = window.location;
     const ws = new WebSocket(`${protocol === "https:" ? "wss" : "ws"}://${host}/api/report/session`);
     socket.current = ws;
-    ws.onopen = () => ws.send(JSON.stringify({ ...work.game, depth }));
+    ws.onopen = () => ws.send(JSON.stringify({ ...work.game, time, engine }));
     ws.onmessage = (message) => {
       if (socket.current !== ws) return;
       const event = JSON.parse(String(message.data)) as Event;
@@ -104,18 +104,18 @@ export function useBook({ game, key }: Mainline, source: string | undefined): Re
 }
 
 const lines = new Map<string, string[]>();
-const line = async (fen: string, depth: number, signal: AbortSignal) => {
-  const key = `${depth} ${fen}`;
-  const found = lines.get(key) ?? (await load<string[]>(`line?${new URLSearchParams({ fen, depth: String(depth) })}`, signal));
+const line = async (fen: string, time: number, engine: string | undefined, signal: AbortSignal) => {
+  const key = `${engine ?? ""} ${time} ${fen}`;
+  const found = lines.get(key) ?? (await load<string[]>(`line?${new URLSearchParams({ fen, time: String(time), ...(engine && { engine }) })}`, signal));
   lines.set(key, found);
   return found;
 };
 
 /** How a mistake gets punished, and how the better move would have gone on. */
-export function useLines(before: string, move: MoveNode, best: string | null, depth: number) {
+export function useLines(before: string, move: MoveNode, best: string | null, time: number, engine: string | undefined) {
   const better = best ? play(emptyTree(before), [], best)?.tree.children[0] : undefined;
-  return useRemote(`${depth} ${before} ${move.uci}`, async (signal) => {
-    const [refutation, rest] = await Promise.all([line(move.fen, depth, signal), better ? line(better.fen, depth, signal) : []]);
+  return useRemote(`${engine ?? ""} ${time} ${before} ${move.uci}`, async (signal) => {
+    const [refutation, rest] = await Promise.all([line(move.fen, time, engine, signal), better ? line(better.fen, time, engine, signal) : []]);
     return { refutation: refutation.slice(0, 6), better: better ? [better.uci, ...rest].slice(0, 8) : [] };
   });
 }

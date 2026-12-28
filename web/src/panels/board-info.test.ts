@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { START_FEN, emptyTree, play, updateNode } from "@/lib/game";
 import { diagramSvg } from "./board-diagram";
-import { bestHint, boardLayout, material, typedMove } from "./board-info";
+import { bestHint, boardLayout, gauge, material, typedMove } from "./board-info";
 
 it("counts captured pieces and does not take a promotion for a capture", () => {
   expect(material(START_FEN, START_FEN)).toEqual({ white: { taken: "", lead: 0 }, black: { taken: "", lead: 0 } });
@@ -30,14 +30,25 @@ it("prefers Stockfish and ignores hints for other positions", () => {
   const hint = (family: string, fen: string, cp: number | null) => ({ family, fen, cp, mate: null, uci: "e2e4" });
   expect(bestHint([hint("maia", "a", null), hint("lc0", "a", 10), hint("stockfish", "a", 20)], "a")?.family).toBe("stockfish");
   expect(bestHint([hint("maia", "a", null), hint("stockfish", "b", 20)], "a")).toBeUndefined();
+  // A result from the report only fills a gap.
+  expect(bestHint([{ ...hint("stockfish", "a", 20), quiet: true }, hint("lc0", "a", 10)], "a")?.family).toBe("lc0");
+});
+
+it("writes a short number into the bar", () => {
+  const on = { over: false, check: false, turn: "white" } as const;
+  const text = (cp: number | null, mate: number | null = null) => gauge({ fen: "", uci: "", family: "stockfish", cp, mate }, on)?.text;
+  expect([text(0), text(-134), text(996), text(1240), text(null, -3)]).toEqual(["0.0", "1.3", "10", "12", "#3"]);
+  expect(gauge(undefined, on)).toBeNull();
+  expect(gauge(undefined, { over: true, check: true, turn: "white" })).toEqual({ share: 0, text: "0–1" });
+  expect(gauge(undefined, { over: true, check: false, turn: "white" })).toEqual({ share: 50, text: "½" });
 });
 
 it("puts the details beside the board only where that makes the board larger", () => {
-  expect(boardLayout(480, 560)).toEqual({ side: false, size: 440 });
-  expect(boardLayout(487, 406)).toEqual({ side: true, size: 320 });
+  expect(boardLayout(494, 560)).toEqual({ side: false, size: 440 });
+  expect(boardLayout(501, 406)).toEqual({ side: true, size: 320 });
   // Same size either way: the names stay above and below.
-  expect(boardLayout(470, 400).side).toBe(false);
-  expect(boardLayout(300, 700)).toEqual({ side: false, size: 264 });
+  expect(boardLayout(484, 400).side).toBe(false);
+  expect(boardLayout(314, 700)).toEqual({ side: false, size: 264 });
 });
 
 it("draws a complete picture without outside references", () => {

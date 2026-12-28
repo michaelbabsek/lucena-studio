@@ -3,7 +3,7 @@ import { useState } from "react";
 import { download, fail } from "@/lib/actions";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
-import { useRemote } from "@/lib/data";
+import { changes, useRemote } from "@/lib/data";
 import { useI18n } from "@/lib/i18n";
 import { state } from "@/lib/state";
 import { Button } from "@/ui/button";
@@ -33,7 +33,7 @@ export function EventDetail({ source, event, tab, onTab, onOpen, onBack }: Props
   const games = useGames();
   const [ref, width] = useWidth();
   const revision = state.use((s) => s.revision);
-  const { data: loaded, error, reload } = useRemote(`event ${source} ${event} ${source === "mine" ? revision : ""}`, (signal) => loadEvent(source, event, signal));
+  const { data: loaded, error, reload } = useRemote(`event ${source} ${event} ${changes(source) ? revision : ""}`, (signal) => loadEvent(source, event, signal));
   // While the next tournament loads, `loaded` is still the previous one.
   const detail = loaded?.summary.key === event ? loaded : undefined;
   const [round, setRound] = useState({ event: "", index: 0 });

@@ -5,6 +5,7 @@ import { type Line, formatScore, whiteShare } from "@/lib/engine";
 import { describeLine } from "@/lib/game";
 import { useI18n } from "@/lib/i18n";
 import { San } from "@/ui/san";
+import { ScoreChip } from "@/ui/score";
 import { curve } from "./engine-logic";
 
 /** Marks an element that stands for a sequence of moves: pointing at it shows the board, clicking plays it. */
@@ -50,15 +51,14 @@ export const LineRow = memo(
       );
     const share = Math.round(whiteShare(line.cp, line.mate));
     return (
-      <li data-row className={cn("group flex shrink-0 gap-2.5 border-b border-border px-2.5 hover:bg-muted/60", open ? "h-19 py-2" : "h-9 items-center")}>
-        <span
-          className="w-13 shrink-0 text-right font-semibold"
+      <li data-row className={cn("group flex shrink-0 gap-2.5 border-b border-border px-2.5 hover:bg-muted/60", open ? "h-19 items-start py-2" : "h-9 items-center")}>
+        <ScoreChip
+          value={line}
+          className="w-13 shrink-0"
           title={line.mate !== null ? t(line.mate > 0 ? "engine.whiteMatesIn" : "engine.blackMatesIn", { count: Math.abs(line.mate) }) : t("engine.expected", { percent: share })}
-        >
-          {formatScore(line)}
-        </span>
+        />
         <span
-          className={cn("min-w-0 flex-1", open ? "overflow-y-auto" : "overflow-hidden whitespace-nowrap [mask-image:linear-gradient(to_right,#000_calc(100%-20px),transparent)]")}
+          className={cn("min-w-0 flex-1", open ? "max-h-full overflow-y-auto" : "overflow-hidden whitespace-nowrap [mask-image:linear-gradient(to_right,#000_calc(100%-20px),transparent)]")}
           onBlur={(e) => {
             e.currentTarget.scrollLeft = 0;
           }}

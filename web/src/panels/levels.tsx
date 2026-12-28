@@ -12,6 +12,7 @@ import { Button } from "@/ui/button";
 import { Chip } from "@/ui/chip";
 import { Select } from "@/ui/field";
 import { San } from "@/ui/san";
+import { ScoreChip } from "@/ui/score";
 import { COLOURS, LevelsChart, type Row } from "./levels-chart";
 import { type Chances, type Judged, type Verdict, markOf, ranges, scale, shownMoves, typicalMistakes, useChances, useHumanity } from "./levels-data";
 import { HumanCurve } from "./levels-human";
@@ -23,7 +24,7 @@ import type { PanelProps } from "./types";
 const SETTING = "level";
 /** Which network answers. */
 const NETWORK = "levels-network";
-/** Distance of the levels of an adjustable network, as in server/src/level.rs. */
+/** Distance of the levels, as in server/src/level.rs. */
 const STEP = 200;
 
 /** The best move of a Stockfish window on this board, which usually searches deeper than the server's check. */
@@ -46,7 +47,7 @@ export default function LevelsPanel({ params, update }: PanelProps) {
   const human = useHumanity(ready ? model?.id : undefined, board.tree, board.path);
   const hint = useBestHint(number, fen);
 
-  const ratings = !model ? [] : model.fixed ? model.fixed.map((e) => e.rating ?? 0) : Array.from({ length: Math.floor((model.max - model.min) / STEP) + 1 }, (_, i) => model.min + i * STEP);
+  const ratings = !model ? [] : Array.from({ length: Math.floor((model.max - model.min) / STEP) + 1 }, (_, i) => model.min + i * STEP);
   const wanted = Number(params.options?.level ?? saved.data ?? DEFAULT_ELO);
   const own = ratings.reduce((best, r, i) => (Math.abs(r - wanted) < Math.abs((ratings[best] ?? 0) - wanted) ? i : best), 0);
   const table = params.options?.view === "table";
@@ -139,6 +140,9 @@ export default function LevelsPanel({ params, update }: PanelProps) {
 
 const scoreText = (score: Judged | undefined) => (score ? (score.mate === 0 ? "#" : formatScore(score)) : "");
 
+/** Moves that Stockfish has not looked at yet have none. */
+const Judgement = ({ of }: { of: Judged | undefined }) => (of ? <ScoreChip value={of} /> : <span />);
+
 function Position({ chances, verdict, error, best, played, own, table, onRetry, onOwn, onPlay }: {
   chances: Chances;
   verdict: Verdict | undefined;
@@ -222,7 +226,7 @@ function Position({ chances, verdict, error, best, played, own, table, onRetry, 
                     onPointerLeave={() => setFocus(null)}
                     onFocus={() => setFocus(r.uci)}
                     onBlur={() => setFocus(null)}
-                    className="-mx-1 grid h-6 w-[calc(100%+8px)] cursor-pointer grid-cols-[62px_minmax(0,1fr)_38px_44px] items-center gap-1.5 rounded-[5px] px-1 text-left outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+                    className="-mx-1 grid h-6 w-[calc(100%+8px)] cursor-pointer grid-cols-[62px_minmax(0,1fr)_38px_50px] items-center gap-1.5 rounded-[5px] px-1 text-left outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     <span className={cn("flex items-center truncate", r.role !== "other" && "font-semibold")}>
                       <San san={r.san} />
@@ -236,12 +240,12 @@ function Position({ chances, verdict, error, best, played, own, table, onRetry, 
                       />
                     </span>
                     <span className="text-right font-semibold">{percent(r.percent[shown] ?? 0)}</span>
-                    <span className="text-right text-muted-foreground">{r.score}</span>
+                    <Judgement of={judged.get(r.uci)} />
                   </button>
                 </li>
               ))}
               {rest >= 1 && (
-                <li className="grid h-6 grid-cols-[62px_minmax(0,1fr)_38px_44px] items-center gap-1.5 text-muted-foreground">
+                <li className="grid h-6 grid-cols-[62px_minmax(0,1fr)_38px_50px] items-center gap-1.5 text-muted-foreground">
                   <span className="col-span-2">{t("levels.rest")}</span>
                   <span className="text-right">{percent(rest)}</span>
                 </li>
@@ -290,7 +294,7 @@ function Position({ chances, verdict, error, best, played, own, table, onRetry, 
                       {m.at.length > 1 && <span className="hidden @md:inline"> · {t("levels.typicalFor", { levels: ranges(levels, m.at) })}</span>}
                     </span>
                     <span className="ml-auto hidden text-muted-foreground @sm:inline" title={t("levels.cost")}>
-                      {scoreText(judged.get(best ?? ""))} → {scoreText(judged.get(m.move.uci))}
+                      <Judgement of={judged.get(best ?? "")} /> → <Judgement of={judged.get(m.move.uci)} />
                     </span>
                   </button>
                 </li>

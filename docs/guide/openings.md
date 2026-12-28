@@ -2,15 +2,19 @@
 
 [Contents](README.md)
 
-The **Openings** layout puts a board beside what was played, the opening atlas and your repertoire gaps.
+The **Openings** layout has what you need: the board, your **Repertoire**, **Moves played** by masters, Maia, and the
+pitfalls of your repertoire. **Opening atlas**, **Moves by level** and **Notation** are tabs behind them.
 
-![The Openings layout in dark mode](../images/openings-dark.png)
+![An opening in the Openings layout, in dark mode](../images/openings-dark.png)
 
 ## What is played here
 
 To learn a position, play the moves on the board and read [Moves played](analysis.md#moves-played). Compare your own
 games with a public database to see where you differ. To see which moves people of your strength choose, use
 [Moves by level](analysis.md#moves-by-level).
+
+To see what one player chooses,
+[look the player up](players-and-tournaments.md#step-through-the-games-move-by-move).
 
 To jump straight to an opening, search its name with ⌘K (Ctrl+K).
 
@@ -35,38 +39,54 @@ Choose the games at the top: **My games** or a public database. Then choose what
 Keys, once the picture has the focus: arrows move, Enter zooms in, Esc or Backspace zooms out, Space plays the moves on
 the board.
 
-## Repertoire gaps
+## Your repertoire
 
-To find the common replies you have no answer to, open **Repertoire gaps**. It builds a tree from your games of one
-colour and compares it with a public database.
+A repertoire is a PGN: a tree of the lines you want to play with one colour. You can have several. The **Repertoire**
+window shows the selected one. The **Openings** layout has it; in **Analyse** it is a tab next to the notation. The
+[training](training.md#your-repertoire) asks for its moves.
 
-1. Choose **White** or **Black**, and whose games to analyse. For your own games, pick
-   [your name](games.md#your-name-and-me-against-someone).
-2. Choose the database to compare with and how deep to look: 6, 8, 10, 12 or 15 moves.
+![The Repertoire window beside the board, with a new line to add](../images/book.png)
 
-**Coverage** says how often you have a fixed answer when it is your move, in total and per main variation. An answer is
-fixed if you have set it, or if you have played it regularly: in at least half of the games from three games on, or in
-at least eight games. Positions that come up often count more.
+### Set one up
 
-The list is sorted by importance. "1 in 20" means the position arises in about one of 20 games.
+Choose the plus sign beside **Repertoires** in [My collection](games.md#files) or at the top of the window, then where the
+moves come from:
 
-| Kind of gap | Meaning |
+- **PGN file**: one or more files. All games or chapters become one tree.
+- **Folder in My games**: games you have already imported. Take this way for files with German piece letters.
+- **Start empty**.
+
+Give it a name and say which colour you play. Games that do not begin in the starting position are left out.
+
+### Work on it at the analysis board
+
+- Click a move in the repertoire to jump there. The board, the engines and **Moves played** follow.
+- The board shows the whole repertoire, so the arrow keys play through it. When you select another repertoire, the board
+  changes to it and stays in the position as far as both know it. A game on the board stays, and so do moves of your own
+  that you have not added; the repertoire then opens on another board.
+- Or play moves on the board. The window says whether the position is in your repertoire, also when you got there by
+  another order of moves, and how it goes on.
+- If the position is new, **Add line to the repertoire** adds all moves that lead to it. This also works for a position
+  in a game you have opened.
+- After you wrote a comment in the notation, **Take over comments** puts it into the repertoire.
+- **Remove from here** deletes the move and everything after it. **Undo** brings back the last change.
+
+Every change is saved at once. The three dots at the top offer the name, the colour, **Save as PGN** and **Delete**.
+
+### Find trickier moves
+
+The [Pitfalls](analysis.md#pitfalls) window can go through a whole repertoire. Choose **Repertoire** at the top, pick one,
+set the strength of your opponents and **Max. cost** of a move, then **Search**. Each find is one row:
+
+| Shown | Meaning |
 | --- | --- |
-| Hardly met | You have met the opponent's move fewer than three times. |
-| No fixed answer | You have met it often, but answered differently. |
-| Poor results | You score clearly below what your level suggests, over five games or more. |
-| Rare own move | Your usual answer is one that hardly anyone else plays. |
-| Left the repertoire | You set an answer and have since played something else. |
+| 4.d3 → **4.b4** | The move of your repertoire, and the alternative |
+| Cost 0.1 | Pawns the alternative gives away against your move |
+| Gain +1.8% | Winning chance it brings on average, against your move |
+| Reached 24% | Share of games that get to this position |
 
-Open a gap to see the position, the possible answers with their results, and your games. Then:
+Open a row to see both moves side by side and what opponents answer. The board goes along with every move you click.
+**To repertoire** adds the alternative and its line. Your old move stays; remove it in the **Repertoire** window if you
+want to.
 
-- click a move in the table or play it on the board, and choose **Set …**;
-- choose **Not important** to remove the gap;
-- choose **Open on the board** to look at it with the engines.
-
-**Add to the repertoire** takes over, in one step, the moves you already play regularly. **My repertoire** lists
-everything you have fixed, lets you remove entries and saves it with **Save as PGN**.
-
-Games against the program do not count here.
-
-![Repertoire gaps with coverage, the list of gaps and possible answers](../images/repertoire.png)
+![Finds in a repertoire, with cost, gain and how often the position comes up](../images/pitfalls-repertoire.png)

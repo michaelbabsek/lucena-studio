@@ -1,0 +1,55 @@
+Fixed batch sizes and a fallback without a graphics processor for the Metal backend of Lc0 0.32.1.
+
+--- a/src/neural/backends/metal/mps/MetalNetworkBuilder.h
++++ b/src/neural/backends/metal/mps/MetalNetworkBuilder.h
+@@ -38,6 +38,8 @@
+   std::string ffn_activation = "relu_2";
+ };
+ 
++bool HasMetalDevice();
++
+ class MetalNetworkBuilder {
+  public:
+   MetalNetworkBuilder(void);
+--- a/src/neural/backends/metal/mps/MetalNetworkBuilder.mm
++++ b/src/neural/backends/metal/mps/MetalNetworkBuilder.mm
+@@ -36,6 +36,13 @@
+ MetalNetworkBuilder::MetalNetworkBuilder(void){}
+ MetalNetworkBuilder::~MetalNetworkBuilder(void){}
+ 
++bool HasMetalDevice()
++{
++    @autoreleasepool {
++        return [MTLCopyAllDevices() count] > 0;
++    }
++}
++
+ std::string MetalNetworkBuilder::init(int gpu_id)
+ {
+     // All metal devices.
+--- a/src/neural/backends/metal/network_metal.cc
++++ b/src/neural/backends/metal/network_metal.cc
+@@ -168,6 +168,13 @@
+ }
+ 
+ void MetalNetwork::forwardEval(InputsOutputs* io, int batchSize) {
++  // MPSGraph compiles the network anew for every batch size it has not seen,
++  // which takes about half a second. Fill up to a few fixed sizes instead; the
++  // buffers have room for max_batch_size_, and nobody reads the extra results.
++  int padded = 1;
++  while (padded < batchSize) padded *= padded < 16 ? 4 : 2;
++  if (padded <= max_batch_size_) batchSize = padded;
++
+   // Metal is not thread-safe, so lock is needed.
+   lock_.lock();
+ 
+@@ -253,7 +260,8 @@
+   return std::make_unique<MetalNetwork>(weights, options);
+ }
+ 
+-REGISTER_NETWORK("metal", MakeMetalNetwork, 105)
++// Without a GPU, as in some virtual machines, another backend is the default.
++REGISTER_NETWORK("metal", MakeMetalNetwork, HasMetalDevice() ? 105 : -1)
+ 
+ }  // namespace metal_backend
+ }  // namespace lczero

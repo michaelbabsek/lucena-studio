@@ -9,12 +9,14 @@ import { Button } from "@/ui/button";
 import { MiniBoard, PieceIcon } from "@/ui/chessboard";
 import { Dialog } from "@/ui/dialog";
 import { Checkbox, Select, Textarea } from "@/ui/field";
+import { useBoardNumber } from "@/workspace/dock";
 import { type Draft, type Pasted, castlingAllowed, cleanFen, draftOf, emptyDraft, enPassantSquares, fenOf, problemOf, readPasted, squareName, startDraft } from "./setup-position";
 
 const close = () => openDialog(null);
 
 export default function SetupDialog({ board }: { board: number }) {
   const { t } = useI18n();
+  const number = useBoardNumber(board);
   const [start] = useState(() => boardOf(board));
   const [draft, setDraft] = useState<Draft>(() => draftOf(fenAt(start.tree, start.path)) ?? startDraft);
   const [text, setText] = useState("");
@@ -52,13 +54,13 @@ export default function SetupDialog({ board }: { board: number }) {
       onClose={close}
       footer={
         <>
-          {start.dirty && <p className="mr-auto max-w-64 self-center text-muted-foreground">{t("board.setup.replaces", { number: board })}</p>}
+          {start.dirty && <p className="mr-auto max-w-64 self-center text-muted-foreground">{t("board.setup.replaces", { number })}</p>}
           <Button onClick={close}>{t("common.cancel")}</Button>
           <Button variant={start.dirty ? "default" : "outline"} disabled={!ready} onClick={() => open(true)}>
             {t("board.setup.newBoard")}
           </Button>
           <Button variant={start.dirty ? "outline" : "default"} disabled={!ready} onClick={() => open(false)}>
-            {t("board.setup.onBoard", { number: board })}
+            {t("board.setup.onBoard", { number })}
           </Button>
         </>
       }
@@ -250,7 +252,7 @@ function Editor({ squares, flipped, onChange }: { squares: readonly string[]; fl
           aria-label={name(piece)}
           title={name(piece)}
           onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && setTool(tool === piece ? MOVE : piece)}
-          className="size-9 cursor-grab touch-none rounded-md bg-[#dccfbc] p-0.5 outline-none hover:bg-[#e9d9bd] focus-visible:ring-2 focus-visible:ring-ring aria-pressed:bg-[#e9b949]"
+          className="size-9 cursor-grab touch-none rounded-md bg-(--square-light) p-0.5 outline-none hover:brightness-105 focus-visible:ring-2 focus-visible:ring-ring aria-pressed:bg-active"
         >
           <PieceIcon piece={piece} />
         </button>
@@ -279,7 +281,7 @@ function Editor({ squares, flipped, onChange }: { squares: readonly string[]; fl
               aria-label={`${squareName(index)}, ${name(piece)}`}
               onKeyDown={(e) => key(e, index)}
               className={cn(
-                "aspect-square min-w-0 outline-none focus-visible:shadow-[inset_0_0_0_3px_#59000a]",
+                "aspect-square min-w-0 outline-none focus-visible:shadow-[inset_0_0_0_3px_var(--square-selected)]",
                 (index + (index >> 3)) % 2 ? "bg-(--square-dark)" : "bg-(--square-light)",
                 tool === MOVE ? piece && "cursor-grab" : "cursor-pointer",
               )}

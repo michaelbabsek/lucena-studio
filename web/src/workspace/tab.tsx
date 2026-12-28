@@ -1,16 +1,18 @@
 import { type IDockviewHeaderActionsProps, type IDockviewPanel, type IDockviewPanelHeaderProps } from "dockview-react";
-import { AppWindow, Copy, Ellipsis, Maximize2, Minimize2, PanelBottomDashed, PanelLeftDashed, PanelRightDashed, PanelTopDashed, PanelsTopLeft, X } from "lucide-react";
+import { AppWindow, Copy, Ellipsis, ListTree, Maximize2, Minimize2, PanelBottomDashed, PanelLeftDashed, PanelRightDashed, PanelTopDashed, PanelsTopLeft, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useEngines, useSources } from "@/lib/data";
 import { header } from "@/lib/game";
 import { type Key, useI18n } from "@/lib/i18n";
 import { useBoard } from "@/lib/state";
+import { people } from "@/lib/people";
 import { nameWith } from "@/lib/strength";
+import { playerOf, whoOf } from "@/panels/player-logic";
 import type { PanelParams } from "@/panels/types";
 import { cn } from "@/lib/cn";
 import { Chip } from "@/ui/chip";
 import { Menu, MenuButtons, MenuGroup, MenuItem } from "@/ui/menu";
-import { detach, dockAtEdge, float, getDock, view } from "./dock";
+import { detach, dockAtEdge, float, getDock, useBoardNumber, view } from "./dock";
 
 const surname = (name: string) => name.split(",")[0] ?? name;
 
@@ -18,6 +20,7 @@ function useTitle(params: PanelParams): string {
   const { t } = useI18n();
   const engines = useEngines().data;
   const board = useBoard(params.board ?? 0);
+  const known = people.use((s) => s.list);
   if (params.kind === "engine") {
     const engine = engines?.find((e) => e.id === params.engine);
     return engine ? nameWith(engine, params.elo) : t("workspace.kind.engine");
@@ -26,6 +29,9 @@ function useTitle(params: PanelParams): string {
     const [white, black] = [header(board.tree, "White"), header(board.tree, "Black")];
     if (white || black) return `${surname(white) || "?"} – ${surname(black) || "?"}`;
   }
+  // The table has the bare name, the moves say what they are.
+  const player = playerOf(params, known)?.name;
+  if (player) return params.kind === "players" ? t("player.movesOf", { name: player }) : player;
   return t(`workspace.kind.${params.kind}` as Key);
 }
 
@@ -40,6 +46,7 @@ export function Tab({ api, params }: IDockviewPanelHeaderProps) {
   const engines = useEngines().data;
   const title = useTitle(p);
   const numbered = view.use((s) => s.numbered);
+  const number = useBoardNumber(p.board ?? 0);
   const [active, setActive] = useState(api.isActive || api.isVisible);
   useEffect(() => {
     const visible = api.onDidVisibilityChange((e) => setActive(e.isVisible));
@@ -58,11 +65,12 @@ export function Tab({ api, params }: IDockviewPanelHeaderProps) {
       {numbered && p.board !== undefined && (
         <span className="grid size-[18px] shrink-0 place-items-center rounded-[5px] bg-tag text-[11px] font-bold text-tag-foreground">
           <span className="sr-only">{t("common.board", { number: "" })}</span>
-          {p.board}
+          {number}
         </span>
       )}
       {p.kind === "engine" && <Chip kind={engines?.find((e) => e.id === p.engine)?.family ?? ""} />}
       {p.kind === "explorer" && p.source && <SourceChip source={p.source} />}
+      {p.kind === "players" && whoOf(p) && <ListTree aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />}
       <span className="max-w-48 truncate">{title}</span>
       {active && (
         <button

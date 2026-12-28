@@ -19,7 +19,7 @@ stdenvNoCC.mkDerivation (final: {
     inherit (final) pname version src;
     inherit pnpm;
     fetcherVersion = 5;
-    hash = "sha256-xiWBY1BuqaTc3Gqg6m0i4K5Ly5xBdOXQj9MhXUETLZE=";
+    hash = "sha256-LZ8QXr3Af8WZ2uLeJp11j6ExlaVSa5zZyWGuNTWnL7I=";
   };
   nativeBuildInputs = [ nodejs_24 pnpm pnpmConfigHook ];
   preBuild = "mkdir -p public && cp -r ${fonts} public/fonts";
@@ -34,7 +34,7 @@ stdenvNoCC.mkDerivation (final: {
     pname = "lucena-web-e2e";
     buildPhase = "true";
     doCheck = false;
-    installPhase = "mkdir $out && cp -r e2e screenshots playwright.config.ts playwright.screenshots.config.ts package.json node_modules $out/";
+    installPhase = "mkdir -p $out/src && cp -r src/locales $out/src/ && cp -r e2e screenshots playwright.config.ts playwright.screenshots.config.ts package.json node_modules $out/";
     dontFixup = true;
   };
 })

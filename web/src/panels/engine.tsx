@@ -14,9 +14,9 @@ import { Select } from "@/ui/field";
 import { San } from "@/ui/san";
 import { Comparison, HumanMoves } from "./engine-human";
 import { LineRow, Trace, moveFocus } from "./engine-lines";
-import { countMoves, errorKind, fenAfter, lastMove, movesTo, outcomeOf, placePreview, threatFen } from "./engine-logic";
+import { SEARCH, countMoves, errorKind, fenAfter, lastMove, movesTo, outcomeOf, placePreview, threatFen } from "./engine-logic";
 import { BoardSelect, Footer, Message, Panel, Toolbar } from "./shared";
-import { Network, Strength } from "./strength";
+import { EngineSelect, Strength } from "./strength";
 import type { PanelProps } from "./types";
 
 const DEPTHS = [10, 14, 18, 20, 22, 24, 26, 28, 30, 35, 40];
@@ -85,7 +85,7 @@ function Session({ id, params, update, engine, engines }: PanelProps & { engine:
     if (threat) return { fen, start: fen, moves: [], ...work };
     return { fen, start: tree.start === START_FEN ? undefined : tree.start, moves: movesTo(tree, path), ...work };
   }, [outcome, human, elo, count, threads, params.depth, threat, fen, tree, path]);
-  const { analysis: live, busy, error, ready, restart } = useEngine(engine.id, running, request);
+  const { analysis: live, busy, error, ready, loading, restart } = useEngine(engine.id, running, request);
 
   const held = pointed && pointed.analysis.fen === fen && pointed.analysis.engine === engine.id && pointed.analysis.elo === elo ? pointed : null;
   const analysis = held?.analysis ?? live;
@@ -107,7 +107,7 @@ function Session({ id, params, update, engine, engines }: PanelProps & { engine:
   }, [showing, number, id, engine.family, position, answer?.uci, answer?.cp, answer?.mate]);
 
   const hints = state.use((s) => s.hints[number]);
-  const stockfish = human ? Object.values(hints ?? {}).find((h) => h.family === "stockfish") : undefined;
+  const stockfish = human ? Object.values(hints ?? {}).find((h) => h.family === "stockfish" && !h.quiet) : undefined;
   const bestSan = stockfish?.fen === position ? (describeLine(position, [stockfish.uci])[0]?.san ?? null) : null;
 
   const point = (e: PointerEvent | FocusEvent) => {
@@ -154,8 +154,15 @@ function Session({ id, params, update, engine, engines }: PanelProps & { engine:
             {running ? <Square className="size-2.5! fill-current" /> : <Play className="fill-current" />}
             <span className="@max-md:hidden">{t(running ? "engine.stop" : "engine.start")}</span>
           </Button>
+          <EngineSelect
+            engines={engines}
+            engine={engine.id}
+            elo={params.elo}
+            // A window that has only shown Maia so far knows neither a depth nor threads.
+            onChange={(choice) => update({ ...(params.threads === undefined && engines.find((e) => e.id === choice.engine)?.kind === "search" && SEARCH), ...choice })}
+          />
           {!human && (
-            <span className="min-w-14 whitespace-nowrap @max-sm:hidden" title={t(params.depth ? "engine.depthOf" : "engine.depthOpen", { depth: params.depth ?? 0 })}>
+            <span className="min-w-14 whitespace-nowrap @max-md:hidden" title={t(params.depth ? "engine.depthOf" : "engine.depthOpen", { depth: params.depth ?? 0 })}>
               {t("engine.depth", { depth: depth || "–" })}
               {params.depth && <span className="text-muted-foreground">/{params.depth}</span>}
             </span>
@@ -167,10 +174,8 @@ function Session({ id, params, update, engine, engines }: PanelProps & { engine:
               </option>
             ))}
           </Select>
-          {human ? (
-            <Network engines={engines} engine={engine.id} elo={elo} onChange={update} />
-          ) : (
-            <span className="flex">
+          {!human && (
+            <span className="flex shrink-0">
               <Button size="icon" variant="ghost" aria-pressed={threat} disabled={!opposite} aria-label={t("engine.threat")} title={t(opposite ? "engine.threat" : "engine.noThreat")} onClick={() => setThreatAt(threat ? null : position)}>
                 <Swords />
               </Button>
@@ -184,13 +189,6 @@ function Session({ id, params, update, engine, engines }: PanelProps & { engine:
 
         {settings && !human && (
           <div className="flex shrink-0 flex-wrap gap-x-4 gap-y-2 border-b border-border bg-muted px-2.5 py-2">
-            <Setting label={t("engine.engine")} value={engine.id} onChange={(value) => update({ engine: value })}>
-              {engines.map((e) => (
-                <option key={e.id} value={e.id}>
-                  {e.name}
-                </option>
-              ))}
-            </Setting>
             <Setting label={t("engine.limit")} value={params.depth ?? ""} onChange={(value) => update({ depth: value ? Number(value) : undefined })}>
               {(params.depth ? withValue(DEPTHS, params.depth) : DEPTHS).map((n) => (
                 <option key={n} value={n}>
@@ -277,7 +275,7 @@ function Session({ id, params, update, engine, engines }: PanelProps & { engine:
             {held ? (
               t("engine.held")
             ) : running && !ready && !error && !outcome ? (
-              t("engine.loading", { engine: name })
+              loading === null ? t("engine.loading", { engine: name }) : t("engine.download", { engine: name, percent: Math.floor(loading * 100) })
             ) : last ? (
               <>
                 {t("engine.after")} {last.label}
@@ -287,6 +285,11 @@ function Session({ id, params, update, engine, engines }: PanelProps & { engine:
               t(tree.start === START_FEN ? "engine.startPosition" : "engine.setUp")
             )}
           </span>
+          {live.device && running && !failed && (
+            <span className="max-w-32 truncate @max-md:hidden" title={t("engine.deviceHint", { device: live.device })}>
+              {live.device}
+            </span>
+          )}
           {human ? (
             <span className="@max-sm:hidden" title={t("engine.humanHint")}>
               {t("engine.humanNote")}
@@ -298,10 +301,10 @@ function Session({ id, params, update, engine, engines }: PanelProps & { engine:
             !outcome && (
               <>
                 <Trace trace={live.trace} family={engine.family} />
-                <span className="@sm:hidden">{t("engine.depth", { depth })}</span>
+                <span className="@md:hidden">{t("engine.depth", { depth })}</span>
                 {best.nodes !== null && <span className="@max-md:hidden">{t("engine.nodes", { count: rounded(best.nodes) })}</span>}
                 {best.nps !== null && <span className="@max-xs:hidden">{t("engine.speed", { count: rounded(best.nps) })}</span>}
-                {live.threads > 0 && (
+                {live.threads > 0 && !live.device && (
                   <span className={live.threads < threads ? undefined : "@max-lg:hidden"} title={live.threads < threads ? t("engine.fewerThreads") : undefined}>
                     {live.threads < threads ? t("engine.threadsOf", { count: num(live.threads), wanted: threads }) : t(threads === 1 ? "engine.oneThread" : "engine.threadCount", { count: threads })}
                   </span>

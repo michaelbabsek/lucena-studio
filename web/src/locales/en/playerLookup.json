@@ -1,0 +1,18 @@
+{
+  "playerLookup.players": "Players",
+  "playerLookup.find": "Look up a player…",
+  "playerLookup.findHint": "Games and moves of a player",
+  "playerLookup.lookUp": "Look up {name}",
+  "playerLookup.placeholder": "Name of a player",
+  "playerLookup.title": "Look up a player",
+  "playerLookup.pinned": "Pinned",
+  "playerLookup.recent": "Recently looked up",
+  "playerLookup.frequent": "Players with the most games",
+  "playerLookup.found": "Players",
+  "playerLookup.more": "More",
+  "playerLookup.online": "Get someone’s games from Lichess or Chess.com…",
+  "playerLookup.back": "Back to the search",
+  "playerLookup.elo": "Elo up to {elo}",
+  "playerLookup.nothing": "Nobody called “{query}” in your databases. Try only the surname, or get the games from Lichess or Chess.com.",
+  "playerLookup.failed": "The search did not work: {reason}"
+}

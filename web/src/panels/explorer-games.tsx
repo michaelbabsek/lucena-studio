@@ -7,6 +7,7 @@ import { useI18n } from "@/lib/i18n";
 import { mastersPgn } from "@/lib/online";
 import { boardOf, notify } from "@/lib/state";
 import { Button } from "@/ui/button";
+import { useBoardNumber } from "@/workspace/dock";
 import { MASTERS } from "./explorer-data";
 import { useProblem } from "./explorer-empty";
 
@@ -26,12 +27,13 @@ const RESULTS: Record<string, string> = { "1-0": "1–0", "0-1": "0–1", "1/2-1
 
 function GameLine({ game, board, open }: { game: Game; board: number; open: (target: Target) => void }) {
   const { t, date } = useI18n();
+  const number = useBoardNumber(board);
   const [asking, setAsking] = useState(false);
   useEffect(() => setAsking(false), [board]);
   if (asking) {
     return (
       <li className="flex flex-wrap items-center gap-2 border-t border-border bg-muted px-2.5 py-1.5">
-        <span className="mr-auto">{t("explorer.unsaved", { number: board })}</span>
+        <span className="mr-auto">{t("explorer.unsaved", { number })}</span>
         <Button size="small" onClick={() => open({ newBoard: true })}>{t("explorer.newBoard")}</Button>
         <Button size="small" onClick={() => open({ board })}>{t("explorer.replace")}</Button>
         <Button size="small" variant="ghost" onClick={() => setAsking(false)}>{t("common.cancel")}</Button>
@@ -47,7 +49,7 @@ function GameLine({ game, board, open }: { game: Game; board: number; open: (tar
     <li className="flex items-center border-t border-border pr-1.5 hover:bg-muted">
       <button
         type="button"
-        title={[t("explorer.openOn", { number: board }), game.event].filter(Boolean).join(" · ")}
+        title={[t("explorer.openOn", { number }), game.event].filter(Boolean).join(" · ")}
         className="flex h-6.5 min-w-0 flex-1 cursor-pointer items-center gap-2 pl-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
         onClick={() => (boardOf(board).dirty ? setAsking(true) : open({ board }))}
       >

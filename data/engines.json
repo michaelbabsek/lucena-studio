@@ -3,14 +3,5 @@
   {"id": "maia3-79m", "name": "Maia 3 79M", "family": "maia", "kind": "policy", "elo": [600, 2600], "command": "{maia3}", "args": ["{networks}/maia3-79m.pt"]},
   {"id": "maia3-23m", "name": "Maia 3 23M", "family": "maia", "kind": "policy", "elo": [600, 2600], "command": "{maia3}", "args": ["{networks}/maia3-23m.pt"]},
   {"id": "maia3-5m", "name": "Maia 3 5M", "family": "maia", "kind": "policy", "elo": [600, 2600], "command": "{maia3}", "args": ["{networks}/maia3-5m.pt"]},
-  {"id": "maia-1100", "name": "Maia 1100", "family": "maia", "kind": "policy", "rating": 1100, "command": "{lc0}", "args": ["--weights={networks}/maia-1100.pb.gz", "--verbose-move-stats=true", "--threads=1"]},
-  {"id": "maia-1200", "name": "Maia 1200", "family": "maia", "kind": "policy", "rating": 1200, "command": "{lc0}", "args": ["--weights={networks}/maia-1200.pb.gz", "--verbose-move-stats=true", "--threads=1"]},
-  {"id": "maia-1300", "name": "Maia 1300", "family": "maia", "kind": "policy", "rating": 1300, "command": "{lc0}", "args": ["--weights={networks}/maia-1300.pb.gz", "--verbose-move-stats=true", "--threads=1"]},
-  {"id": "maia-1400", "name": "Maia 1400", "family": "maia", "kind": "policy", "rating": 1400, "command": "{lc0}", "args": ["--weights={networks}/maia-1400.pb.gz", "--verbose-move-stats=true", "--threads=1"]},
-  {"id": "maia-1500", "name": "Maia 1500", "family": "maia", "kind": "policy", "rating": 1500, "command": "{lc0}", "args": ["--weights={networks}/maia-1500.pb.gz", "--verbose-move-stats=true", "--threads=1"]},
-  {"id": "maia-1600", "name": "Maia 1600", "family": "maia", "kind": "policy", "rating": 1600, "command": "{lc0}", "args": ["--weights={networks}/maia-1600.pb.gz", "--verbose-move-stats=true", "--threads=1"]},
-  {"id": "maia-1700", "name": "Maia 1700", "family": "maia", "kind": "policy", "rating": 1700, "command": "{lc0}", "args": ["--weights={networks}/maia-1700.pb.gz", "--verbose-move-stats=true", "--threads=1"]},
-  {"id": "maia-1800", "name": "Maia 1800", "family": "maia", "kind": "policy", "rating": 1800, "command": "{lc0}", "args": ["--weights={networks}/maia-1800.pb.gz", "--verbose-move-stats=true", "--threads=1"]},
-  {"id": "maia-1900", "name": "Maia 1900", "family": "maia", "kind": "policy", "rating": 1900, "command": "{lc0}", "args": ["--weights={networks}/maia-1900.pb.gz", "--verbose-move-stats=true", "--threads=1"]},
   {"id": "lc0", "name": "{lc0Name}", "family": "lc0", "kind": "search", "command": "{lc0}", "args": ["--weights={networks}/t1-256x10-distilled-swa-2432500.pb.gz"]}
 ]

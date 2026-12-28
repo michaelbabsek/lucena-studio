@@ -65,7 +65,7 @@ export default function NotationPanel({ params, update }: PanelProps) {
             </Button>
           ))}
         </div>
-        <span className="truncate font-semibold @max-xs:hidden">
+        <span className="truncate font-semibold @max-[15rem]:hidden">
           {node ? t("board.moveOf", { move: moveNumber(node).replace(/\D/g, ""), total: Math.max(total, Number(moveNumber(node).replace(/\D/g, ""))) }) : t("board.moves", { count: total })}
         </span>
         {board.dirty && <span className="text-muted-foreground @max-md:sr-only">{t("board.unsaved")}</span>}
@@ -182,7 +182,7 @@ function GameHeader({ tree }: { tree: Tree }) {
 const INDENT = ["", "ml-4", "ml-8", "ml-12", "ml-16"];
 
 /** One paragraph. Only the ones that contain the old and the new current move are drawn again. */
-const Lines = memo(function Lines({ paragraph, current }: { paragraph: Paragraph; current: string | null }) {
+export const Lines = memo(function Lines({ paragraph, current }: { paragraph: Paragraph; current: string | null }) {
   const { depth, moves } = paragraph;
   return (
     <p className={cn("[content-visibility:auto] [contain-intrinsic-size:auto_46px]", INDENT[Math.min(depth, 4)], depth > 0 && "text-muted-foreground")}>

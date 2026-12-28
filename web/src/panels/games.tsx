@@ -1,29 +1,35 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { ArrowDown, ArrowUp, Copy, Download, FolderInput, MessageSquareText, Plus, Search, SlidersHorizontal, Trash2, X } from "lucide-react";
-import { type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode, useDeferredValue, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { ArrowDown, ArrowUp, Copy, Download, FolderInput, ListChecks, MessageSquareText, Pencil, SquarePlus, Trash2, X } from "lucide-react";
+import { type CSSProperties, type ComponentProps, type KeyboardEvent, type MouseEvent, type ReactNode, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { copy, fail, openGame } from "@/lib/actions";
-import { type GameRow, type Sort, api } from "@/lib/api";
+import type { ListedGame, Sort } from "@/lib/api";
 import { cn } from "@/lib/cn";
-import { useWidth } from "@/lib/width";
 import { useCollections, useSources } from "@/lib/data";
-import { START_FEN, fenAt } from "@/lib/game";
 import { type Key, useI18n } from "@/lib/i18n";
-import { notify, openDialog, state, useBoard } from "@/lib/state";
+import { boardOf, boards, notify, openDialog, state } from "@/lib/state";
+import { useWidth } from "@/lib/width";
 import { Button } from "@/ui/button";
 import { Checkbox, Select } from "@/ui/field";
-import { asPlayer } from "@/lib/me";
-import { changeFilter, chips, clean, fileName, filterWords, setScope, useOwnGames } from "./games-filters";
-import { DraftInput, FilterForm } from "./games-form";
-import { type Query, useGameRows } from "./games-rows";
+import { FilterBar } from "./filter-bar";
+import { type Translate, speedName } from "./filter-names";
+import { EditButton, editGame } from "./games-edit";
+import { fileName, filterWords, saveFilter, setScope } from "./games-filters";
+import { PlayerRecord } from "./games-record";
+import { useGameRows, useRevision } from "./games-rows";
+import { type GamesScope, useGamesScope } from "./games-scope";
 import { ALL, NONE, countSelected, isSelected, mark, toggle } from "./games-selection";
-import { PointsMark, SideMark, ownView, sortFor } from "./games-view";
-import { type Batch, batchIds, endDrag, exportBatch, startDrag, transfer } from "./games-transfer";
+import { type Batch, allMine, batchIds, batchRefs, endDrag, exportBatch, exportRefs, startDrag, transfer } from "./games-transfer";
+import { ResultMark, SideMark, sidedView } from "./games-view";
 import { buildTree, flatten } from "./library-tree";
+import { savePlayerWho } from "./player-filter-store";
+import { PlayerButton } from "./player-link";
+import { realName } from "./player-lookup";
+import { PersonMenu } from "./player-menu";
 import { Footer, Message, Panel, Toolbar } from "./shared";
 import type { PanelProps } from "./types";
 
-const ROW = 25;
-const HEAD = 28;
+const ROW = 26;
+const HEAD = 26;
 /** Copying more games than this as text is a job for the export. */
 const MAX_COPY = 200;
 
@@ -36,70 +42,62 @@ interface Column {
   from?: number;
   until?: number;
   right?: boolean;
-  cell: (game: GameRow, date: (iso: string) => string, names: readonly string[]) => ReactNode;
+  /** Beside what the row is about. */
+  muted?: boolean;
+  /** Whose name the cell shows; the row then offers the player as well. */
+  person?: (game: ListedGame) => string | undefined;
+  /** The side whose name the cell shows. */
+  side?: "white" | "black";
+  cell: (game: ListedGame, i18n: { date: (iso: string) => string; t: Translate }) => ReactNode;
 }
 
-const RESULT: Record<string, string> = { "1-0": "1–0", "0-1": "0–1", "1/2-1/2": "½–½" };
-
-const COLUMNS: Column[] = [
-  { id: "result", label: "games.res", sort: "result", width: "42px", cell: (g) => RESULT[g.result] ?? "*" },
-  { id: "white", label: "common.white", sort: "white", width: "minmax(0,1.2fr)", cell: (g) => g.white || "?" },
-  { id: "whiteElo", label: "games.elo", sort: "whiteElo", width: "42px", from: 500, right: true, cell: (g) => g.whiteElo },
-  { id: "black", label: "common.black", sort: "black", width: "minmax(0,1.2fr)", cell: (g) => g.black || "?" },
-  { id: "blackElo", label: "games.elo", sort: "blackElo", width: "42px", from: 500, right: true, cell: (g) => g.blackElo },
-  { id: "note", width: "14px", from: 560, cell: (g) => g.annotated && <MessageSquareText aria-hidden="true" className="size-3.5 text-muted-foreground" /> },
-  { id: "eco", label: "games.eco", sort: "eco", width: "38px", from: 700, cell: (g) => g.eco },
-  { id: "event", label: "games.event", sort: "event", width: "minmax(0,1.5fr)", from: 820, cell: (g) => g.event },
-  { id: "moves", label: "games.moves", sort: "moves", width: "50px", from: 600, right: true, cell: (g) => Math.ceil(g.plies / 2) },
-  { id: "date", label: "games.date", sort: "date", width: "90px", from: 400, right: true, cell: (g, date) => date(g.date) },
-  { id: "year", label: "games.year", sort: "date", width: "46px", until: 400, right: true, cell: (g) => g.date.slice(0, 4) },
+const RESULT: Column = { id: "result", label: "games.res", sort: "result", width: "34px", cell: (g) => <ResultMark game={g} /> };
+const DETAILS: Column[] = [
+  { id: "note", width: "14px", from: 560, cell: (g) => g.annotated && <MessageSquareText aria-hidden="true" className="size-3.5" />, muted: true },
+  { id: "eco", label: "games.eco", sort: "eco", width: "34px", from: 440, muted: true, cell: (g) => g.eco },
+  { id: "event", label: "games.event", sort: "event", width: "minmax(0,1.5fr)", from: 560, muted: true, cell: (g) => g.event },
+  { id: "round", label: "games.round", width: "46px", from: 1080, muted: true, cell: (g) => (/^[?-]*$/.test(g.round) ? "" : g.round) },
+  { id: "speed", label: "games.speed", width: "82px", from: 960, muted: true, cell: (g, { t }) => g.speed && speedName(g.speed, t) },
+  { id: "moves", label: "games.moves", sort: "moves", width: "50px", from: 700, right: true, muted: true, cell: (g) => Math.ceil(g.plies / 2) },
+  { id: "date", label: "games.date", sort: "date", width: "90px", from: 400, right: true, muted: true, cell: (g, { date }) => date(g.date) },
+  { id: "year", label: "games.year", sort: "date", width: "46px", until: 400, right: true, muted: true, cell: (g) => g.date.slice(0, 4) },
 ];
 
-/** Own games: the user against someone. Games of others in the same folder keep both names. */
-const OWN_COLUMNS: Column[] = [
-  { id: "result", label: "games.res", sort: "result", width: "34px", cell: (g, _, names) => (ownView(g, names) ? <PointsMark points={ownView(g, names)?.points ?? null} /> : (RESULT[g.result] ?? "*")) },
-  { id: "side", width: "12px", cell: (g, _, names) => ((own) => own && <SideMark side={own.side} />)(ownView(g, names)) },
-  { id: "opponent", label: "games.opponent", sort: "opponent", width: "minmax(0,1.6fr)", cell: (g, _, names) => ownView(g, names)?.opponent ?? `${g.white || "?"} – ${g.black || "?"}` },
-  { id: "opponentElo", label: "games.theirElo", sort: "opponentElo", width: "76px", from: 330, right: true, cell: (g, _, names) => ownView(g, names)?.opponentElo },
-  { id: "ownElo", label: "games.myElo", sort: "ownElo", width: "70px", from: 440, right: true, cell: (g, _, names) => ownView(g, names)?.ownElo },
-  ...COLUMNS.filter((c) => !/^(result|white|black)/.test(c.id)),
+const COLUMNS: Column[] = [
+  RESULT,
+  { id: "white", label: "common.white", sort: "white", width: "minmax(0,1.2fr)", side: "white", person: (g) => g.white, cell: (g) => g.white || "?" },
+  { id: "whiteElo", label: "games.elo", sort: "whiteElo", width: "42px", from: 500, right: true, muted: true, cell: (g) => g.whiteElo },
+  { id: "black", label: "common.black", sort: "black", width: "minmax(0,1.2fr)", side: "black", person: (g) => g.black, cell: (g) => g.black || "?" },
+  { id: "blackElo", label: "games.elo", sort: "blackElo", width: "42px", from: 500, right: true, muted: true, cell: (g) => g.blackElo },
+  ...DETAILS,
+];
+
+/** The games of one player: that player against someone. Games of others in the same folder keep both names. */
+const PLAYER_COLUMNS: Column[] = [
+  RESULT,
+  { id: "side", width: "10px", cell: (g) => g.side && <SideMark side={g.side} /> },
+  { id: "opponent", label: "games.opponent", sort: "opponent", width: "minmax(0,1.6fr)", person: (g) => sidedView(g)?.opponent, cell: (g) => (g.side ? sidedView(g)?.opponent || "?" : `${g.white || "?"} – ${g.black || "?"}`) },
+  { id: "opponentElo", label: "games.elo", sort: "opponentElo", width: "42px", from: 330, right: true, cell: (g) => sidedView(g)?.opponentElo },
+  { id: "ownElo", label: "games.ownElo", sort: "ownElo", width: "72px", from: 860, right: true, muted: true, cell: (g) => sidedView(g)?.ownElo },
+  ...DETAILS,
 ];
 
 /** Large values are the interesting ones, names read from A to Z. */
 const DESCENDING: ReadonlySet<Sort> = new Set(["date", "whiteElo", "blackElo", "opponentElo", "ownElo", "moves"]);
 
-/** How the game went for the player who is searched for. */
-function outcome(game: GameRow, player: string | undefined): string | undefined {
-  if (!player || (game.result !== "1-0" && game.result !== "0-1")) return undefined;
-  const wanted = player.replaceAll('"', "").toLowerCase();
-  const has = (name: string) => name.toLowerCase().includes(wanted);
-  const [white, black] = [has(game.white), has(game.black)];
-  if (white === black) return undefined;
-  return white === (game.result === "1-0") ? "text-good" : "text-destructive";
+/** Opens a game of the list, that of a player with the player's colour at the bottom. */
+async function openRow({ source, id, side }: ListedGame, turned: boolean, newBoard: boolean) {
+  await openGame(source, id, { newBoard });
+  const { active } = state.get();
+  const { origin, flipped } = boardOf(active);
+  if (turned && side && origin?.source === source && origin.id === id && flipped !== (side === "black")) boards.flip(active);
 }
 
-export default function GamesPanel({ params, update }: PanelProps) {
+export default function GamesPanel(props: PanelProps) {
   const { t, num, date } = useI18n();
-  const scope = state.use((s) => s.selection);
-  const sources = useSources().data;
-  const collections = useCollections().data;
-  const tree = useMemo(() => flatten(buildTree(collections ?? [])), [collections]);
-
-  const options = params.options ?? {};
-  const setOptions = (change: Record<string, string | number | boolean>) => update({ options: { ...options, ...change } });
-  const names = useOwnGames();
-  const own = names.length > 0;
-  const sort = sortFor((options.sort as Sort | undefined) ?? "date", own);
-  const descending = options.descending !== false;
-  const position = Number(options.position) || undefined;
-  const [form, setForm] = useState(false);
-
-  // The start position is in every game, so it is no filter.
-  const linked = useBoard(position ?? 0);
-  const fen = useDeferredValue(fenAt(linked.tree, linked.path));
-  const liveFen = position && fen !== START_FEN ? fen : undefined;
-  const fixed = useMemo(() => ({ source: scope.source, filter: clean({ ...scope.filter, ...(liveFen && { fen: liveFen }) }, own) }), [scope, liveFen, own]);
-  const query: Query = useMemo(() => ({ source: fixed.source, filter: { ...fixed.filter, ...(own && { me: asPlayer(names) }) }, sort, descending }), [fixed, own, names, sort, descending]);
+  const scope = useGamesScope(props);
+  const { who, query, place, filter, filtered, position } = scope;
+  const { sort, descending } = query;
 
   const list = useRef<HTMLDivElement>(null);
   const [attach, width] = useWidth(list);
@@ -124,13 +122,14 @@ export default function GamesPanel({ params, update }: PanelProps) {
   const [selection, setSelection] = useState(NONE);
   const [cursor, setCursor] = useState<number | null>(null);
   const anchor = useRef(0);
+  const collections = useCollections().data;
+  const tree = useMemo(() => flatten(buildTree(collections ?? [])), [collections]);
   const [target, setTarget] = useState(false);
   const [busy, setBusy] = useState<Key | null>(null);
 
   // Another order keeps the selected games, another filter does not: unseen games would stay selected.
   // Changed games drop it as well, they may be gone.
-  const revision = state.use((s) => (s.selection.source === "mine" ? s.revision : 0));
-  const filterKey = `${JSON.stringify(fixed)} ${revision}`;
+  const filterKey = `${JSON.stringify([scope.of, scope.fixed])} ${useRevision(query)}`;
   useEffect(() => setSelection(NONE), [filterKey]);
   useLayoutEffect(() => {
     list.current?.scrollTo({ top: 0 });
@@ -138,25 +137,24 @@ export default function GamesPanel({ params, update }: PanelProps) {
     anchor.current = 0;
   }, [rows.shown]);
 
-  const columns = (own ? OWN_COLUMNS : COLUMNS).filter((c) => width >= (c.from ?? 0) && width < (c.until ?? Infinity));
+  const columns = (scope.opponents ? PLAYER_COLUMNS : COLUMNS).filter((c) => width >= (c.from ?? 0) && width < (c.until ?? Infinity));
   const grid: CSSProperties = { gridTemplateColumns: `14px ${columns.map((c) => c.width).join(" ")}` };
 
-  const collection = tree.find((c) => c.id === scope.filter.collection);
-  const place = scope.source === "mine" ? (collection?.name ?? t("games.allMine")) : (sources?.find((s) => s.id === scope.source)?.name ?? scope.source);
-  const everything = scope.source === "mine" ? (collection?.total ?? tree.reduce((n, c) => n + (c.sample ? 0 : c.games), 0)) : sources?.find((s) => s.id === scope.source)?.games;
-  const activeChips = chips(scope.filter, date, own);
-  const filtered = activeChips.length > 0 || !!position;
   const count = countSelected(selection, total);
   useEffect(() => {
     if (!count) setTarget(false);
   }, [count]);
   const current = cursor === null ? undefined : rows.row(cursor);
-  const mine = scope.source === "mine";
-  const batch: Batch = { query, selection: count ? selection : ALL, total };
+  const batch: Batch = { query, selection, total };
+  const mine = allMine(batch);
+  /** The only selected game. */
+  const one = count === 1 ? (selection.all ? rows.row(0) : [...selection.games.values()][0]) : undefined;
+  const all = total === 1 ? t("games.oneGame") : t("common.total", { count: total });
+  const summary = filtered && scope.everything !== undefined ? `${num(total)} ${t("games.ofTotal", { total: scope.everything })}` : all;
 
   const open = (index: number | null, newBoard = false) => {
     const game = index === null ? undefined : rows.row(index);
-    if (game) void openGame(scope.source, game.id, { newBoard });
+    if (game) void openRow(game, !!who, newBoard);
   };
   const run = async (label: Key, work: () => Promise<unknown>) => {
     setBusy(label);
@@ -168,26 +166,26 @@ export default function GamesPanel({ params, update }: PanelProps) {
       setBusy(null);
     }
   };
-  const exportLabel = busy ? t(busy) : count ? t("games.exportSelection") : t("games.exportAll", { count: total });
-  const exportGames = () => {
-    const single = count === 1 && current && isSelected(selection, current.id) ? current : undefined;
-    const name = single ? fileName(single.white.split(",")[0], single.black.split(",")[0], single.date) : fileName(place, ...filterWords(scope.filter), count && !selection.all ? `${count} ${t("common.games")}` : undefined);
-    void run("games.exporting", () => exportBatch(batch, name));
+  const exportGames = (what: Batch) => {
+    const chosen = countSelected(what.selection, total);
+    const single = chosen === 1 && current && isSelected(what.selection, current) ? current : undefined;
+    const name = single ? fileName(single.white.split(",")[0], single.black.split(",")[0], single.date) : fileName(place, ...filterWords(filter), what.selection.all ? undefined : `${chosen} ${t("common.games")}`);
+    void run("games.exporting", () => exportBatch(what, name));
   };
   const remove = () => void run("games.collecting", async () => openDialog({ type: "deleteGames", ids: await batchIds(batch) }));
   const copyGames = () =>
     void run("games.collecting", async () => {
-      const ids = count ? await batchIds({ ...batch, total: selection.all ? Math.min(total, MAX_COPY + selection.ids.size + 1) : total }) : current ? [current.id] : [];
-      if (ids.length > MAX_COPY) return notify(t("games.copyLimit", { count: MAX_COPY }), true);
-      if (ids.length) await copy(await (await api.exportGames({ source: scope.source, ids })).text());
+      const games = count ? await batchRefs({ ...batch, total: selection.all ? Math.min(total, MAX_COPY + selection.games.size + 1) : total }) : current ? [current] : [];
+      if (games.length > MAX_COPY) return notify(t("games.copyLimit", { count: MAX_COPY }), true);
+      if (games.length) await copy(await (await exportRefs(games)).text());
     });
 
   /** Gives all rows between the last chosen one and `index` the same state. */
   const extend = async (index: number, on: boolean) => {
     const [a, b] = [Math.min(anchor.current, index), Math.max(anchor.current, index)];
     try {
-      const ids = await rows.ids(a, b + 1);
-      setSelection((s) => mark(s, ids, on));
+      const games = await rows.refs(a, b + 1);
+      setSelection((s) => mark(s, games, on));
     } catch (e) {
       fail(e);
     }
@@ -195,7 +193,7 @@ export default function GamesPanel({ params, update }: PanelProps) {
   const choose = (index: number, how: "toggle" | "extend") => {
     const game = rows.row(index);
     if (how === "extend") void extend(index, true);
-    else if (game) setSelection((s) => toggle(s, game.id));
+    else if (game) setSelection((s) => toggle(s, game));
     if (how === "toggle") anchor.current = index;
     setCursor(index);
   };
@@ -220,10 +218,14 @@ export default function GamesPanel({ params, update }: PanelProps) {
         void extend(index, true);
       } else anchor.current = index;
       setCursor(index);
+      // The buttons of a row are only there while it is the current one.
+      list.current?.focus({ preventScroll: true });
       virtual.scrollToIndex(index);
     } else if (e.key === "Enter") open(cursor, command);
     else if (e.key === " " && cursor !== null) choose(cursor, "toggle");
-    else if (e.key === "a" && command) setSelection(ALL);
+    else if (e.key === "e" && !command && !e.altKey && editGame(one ?? current)) {
+      // The window for it is open now.
+    } else if (e.key === "a" && command) setSelection(ALL);
     else if (e.key === "c" && command && (count || current)) copyGames();
     else if (e.key === "Escape" && count) setSelection(NONE);
     else if ((e.key === "Delete" || e.key === "Backspace") && mine && count) remove();
@@ -235,74 +237,52 @@ export default function GamesPanel({ params, update }: PanelProps) {
 
   return (
     <Panel>
-      <Toolbar>
-        <Select
-          className="max-w-44 min-w-0 font-semibold"
-          aria-label={t("games.database")}
-          value={mine ? `mine/${scope.filter.collection ?? ""}` : scope.source}
-          onChange={(e) => {
-            const [source = "mine", id] = e.target.value.split("/");
-            setScope({ source, filter: { ...scope.filter, collection: id ? Number(id) : undefined } });
-          }}
-        >
-          <optgroup label={t("games.myDatabases")}>
-            <option value="mine/">{t("games.allMine")}</option>
-            {tree.map((c) => (
-              <option key={c.id} value={`mine/${c.id}`}>
-                {"\u2003".repeat(c.depth) + c.name}
-              </option>
-            ))}
-          </optgroup>
-          <optgroup label={t("games.publicDatabases")}>
-            {sources?.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}
-              </option>
-            ))}
-          </optgroup>
-        </Select>
-        <div className="relative w-36 grow @lg:grow-0">
-          <Search aria-hidden="true" className="pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-          <DraftInput type="search" className="pl-7" aria-label={t(own ? "games.searchOpponent" : "games.searchPlayer")} placeholder={t(own ? "games.searchOpponent" : "games.searchPlayer")} value={scope.filter.player ?? ""} onCommit={(player) => changeFilter({ player })} />
+      <Toolbar className="gap-y-1.5">
+        <div className="flex min-w-20 flex-1 @3xl:max-w-56 @3xl:flex-none">{who ? <PersonMenu who={who} onWho={(next) => savePlayerWho(who, next)} /> : <Place scope={scope} tree={tree} />}</div>
+        <div className="order-last flex min-w-0 basis-full flex-wrap items-center gap-2 @3xl:order-none @3xl:flex-1 @3xl:basis-0 @3xl:flex-nowrap">
+          {who && <PlayerRecord query={query} listed={rows} filter={filter} onFilter={scope.setFilter} className="w-52 max-w-full shrink-0" />}
+          <div className="min-w-40 flex-1">
+            <FilterBar
+              of={scope.of}
+              filter={filter}
+              onChange={scope.setFilter}
+              view={scope.view}
+              position={position}
+              onPosition={scope.setPosition}
+              onSave={who ? undefined : (name) => void saveFilter(name, { source: scope.of.source ?? "mine", filter: scope.fixed })}
+            />
+          </div>
         </div>
-        {position && !form && <Chip label={t("games.chipPosition", { number: position })} onRemove={() => setOptions({ position: 0 })} />}
-        {activeChips
-          // The open form shows everything but a fixed position; the search field shows the player.
-          .filter((c) => (form ? c.clears.includes("fen") : !c.clears.includes("player") || (scope.filter.color && !own)))
-          .map((c) => (
-            <Chip key={c.key} label={t(c.key, c.vars)} onRemove={() => changeFilter(Object.fromEntries(c.clears.map((k) => [k, undefined])))} />
-          ))}
-        <Button aria-expanded={form} onClick={() => setForm(!form)}>
-          {form ? <SlidersHorizontal /> : <Plus />}
-          {t("games.filter")}
-        </Button>
-        <p role="status" className={cn("ml-auto whitespace-nowrap text-muted-foreground transition-opacity delay-100", stale && "opacity-40")}>
-          {rows.shown === undefined ? null : filtered && everything !== undefined ? (
-            <>
-              <b className="font-semibold text-foreground">{num(total)}</b> {t("games.ofTotal", { total: everything })}
-            </>
-          ) : (
-            t("common.total", { count: total })
+        <div className="ml-auto flex shrink-0 items-center">
+          {current && (
+            <Tool label={t("games.openNew")} className="@max-sm:hidden" onClick={() => open(cursor, true)}>
+              <SquarePlus />
+            </Tool>
           )}
-        </p>
+          <Tool label={t("games.selectAll", { count: total })} className="@max-sm:hidden" disabled={!total || count === total} onClick={() => setSelection(ALL)}>
+            <ListChecks />
+          </Tool>
+          <Tool label={t("games.exportAll", { count: total })} disabled={!total || !!busy} onClick={() => exportGames({ ...batch, selection: ALL })}>
+            <Download />
+          </Tool>
+          <p role="status" title={summary} className={cn("ml-1.5 font-semibold transition-opacity delay-100", stale && "opacity-40")}>
+            {rows.shown !== undefined && (
+              <>
+                <span aria-hidden="true">{num(total)}</span>
+                <span className="sr-only">{summary}</span>
+              </>
+            )}
+          </p>
+        </div>
       </Toolbar>
-      {form && <FilterForm scope={scope} fixed={fixed} position={position} onPosition={(board) => setOptions({ position: board ?? 0 })} />}
 
       {rows.error && !total ? (
         <Message action={{ label: t("common.retry"), run: rows.retry }}>{t("common.failed", { reason: rows.error.message })}</Message>
       ) : rows.shown !== undefined && !total ? (
         filtered ? (
-          <Message
-            action={{
-              label: t("games.clearFilter"),
-              run: () => {
-                setOptions({ position: 0 });
-                setScope({ source: scope.source, filter: { collection: scope.filter.collection } });
-              },
-            }}
-          >
-            {t("games.noMatch")}
-          </Message>
+          <Message action={{ label: t("games.clearFilter"), run: scope.clear }}>{t("games.noMatch")}</Message>
+        ) : who || scope.of.source !== "mine" ? (
+          <Message>{t("games.empty")}</Message>
         ) : (
           <Message action={{ label: t("games.import"), run: () => openDialog({ type: "import" }) }}>{t("games.empty")}</Message>
         )
@@ -319,9 +299,10 @@ export default function GamesPanel({ params, update }: PanelProps) {
           onKeyDown={onKeyDown}
           className="group/list relative min-h-24 flex-1 overflow-x-hidden overflow-y-auto outline-none"
         >
-          <div role="row" aria-rowindex={1} style={{ ...grid, height: HEAD }} className="sticky top-0 z-10 grid items-center gap-x-2 @md:gap-x-3 border-b border-border bg-card px-2.5">
+          <div role="row" aria-rowindex={1} style={{ ...grid, height: HEAD }} className="sticky top-0 z-10 grid items-center gap-x-2 border-b border-border/70 bg-card pr-2.5 pl-1 @md:gap-x-3 [&>*:nth-child(2)]:-ml-1">
             <Checkbox
               tabIndex={-1}
+              className={cn(QUIET, "group-hover/list:opacity-100 group-focus-visible/list:opacity-100", count > 0 && "opacity-100")}
               aria-label={t("games.selectAll", { count: total })}
               checked={count > 0 && count === total}
               ref={(box) => {
@@ -331,12 +312,13 @@ export default function GamesPanel({ params, update }: PanelProps) {
             />
             {columns.map(({ id, label, sort: by, right }) => (
               <span key={id} role="columnheader" aria-sort={by && by === sort ? (descending ? "descending" : "ascending") : undefined} className={cn("flex min-w-0", right && "justify-end")}>
+                {label && !by && <span className="heading truncate">{t(label)}</span>}
                 {label && by && (
                   <button
                     type="button"
                     tabIndex={-1}
                     className={cn("heading flex min-w-0 cursor-pointer items-center gap-0.5 outline-none hover:text-foreground", by === sort && "text-foreground")}
-                    onClick={() => setOptions({ sort: by, descending: by === sort ? !descending : DESCENDING.has(by) })}
+                    onClick={() => scope.setSort(by, by === sort ? !descending : DESCENDING.has(by))}
                   >
                     <span className="truncate">{t(label)}</span>
                     {by === sort && (descending ? <ArrowDown className="size-2.5 shrink-0" /> : <ArrowUp className="size-2.5 shrink-0" />)}
@@ -348,7 +330,7 @@ export default function GamesPanel({ params, update }: PanelProps) {
           <div aria-hidden="true" style={{ height: Math.max(0, virtual.getTotalSize() - HEAD) }} />
           {items.map(({ index, start }) => {
             const game = rows.row(index);
-            const selected = !!game && isSelected(selection, game.id);
+            const selected = !!game && isSelected(selection, game);
             return (
               <div
                 key={index}
@@ -358,13 +340,13 @@ export default function GamesPanel({ params, update }: PanelProps) {
                 aria-selected={selected}
                 style={{ ...grid, height: ROW, transform: `translateY(${start}px)` }}
                 className={cn(
-                  "absolute inset-x-0 top-0 grid cursor-default items-center gap-x-2 @md:gap-x-3 border-b border-border/60 px-2.5 select-none hover:bg-muted",
+                  "group/row absolute inset-x-0 top-0 grid cursor-default items-center gap-x-2 pr-2.5 pl-1 select-none hover:bg-muted @md:gap-x-3 [&>*:nth-child(2)]:-ml-1",
                   selected && "bg-selected hover:bg-selected",
                   index === cursor && "shadow-[inset_2.5px_0_0_var(--primary)] group-focus-visible/list:outline-2 group-focus-visible/list:-outline-offset-2 group-focus-visible/list:outline-ring",
                 )}
                 draggable={!!game}
                 onDragStart={(e) => {
-                  if (game) startDrag(e, selected ? batch : { ...batch, selection: mark(NONE, [game.id], true) });
+                  if (game) startDrag(e, selected ? batch : { ...batch, selection: mark(NONE, [game], true) });
                 }}
                 onDragEnd={endDrag}
                 onClick={(e) => click(e, index)}
@@ -373,6 +355,7 @@ export default function GamesPanel({ params, update }: PanelProps) {
                   <>
                     <Checkbox
                       tabIndex={-1}
+                      className={cn(QUIET, "group-hover/row:opacity-100", index === cursor && "group-focus-visible/list:opacity-100", count > 0 && "opacity-100")}
                       aria-label={t("games.select", { white: game.white, black: game.black })}
                       checked={selected}
                       onChange={() => {}}
@@ -386,13 +369,25 @@ export default function GamesPanel({ params, update }: PanelProps) {
                       }}
                     />
                     {columns.map((c) => {
-                      const value = c.cell(game, date, names);
+                      const value = c.cell(game, { date, t });
+                      const person = c.person?.(game);
+                      // Both names are there, so the one that the result is about stands out.
+                      const meant = c.side && c.side === game.side && "font-semibold";
+                      if (person && realName(person)) {
+                        return (
+                          <span key={c.id} role="gridcell" title={person} className="flex min-w-0 items-center gap-0.5">
+                            <span className={cn("truncate", meant)}>{value}</span>
+                            <PlayerButton name={person} source={game.source} tabIndex={index === cursor ? 0 : -1} className={cn("group-hover/row:grid", index !== cursor && "hidden")} />
+                          </span>
+                        );
+                      }
                       return (
-                        <span key={c.id} role="gridcell" title={typeof value === "string" && c.width.startsWith("minmax") ? value : undefined} className={cn("truncate", c.right && "text-right", c.id === "result" && !own && outcome(game, scope.filter.player))}>
+                        <span key={c.id} role="gridcell" title={typeof value === "string" && c.width.startsWith("minmax") ? value : undefined} className={cn("truncate", c.right && "text-right", c.muted && "text-muted-foreground", meant)}>
                           {value}
                         </span>
                       );
                     })}
+                    <EditButton game={game} className={width < 400 ? "w-14" : "w-[102px]"} />
                   </>
                 ) : (
                   <span className="col-span-3 col-start-3 h-2 w-2/3 rounded-full bg-border/70" />
@@ -403,69 +398,80 @@ export default function GamesPanel({ params, update }: PanelProps) {
         </div>
       )}
 
-      {target && <Target mine={mine} tree={tree.filter((c) => c.id !== scope.filter.collection || !mine)} count={count} onClose={() => setTarget(false)} onChoose={(id, name) => transfer(batch, id, name)} onDone={() => setSelection(NONE)} />}
-      {total > 0 && (
-        <Footer className="flex-wrap gap-y-1.5">
-          {count > 0 && (
-            <span role="status" className="whitespace-nowrap">
-              <b className="font-semibold text-foreground">{num(count)}</b> {t("games.selected")}
-            </span>
+      {target && <Target mine={mine} tree={tree.filter((c) => c.id !== filter.collection || !mine)} count={count} onClose={() => setTarget(false)} onChoose={(id, name) => transfer(batch, id, name)} onDone={() => setSelection(NONE)} />}
+      {count > 0 && (
+        <Footer className="gap-1 py-1">
+          <span role="status" className="mr-1 whitespace-nowrap">
+            <b className="font-semibold text-foreground">{num(count)}</b> {t("games.selected")}
+          </span>
+          <Tool label={t("games.selectNone")} onClick={() => setSelection(NONE)}>
+            <X />
+          </Tool>
+          <Tool label={t(mine ? "games.move" : "games.copy")} aria-expanded={target} onClick={() => setTarget(!target)}>
+            <FolderInput />
+          </Tool>
+          {one?.source === "mine" && (
+            <Tool label={t("games.edit")} onClick={() => editGame(one)}>
+              <Pencil />
+            </Tool>
           )}
-          {count < total && (
-            <Button aria-label={t("games.selectAll", { count: total })} title={t("games.selectAll", { count: total })} onClick={() => setSelection(ALL)}>
-              <span className={cn(count > 0 && "@max-md:hidden")}>{t("games.selectAll", { count: total })}</span>
-              {count > 0 && <span className="@md:hidden">{t("games.all")}</span>}
-            </Button>
+          {count <= MAX_COPY && (
+            <Tool label={t("games.copyPgn")} disabled={!!busy} onClick={copyGames}>
+              <Copy />
+            </Tool>
           )}
-          {count > 0 && (
-            <>
-              {count === total && <Button onClick={() => setSelection(NONE)}>{t("games.selectNone")}</Button>}
-              <div className="flex">
-                <Button variant="ghost" size="icon" aria-expanded={target} aria-label={t(mine ? "games.move" : "games.copy")} title={t(mine ? "games.move" : "games.copy")} onClick={() => setTarget(!target)}>
-                  <FolderInput />
-                </Button>
-                {count <= MAX_COPY && (
-                  <Button variant="ghost" size="icon" aria-label={t("games.copyPgn")} title={t("games.copyPgn")} disabled={!!busy} onClick={copyGames}>
-                    <Copy />
-                  </Button>
-                )}
-                {mine && (
-                  <Button variant="ghost" size="icon" aria-label={t("games.delete")} title={t("games.delete")} disabled={!!busy} onClick={remove}>
-                    <Trash2 />
-                  </Button>
-                )}
-              </div>
-            </>
+          {mine && (
+            <Tool label={t("games.delete")} disabled={!!busy} onClick={remove}>
+              <Trash2 />
+            </Tool>
           )}
-          <div className="ml-auto flex flex-wrap justify-end gap-2">
-            {current && (
-              <span className="flex">
-                <Button onClick={() => open(cursor, true)}>
-                  <Plus />
-                  {t("games.openNew")}
-                </Button>
-              </span>
-            )}
-            <Button variant={count ? "default" : "outline"} disabled={!!busy} aria-label={exportLabel} title={exportLabel} onClick={exportGames}>
-              <Download />
-              <span className={cn(current && "@max-md:hidden")}>{exportLabel}</span>
-            </Button>
-          </div>
+          <Button className="ml-auto min-w-0 shrink" disabled={!!busy} onClick={() => exportGames(batch)}>
+            <Download />
+            <span className="truncate">{t(busy ?? "games.exportSelection")}</span>
+          </Button>
         </Footer>
       )}
     </Panel>
   );
 }
 
-function Chip({ label, onRemove }: { label: string; onRemove: () => void }) {
+/** Hidden until the row is pointed at, chosen or reached with the keys. Fingers cannot point, so they always see it. */
+const QUIET = "opacity-0 focus-visible:opacity-100 pointer-coarse:opacity-100";
+
+function Tool({ label, ...props }: ComponentProps<typeof Button> & { label: string }) {
+  return <Button variant="ghost" size="icon" aria-label={label} title={label} {...props} />;
+}
+
+function Place({ scope, tree }: { scope: GamesScope; tree: ReturnType<typeof flatten> }) {
   const { t } = useI18n();
+  const sources = useSources().data;
+  const { source } = scope.of;
   return (
-    <span className="flex h-7 max-w-full min-w-0 items-center gap-0.5 rounded-md border border-border bg-selected pl-2.5 font-medium">
-      <span className="truncate">{label}</span>
-      <button type="button" aria-label={t("games.removeFilter", { name: label })} className="grid size-6 shrink-0 cursor-pointer place-items-center rounded text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring" onClick={onRemove}>
-        <X className="size-3" />
-      </button>
-    </span>
+    <Select
+      className="max-w-44 min-w-0 shrink border-transparent font-semibold hover:bg-muted"
+      aria-label={t("games.database")}
+      value={source === "mine" ? `mine/${scope.filter.collection ?? ""}` : source}
+      onChange={(e) => {
+        const [to = "mine", id] = e.target.value.split("/");
+        setScope({ source: to, filter: { ...scope.filter, collection: id ? Number(id) : undefined } });
+      }}
+    >
+      <optgroup label={t("games.myDatabases")}>
+        <option value="mine/">{t("games.allMine")}</option>
+        {tree.map((c) => (
+          <option key={c.id} value={`mine/${c.id}`}>
+            {"\u2003".repeat(c.depth) + c.name}
+          </option>
+        ))}
+      </optgroup>
+      <optgroup label={t("games.publicDatabases")}>
+        {sources?.map((s) => (
+          <option key={s.id} value={s.id}>
+            {s.name}
+          </option>
+        ))}
+      </optgroup>
+    </Select>
   );
 }
 

@@ -52,7 +52,7 @@
   "dialogs.job.hide": "Im Hintergrund weiter",
   "dialogs.job.show": "Partien ansehen",
   "dialogs.job.stopped": "Der Import brach vorzeitig ab. Die Partien bis dahin sind gespeichert.",
-  "dialogs.job.lost": "Der Server antwortet nicht mehr. Prüfe, ob Lucena Trainer läuft, und importiere die Datei noch einmal; Gespeichertes wird übersprungen.",
+  "dialogs.job.lost": "Der Server antwortet nicht mehr. Prüfe, ob Lucena Studio läuft, und importiere die Datei noch einmal; Gespeichertes wird übersprungen.",
   "dialogs.job.notice": "Import fertig: {imported} neu, {duplicates} schon vorhanden, {failed} fehlerhaft.",
   "dialogs.errors.show": "Fehler",
   "dialogs.errors.export": "Fehlerliste speichern",
@@ -75,7 +75,7 @@
   "dialogs.account.asOf": "Stand {date}",
   "dialogs.account.update": "Neue holen",
   "dialogs.account.updateAll": "Alle aktualisieren",
-  "dialogs.account.everything": "Alles noch einmal holen (Gespeichertes wird übersprungen)",
+  "dialogs.account.everything": "Alles noch einmal holen (Gespeichertes bleibt, fehlende Zeiten werden ergänzt)",
   "dialogs.account.forget": "Aus dieser Liste entfernen (die Partien bleiben)",
   "dialogs.account.asking": "Warte auf {service}…",
   "dialogs.account.progress": "Partien geholt: {count}, bis {date}",
@@ -115,11 +115,5 @@
   "dialogs.deleteDatabase.empty": "Der Ordner ist leer, es gehen keine Partien verloren.",
   "dialogs.deleteDatabase.below": "Die Ordner darunter bleiben und rücken auf die oberste Ebene: {names}.",
   "dialogs.deleteDatabase.action": "Ordner löschen",
-  "dialogs.deleteDatabase.done": "„{name}“ gelöscht.",
-  "dialogs.me.title": "Unter welchen Namen spielst du?",
-  "dialogs.me.text": "Danach zeigen Listen, Training, Profil und Repertoire deine Seite. Mehrere Namen sind in Ordnung, zum Beispiel von Lichess und aus dem Verein.",
-  "dialogs.me.frequent": "Am häufigsten in deinen Partien",
-  "dialogs.me.yours": "Dein Name",
-  "dialogs.me.other": "Anderer Name",
-  "dialogs.me.example": "Nachname, Vorname oder Benutzername"
+  "dialogs.deleteDatabase.done": "„{name}“ gelöscht."
 }

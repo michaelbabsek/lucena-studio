@@ -4,12 +4,13 @@ import { useMemo, useRef, useState } from "react";
 import { cn } from "@/lib/cn";
 import { useI18n } from "@/lib/i18n";
 import { Button } from "@/ui/button";
-import { openPanel } from "@/workspace/dock";
 import type { Standing } from "./events-data";
 import { type Seat, columns, points, seats } from "./events-logic";
 import { PlayerName, ResultTile, TileLegend, type ViewProps, useRoundName } from "./events-parts";
+import { PlayerLink } from "./player-link";
+import { lookUp } from "./player-lookup";
 
-export const openProfile = (source: string, player: string) => openPanel("players", { source, options: { player } });
+export const openProfile = (source: string, player: string) => void lookUp(player, source);
 
 export function Performance({ player }: { player: Standing }) {
   const { t } = useI18n();
@@ -27,7 +28,7 @@ export function Performance({ player }: { player: Standing }) {
 }
 
 export function EventStandings({ source, detail, width }: ViewProps) {
-  const { t } = useI18n();
+  const { t, num } = useI18n();
   const { summary, standings } = detail;
   const box = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState<number | null>(null);
@@ -129,7 +130,7 @@ export function EventStandings({ source, detail, width }: ViewProps) {
                   <b>{points(player.points)}</b>
                   <span className="text-muted-foreground"> / {player.games}</span>
                 </span>
-                {tiebreak && <span className="text-right text-muted-foreground">{player.tiebreak?.toLocaleString() ?? "–"}</span>}
+                {tiebreak && <span className="text-right text-muted-foreground">{player.tiebreak == null ? "–" : num(player.tiebreak)}</span>}
                 {performance && (
                   <span className="text-right">
                     <Performance player={player} />
@@ -197,7 +198,13 @@ function PlayerGames({ source, detail, games, player, width }: ViewProps & { gam
             <span title={roundName(seat.round)} className={cn("shrink-0 truncate text-[12px] text-muted-foreground", width < 330 ? "w-5" : "w-28")}>
               {width < 330 ? (seat.round.extra ? t("events.extraShort") : seat.round.number) : roundName(seat.round)}
             </span>
-            <PlayerName player={opponent} plain={width < 330} className="min-w-0 flex-1" />
+            <span className="flex min-w-0 flex-1">
+              {opponent && (
+                <PlayerLink name={opponent.name} source={source}>
+                  <PlayerName player={opponent} plain={width < 330} />
+                </PlayerLink>
+              )}
+            </span>
             <span className="text-muted-foreground">{opponent?.elo}</span>
           </div>
         );

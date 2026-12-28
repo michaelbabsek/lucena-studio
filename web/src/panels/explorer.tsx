@@ -1,7 +1,7 @@
 import { ArrowLeftRight, Columns2, ListFilter, X } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { cn } from "@/lib/cn";
-import { useSources } from "@/lib/data";
+import { useCollections, useSources } from "@/lib/data";
 import { START_FEN, boardInfo, nodeAt, nodesAlong } from "@/lib/game";
 import { useI18n } from "@/lib/i18n";
 import { boards, useBoard } from "@/lib/state";
@@ -42,8 +42,10 @@ export default function ExplorerPanel({ id, params, update }: PanelProps) {
   const local = useSources().data;
   const allowed = live.use((s) => s.allowed);
   const sources: Named[] = [{ id: MINE, name: t("explorer.mine") }, ...(local ?? []), { id: MASTERS, name: t("explorer.masters") }];
+  // Until another one is chosen: the user's games if there are any.
+  const hasOwn = useCollections().data?.some((c) => !c.sample && c.games > 0);
   const known = (source: unknown) => !local || sources.some((s) => s.id === source);
-  const source = params.source && known(params.source) ? params.source : (local?.[0]?.id ?? MINE);
+  const source = params.source && known(params.source) ? params.source : ((hasOwn ? MINE : local?.[0]?.id) ?? MINE);
   const second = typeof options.compare === "string" && options.compare !== source && known(options.compare) ? options.compare : undefined;
   const shown = second ? [source, second] : [source];
   const nameOf = (source: string) => sources.find((s) => s.id === source)?.name ?? source;

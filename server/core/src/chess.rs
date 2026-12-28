@@ -67,8 +67,8 @@ pub fn unpack(blob: &[u8]) -> Vec<u16> {
     blob.as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes(*c)).collect()
 }
 
-/// Numbered movetext for a stored mainline, without the result token.
-pub fn movetext(start: Option<&str>, moves: &[u16]) -> Result<String, ChessError> {
+/// Numbered movetext for a stored mainline, without the result token. `clocks` are the seconds left after each move.
+pub fn movetext(start: Option<&str>, moves: &[u16], clocks: &[Option<u16>]) -> Result<String, ChessError> {
     let mut pos = match start {
         Some(fen) => parse_fen(fen)?,
         None => Chess::default(),
@@ -79,8 +79,12 @@ pub fn movetext(start: Option<&str>, moves: &[u16]) -> Result<String, ChessError
         if i > 0 {
             out.push(' ');
         }
-        number(&mut out, &pos, i == 0);
+        let clock = |i: usize| clocks.get(i).copied().flatten();
+        number(&mut out, &pos, i.checked_sub(1).is_none_or(|before| clock(before).is_some()));
         out.push_str(&SanPlus::from_move_and_play_unchecked(&mut pos, m).to_string());
+        if let Some(s) = clock(i) {
+            out.push_str(&format!(" {{ [%clk {}:{:02}:{:02}] }}", s / 3600, s / 60 % 60, s % 60));
+        }
     }
     Ok(out)
 }

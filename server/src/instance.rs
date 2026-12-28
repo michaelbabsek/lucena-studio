@@ -1,9 +1,9 @@
 //! One program per data folder. The first one holds a lock and leaves its address next to the database, so that
-//! the desktop app and `--open` find it instead of starting a second one.
+//! `--open` finds it instead of starting a second one.
 
 use std::{
     fs::{File, OpenOptions, TryLockError},
-    io::{self, Read, Seek, Write},
+    io::{self, Seek, Write},
     path::{Path, PathBuf},
     time::Duration,
 };
@@ -23,7 +23,6 @@ pub enum Claim {
 }
 
 pub struct Other {
-    file: File,
     path: PathBuf,
 }
 
@@ -33,7 +32,7 @@ impl Instance {
         let file = OpenOptions::new().read(true).write(true).create(true).truncate(false).open(&path)?;
         match file.try_lock() {
             Ok(()) => Ok(Claim::Ours(Self::new(file)?)),
-            Err(TryLockError::WouldBlock) => Ok(Claim::Taken(Other { file, path })),
+            Err(TryLockError::WouldBlock) => Ok(Claim::Taken(Other { path })),
             Err(TryLockError::Error(e)) => Err(e),
         }
     }
@@ -63,29 +62,24 @@ impl Other {
         }
         Err("another program is using this data folder but does not answer".into())
     }
-
-    /// Waits until the other program ends and takes its place.
-    pub async fn ended(self) -> io::Result<Instance> {
-        loop {
-            match self.file.try_lock() {
-                Ok(()) => return Instance::new(self.file),
-                Err(TryLockError::WouldBlock) => sleep(Duration::from_millis(500)).await,
-                Err(TryLockError::Error(e)) => return Err(e),
-            }
-        }
-    }
 }
 
-/// Resolves when standard input ends. The desktop app holds the other end of the pipe, so this also happens when
-/// the app crashes.
-pub async fn input_closed() {
-    let (closed, wait) = tokio::sync::oneshot::channel();
-    // A plain thread: a blocked read in the runtime would delay its end.
-    std::thread::spawn(move || {
-        let mut buffer = [0; 64];
-        let mut input = io::stdin().lock();
-        while matches!(input.read(&mut buffer), Ok(n) if n > 0) {}
-        let _ = closed.send(());
-    });
-    let _ = wait.await;
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn the_second_claim_learns_the_address_and_the_lock_ends_with_its_holder() {
+        let data = std::env::temp_dir().join(format!("lucena-claim-{}", std::process::id()));
+        std::fs::create_dir_all(&data).unwrap();
+        let Claim::Ours(mut first) = Instance::claim(&data).unwrap() else { panic!("the folder is free") };
+        first.publish("http://127.0.0.1:7").unwrap();
+        let Claim::Taken(other) = Instance::claim(&data).unwrap() else { panic!("the folder is taken") };
+        assert_eq!(other.address().await.unwrap(), "http://127.0.0.1:7");
+        drop(first);
+        assert!(matches!(Instance::claim(&data).unwrap(), Claim::Ours(_)));
+        // The address of the previous holder is forgotten.
+        assert_eq!(std::fs::read_to_string(data.join(FILE)).unwrap(), "");
+        std::fs::remove_dir_all(data).unwrap();
+    }
 }

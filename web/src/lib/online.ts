@@ -134,7 +134,7 @@ async function* wholeGames(response: Response): AsyncGenerator<string> {
 export async function* accountGames(service: Service, name: string, since: number | undefined, signal: AbortSignal): AsyncGenerator<string> {
   if (!validName(name)) throw new OnlineError("notFound");
   if (service === "lichess") {
-    const params = new URLSearchParams({ clocks: "false", evals: "false", opening: "true", sort: "dateAsc" });
+    const params = new URLSearchParams({ clocks: "true", evals: "false", opening: "true", sort: "dateAsc" });
     if (since) params.set("since", String(since));
     yield* wholeGames(await get(`https://lichess.org/api/games/user/${name}?${params}`, signal, "application/x-chess-pgn"));
     return;

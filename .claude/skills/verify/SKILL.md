@@ -1,6 +1,6 @@
 ---
 name: verify
-description: Run the checks of Lucena Trainer that fit the current change. Use it before every commit, before opening a pull request, and whenever the user asks whether everything still works.
+description: Run the checks of Lucena Studio that fit the current change. Use it before every commit, before opening a pull request, and whenever the user asks whether everything still works.
 ---
 
 # Verify a change
@@ -14,7 +14,6 @@ New files must be staged (`git add`), otherwise Nix does not see them.
 | `web/` | in `web/`: `pnpm typecheck`, `pnpm test` |
 | anything visible | the skill `run-app`, then `nix run .#e2e` |
 | `server/core/src/store.rs`, a table | the skill `change-schema` |
-| `desktop/`, `nix/macos.nix` | `nix run .#mac-checks`; the self test of the app needs a virtual machine, see `docs/releasing.md` |
 | `*.lock`, `pnpm-lock.yaml`, `Cargo.toml`, `package.json` | `nix run .#audit`, and `pnpmDeps.hash` as in `docs/development/recipes.md` |
 | a window, a text or a layout shown in the documentation | the skill `update-docs` |
 | **always, at the end** | `nix flake check` |

@@ -34,7 +34,7 @@ const STEPS = [5, 10, 15] as const;
 /** Rarer moves are not typical for a level. */
 const TYPICAL = 4;
 
-async function post<T>(path: string, line: Line, signal: AbortSignal): Promise<T> {
+export async function post<T>(path: string, line: Line, signal: AbortSignal): Promise<T> {
   const response = await fetch(`/api/levels${path}`, {
     method: "POST",
     headers: { "content-type": "application/json" },

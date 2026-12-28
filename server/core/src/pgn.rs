@@ -35,6 +35,9 @@ pub struct Game {
     pub keys: Vec<i64>,
     /// Full movetext, only when the game has comments, glyphs or variations.
     pub annotated: Option<String>,
+    /// Seconds left after each mainline move, `None` where the file has none. Only read when annotations are not kept,
+    /// which then have them.
+    pub clocks: Vec<Option<u16>>,
 }
 
 #[derive(Debug, Clone)]
@@ -96,6 +99,16 @@ fn clean(bytes: &[u8]) -> String {
     let text = String::from_utf8_lossy(bytes);
     let text = text.trim();
     if text == "?" { String::new() } else { text.chars().filter(|c| !c.is_control()).take(400).collect() }
+}
+
+/// The time in a comment such as "[%clk 1:30:56]", in seconds.
+fn clock(comment: &[u8]) -> Option<u16> {
+    let text = std::str::from_utf8(comment).ok()?;
+    let (_, rest) = text.split_once("[%clk")?;
+    let (time, _) = rest.split_once(']')?;
+    let time = time.trim().split('.').next()?;
+    let seconds = time.split(':').try_fold(0_u32, |sum, part| sum.checked_mul(60)?.checked_add(part.parse().ok()?))?;
+    u16::try_from(seconds).ok()
 }
 
 /// "2026.12.13" becomes "2026-12-13", unknown parts are cut: "2026.??.??" becomes "2026".
@@ -212,9 +225,7 @@ impl Visitor for Importer {
 
     /// Long comments may come in pieces; cutting them could tear a command like "[%cal ...]" apart.
     fn partial_comment(&mut self, m: &mut Movetext, comment: RawComment<'_>) -> ControlFlow<Self::Output> {
-        if self.keep_annotations {
-            m.comment.extend(comment.as_bytes());
-        }
+        m.comment.extend(comment.as_bytes());
         ControlFlow::Continue(())
     }
 
@@ -229,6 +240,14 @@ impl Visitor for Importer {
         }
         let mut whole = std::mem::take(&mut m.comment);
         whole.extend(comment.as_bytes());
+        if !self.keep_annotations
+            && m.stack.len() == 1
+            && let Some(last) = m.game.moves.len().checked_sub(1)
+            && let Some(time) = clock(&whole)
+        {
+            m.game.clocks.resize(last, None);
+            m.game.clocks.push(Some(time));
+        }
         if self.keep_annotations && m.error.is_none() {
             let text = String::from_utf8_lossy(&whole).replace(['{', '}'], "");
             let text = text.split_whitespace().collect::<Vec<_>>().join(" ");

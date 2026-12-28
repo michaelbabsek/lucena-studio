@@ -44,7 +44,7 @@ export function Shortcuts() {
                   <div key={s.combo} className="flex min-h-8 items-center justify-between gap-4 border-t border-border py-1">
                     <dt>{t(s.label)}</dt>
                     <dd className="flex shrink-0 gap-1">
-                      {keysOf(s.combo).map((k) => (
+                      {[...keysOf(s.combo), ...(s.also ? keysOf(s.also) : [])].map((k) => (
                         <kbd key={k} className="min-w-6 rounded border border-border bg-muted px-1.5 text-center font-sans font-medium">
                           {k}
                         </kbd>

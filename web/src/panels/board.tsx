@@ -2,7 +2,7 @@ import { ArrowUpDown, ChevronFirst, ChevronLast, ChevronLeft, ChevronRight, Chev
 import { type ReactNode, type WheelEvent, useMemo, useRef, useState } from "react";
 import { copyFen, copyPgn, download, fail } from "@/lib/actions";
 import { cn } from "@/lib/cn";
-import { formatScore, whiteShare } from "@/lib/engine";
+import { formatScore } from "@/lib/engine";
 import { START_FEN, type Tree, boardInfo, header, nodeAt } from "@/lib/game";
 import { type Key, useI18n } from "@/lib/i18n";
 import { type Hint, boards, openDialog, state, useBoard } from "@/lib/state";
@@ -10,9 +10,14 @@ import { Button } from "@/ui/button";
 import { type BoardShape, Chessboard } from "@/ui/chessboard";
 import { Checkbox, Input } from "@/ui/field";
 import { San } from "@/ui/san";
+import { ScoreChip } from "@/ui/score";
 import { diagramSvg, resolveColor, toPng } from "./board-diagram";
-import { BAR, FOOTER, GAP, type Material, PAD, bestHint, boardLayout, material, moveNumber, typedMove, useOpening, useSize, useStep } from "./board-info";
+import { BAR, FOOTER, GAP, type Material, PAD, bestHint, boardLayout, gauge, material, moveNumber, typedMove, useOpening, useSize, useStep } from "./board-info";
+import { useClocks } from "./clock";
 import { moveSound } from "./board-sound";
+import { PlayOn } from "./play-on";
+import { onlyLine, usePlaying, useWatching } from "./play-session";
+import { PlayerLink } from "./player-link";
 import { Panel } from "./shared";
 import type { PanelProps } from "./types";
 
@@ -30,6 +35,8 @@ export default function BoardPanel({ params, update }: PanelProps) {
   const { t } = useI18n();
   const id = params.board ?? 1;
   const board = useBoard(id);
+  const playing = usePlaying(id);
+  const watching = useWatching(id);
   const active = state.use((s) => s.active === id);
   const hints = state.use((s) => s.hints[id] ?? NO_HINTS);
   const options = { arrows: true, coordinates: true, sound: false, ...params.options };
@@ -47,7 +54,7 @@ export default function BoardPanel({ params, update }: PanelProps) {
   const opening = useOpening(tree, path);
   const pieces = useMemo(() => material(tree.start, fen), [tree.start, fen]);
   const hint = bestHint(Object.values(hints), fen);
-  const arrows = options.arrows ? Object.values(hints).filter((h) => h.fen === fen).map((h) => ({ from: h.uci.slice(0, 2), to: h.uci.slice(2, 4), brush: `var(--data-${h.family})` })) : [];
+  const arrows = options.arrows ? Object.values(hints).filter((h) => h.fen === fen && !h.quiet).map((h) => ({ from: h.uci.slice(0, 2), to: h.uci.slice(2, 4), brush: `var(--data-${h.family})` })) : [];
   useStep(path, () => options.sound && node && moveSound(node.san));
 
   const wheel = useRef(0);
@@ -61,13 +68,17 @@ export default function BoardPanel({ params, update }: PanelProps) {
 
   const over = info.over ? t(info.check ? "board.mate" : "board.drawn") : null;
   const atEnd = !!node && !node.children.length && path.every((i) => i === 0);
+  const result = header(tree, "Result");
+  const ended = info.over || (atEnd && /\d/.test(result));
+  const clock = useClocks(id, board, ended ? undefined : info.turn);
   const person = (color: "white" | "black") => {
-    const result = header(tree, "Result");
     const turn = info.turn === color;
     return {
       color,
       tree,
+      source: board.origin?.source,
       pieces: pieces[color],
+      clock: clock(color),
       status: atEnd && /\d/.test(result) ? score(result, color) : turn ? (over ?? t("board.toMove")) : "",
     };
   };
@@ -84,6 +95,7 @@ export default function BoardPanel({ params, update }: PanelProps) {
       <Control label={t("board.next")} onClick={() => boards.step(id, "next")} disabled={!(node ?? tree).children.length} icon={<ChevronRight />} />
       {!side && <Control label={t("board.last")} onClick={() => boards.step(id, "last")} disabled={!(node ?? tree).children.length} icon={<ChevronLast />} />}
       <Control label={t("board.flip")} onClick={() => boards.flip(id)} icon={<ArrowUpDown />} />
+      {!playing && <PlayOn fen={fen} line={() => onlyLine(tree, path)} side={flipped ? "black" : "white"} className="size-6.5 [&_svg]:size-4" />}
     </div>
   );
   const more = (
@@ -94,12 +106,14 @@ export default function BoardPanel({ params, update }: PanelProps) {
 
   const square = (
     <div className="flex shrink-0" style={{ gap: GAP, height: size }}>
-      <EvaluationBar hint={hint} flipped={flipped} />
-      <div style={{ width: size }} onWheel={onWheel}>
+      <EvaluationBar value={gauge(hint, info)} label={over ?? (hint ? t("board.evaluation", { score: formatScore(hint) }) : t("board.noEvaluation"))} flipped={flipped} />
+      {/* The board takes no focus itself. Without this the arrow keys would stay with the file list after a click. */}
+      <div style={{ width: size }} onWheel={onWheel} onPointerDownCapture={(e) => (e.currentTarget.ownerDocument.activeElement as HTMLElement | null)?.blur?.()}>
         <Chessboard
           fen={fen}
           flipped={flipped}
           lastMove={node?.uci}
+          interactive={!watching}
           onMove={(uci) => boards.play(id, uci)}
           shapes={arrows}
           onDraw={setDrawn}
@@ -155,14 +169,14 @@ export default function BoardPanel({ params, update }: PanelProps) {
                     </>
                   )}
                 </p>
-                {hint && <span className="px-1 font-semibold">{formatScore(hint)}</span>}
+                {hint && <ScoreChip value={hint} className="mr-1" />}
                 {more}
               </div>
             </div>
           ))}
         {open && (
           <Drawer onClose={() => setOpen(false)} offset={side ? 0 : FOOTER}>
-            <MoveInput fen={fen} play={(uci) => boards.play(id, uci)} />
+            {!watching && <MoveInput fen={fen} play={(uci) => boards.play(id, uci)} />}
             <div className="flex flex-wrap gap-x-4 gap-y-1.5">
               {(["arrows", "coordinates", "sound"] as const).map((option) => (
                 <label key={option} className="flex cursor-pointer items-center gap-1.5">
@@ -199,7 +213,7 @@ function Control({ label, icon, ...props }: { label: string; icon: ReactNode; on
   );
 }
 
-function Person({ color, tree, pieces, status, stacked }: { color: "white" | "black"; tree: Tree; pieces: Material; status: string; stacked?: boolean }) {
+function Person({ color, tree, source, pieces, status, clock, stacked }: { color: "white" | "black"; tree: Tree; /** Database of the game. */ source?: string; pieces: Material; status: string; clock: ReactNode; stacked?: boolean }) {
   const { t } = useI18n();
   const prefix = color === "white" ? "White" : "Black";
   const [title, elo] = [header(tree, `${prefix}Title`), header(tree, `${prefix}Elo`)];
@@ -219,7 +233,7 @@ function Person({ color, tree, pieces, status, stacked }: { color: "white" | "bl
     <>
       <span aria-hidden="true" className={cn("size-2.5 shrink-0 rounded-full border border-muted-foreground", color === "white" ? "bg-(--win)" : "bg-(--loss)")} />
       {title && <span className="text-muted-foreground">{title}</span>}
-      <span className="truncate font-semibold">{header(tree, prefix) || t(`common.${color}`)}</span>
+      <PlayerLink name={header(tree, prefix) || t(`common.${color}`)} source={source} className="font-semibold" />
     </>
   );
   if (stacked)
@@ -230,6 +244,7 @@ function Person({ color, tree, pieces, status, stacked }: { color: "white" | "bl
           {elo}
           {status && <span className="font-medium text-card-foreground">{status}</span>}
         </p>
+        {clock && <p className="flex">{clock}</p>}
         {captured}
       </div>
     );
@@ -240,28 +255,32 @@ function Person({ color, tree, pieces, status, stacked }: { color: "white" | "bl
       <span className="ml-auto" />
       {captured}
       {status && <span className="shrink-0 pl-1.5 font-medium">{status}</span>}
+      {clock}
     </div>
   );
 }
 
-/** White's share. Without an evaluation of exactly this position the bar stays empty. */
-function EvaluationBar({ hint, flipped }: { hint?: Hint; flipped: boolean }) {
-  const { t } = useI18n();
-  const share = hint ? whiteShare(hint.cp, hint.mate) : 50;
-  const label = hint ? t("board.evaluation", { score: formatScore(hint) }) : t("board.noEvaluation");
+/** White's share, with the number at the end of the side that is better. Without an evaluation of exactly this position the bar stays empty. */
+function EvaluationBar({ value, label, flipped }: { value: ReturnType<typeof gauge>; label: string; flipped: boolean }) {
+  const white = !value || value.share >= 50;
   return (
     <div
       role="meter"
       aria-label={label}
       aria-valuemin={0}
       aria-valuemax={100}
-      aria-valuenow={Math.round(share)}
+      aria-valuenow={Math.round(value?.share ?? 50)}
       title={label}
-      className={cn("relative h-full shrink-0 overflow-hidden rounded-[3px] border border-border", hint ? "bg-[#2a0a0e]" : "bg-muted")}
+      className={cn("relative h-full shrink-0 overflow-hidden rounded-[3px] border border-border", value ? "bg-(--loss)" : "bg-muted")}
       style={{ width: BAR }}
     >
-      {hint && <div className={cn("absolute inset-x-0 bg-white transition-[height] duration-250", flipped ? "top-0" : "bottom-0")} style={{ height: `${share}%` }} />}
+      {value && <div className={cn("absolute inset-x-0 bg-white transition-[height] duration-250", flipped ? "top-0" : "bottom-0")} style={{ height: `${value.share}%` }} />}
       <div className="absolute inset-x-0 top-1/2 h-px bg-active" />
+      {value && (
+        <span aria-hidden="true" className={cn("absolute inset-x-0 text-center text-[10px] leading-4 font-semibold tracking-tight tabular-nums", white === flipped ? "top-0.5" : "bottom-0.5", white ? "text-ink" : "text-white")}>
+          {value.text}
+        </span>
+      )}
     </div>
   );
 }

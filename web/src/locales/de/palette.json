@@ -10,7 +10,6 @@
   "palette.open": "öffnen",
   "palette.onBoard": "auf Brett {number}",
   "palette.onNewBoard": "auf neuem Brett",
-  "palette.mine": "Meine Partien",
   "palette.recent": "Zuletzt benutzt",
   "palette.commands": "Befehle",
   "palette.actions": "Aktionen",
@@ -26,6 +25,7 @@
   "palette.tour": "Rundgang zeigen",
   "palette.general": "Allgemein",
   "palette.onActiveBoard": "Auf dem aktiven Brett",
+  "palette.editGame": "Partieangaben bearbeiten",
   "palette.saveGame": "Partie speichern",
   "palette.previous": "Ein Zug zurück",
   "palette.next": "Ein Zug vor",
@@ -44,12 +44,12 @@
   "palette.tourWindowsTitle": "Jedes Fenster ist beweglich",
   "palette.tourWindows": "Zieh ein Fenster am Reiter an eine andere Stelle oder in ein eigenes Fenster. Bei mehreren Brettern zeigt eine Nummer, welchem es folgt.",
   "palette.tourLayoutsTitle": "Für jede Aufgabe ein Layout",
-  "palette.tourLayouts": "Wechsle zwischen Anordnungen für Analyse, Eröffnungen und Training. Sie bleiben so, wie du sie verlässt.",
+  "palette.tourLayouts": "Wechsle zwischen Anordnungen für Analyse, Eröffnungen, Training und Spielen. Sie bleiben so, wie du sie verlässt.",
   "palette.tourSearchTitle": "Alles finden",
-  "palette.tourSearch": "{search} findet Spieler, Partien, Eröffnungen und Befehle. Auch eine FEN kannst du dort einfügen.",
+  "palette.tourSearch": "{search} findet Spieler, Partien, Eröffnungen und Befehle. Auch eine FEN kannst du dort einfügen. Der Knopf daneben schlägt einen Spieler nach: was er spielt und wie erfolgreich.",
   "palette.tourAddTitle": "Engines und Fenster hinzufügen",
-  "palette.tourAdd": "Lass mehrere Engines nebeneinander rechnen oder öffne ein Spielerprofil. Mit {help} siehst du alle Tastenkürzel.",
+  "palette.tourAdd": "Lass mehrere Engines nebeneinander rechnen oder schlag einen Gegner nach. Mit {help} siehst du alle Tastenkürzel.",
   "palette.files": "Dateien ein- oder ausblenden",
-  "palette.tourFilesTitle": "Hier liegen deine Partien",
-  "palette.tourFiles": "Wähle oben einen Ordner und klicke unten auf eine Partie. Sie öffnet sich auf dem aktuellen Brett."
+  "palette.tourFilesTitle": "Hier liegt alles, was du anlegst",
+  "palette.tourFiles": "Das Datenbank-Symbol klappt deine Partien, Ordner und Repertoires aus. Ein Klick auf eine Partie öffnet sie auf dem aktuellen Brett. Das Symbol darunter hat öffentliche Datenbanken zum Nachschlagen."
 }

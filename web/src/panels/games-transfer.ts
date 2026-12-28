@@ -4,8 +4,8 @@ import { download, fail } from "@/lib/actions";
 import { type JobState, api } from "@/lib/api";
 import { text } from "@/lib/i18n";
 import { notify, refresh } from "@/lib/state";
-import { type Selection, countSelected } from "./games-selection";
-import { type Query, fetchIds } from "./games-rows";
+import { type Query, fetchRefs } from "./games-rows";
+import { type Ref, type Selection, countSelected, isSelected } from "./games-selection";
 
 /** A selection together with the list it was made in. */
 export interface Batch {
@@ -16,13 +16,25 @@ export interface Batch {
 
 export const batchSize = (b: Batch) => countSelected(b.selection, b.total);
 
-export async function batchIds({ query, selection, total }: Batch): Promise<number[]> {
-  if (!selection.all) return [...selection.ids];
-  return (await fetchIds(query, 0, total)).filter((id) => !selection.ids.has(id));
+/** Only games of the user can be moved and deleted. */
+export function allMine({ query, selection }: Batch): boolean {
+  if (!query.who) return query.source === "mine";
+  return selection.all ? query.who.every((m) => m.source === "mine") : [...selection.games.values()].every((g) => g.source === "mine");
 }
 
-const toBlob = async (b: Batch) =>
-  api.exportGames({ source: b.query.source, ...(b.selection.all && !b.selection.ids.size ? { filter: b.query.filter } : { ids: await batchIds(b) }) });
+export async function batchRefs({ query, selection, total }: Batch): Promise<Ref[]> {
+  if (!selection.all) return [...selection.games.values()];
+  return (await fetchRefs(query, 0, total)).filter((g) => isSelected(selection, g));
+}
+export const batchIds = async (batch: Batch) => (await batchRefs(batch)).map((g) => g.id);
+
+export const exportRefs = (games: Ref[]) => api.exportGames({ refs: games.map(({ source, id }) => [source, id]) });
+
+async function toBlob(batch: Batch): Promise<Blob> {
+  const { query, selection } = batch;
+  if (!selection.all || selection.games.size) return exportRefs(await batchRefs(batch));
+  return api.exportGames(query.who ? { who: query.who, filter: query.filter } : { source: query.source, filter: query.filter });
+}
 
 export async function exportBatch(batch: Batch, name: string) {
   try {
@@ -49,11 +61,11 @@ async function copyInto(batch: Batch, collection: number, name: string): Promise
   }
 }
 
-/** Own games move to the database, games of a public database are copied into it. */
+/** Own games move to the folder. As soon as others are among them, all are copied, and the import leaves out what is there. */
 export async function transfer(batch: Batch, collection: number, name: string): Promise<boolean> {
   const count = batchSize(batch);
   try {
-    if (batch.query.source === "mine") {
+    if (allMine(batch)) {
       const { changed } = await api.moveGames(await batchIds(batch), collection);
       refresh();
       notify(changed === 1 ? text("games.movedOne", { name }) : text("games.moved", { count: changed, name }));
@@ -79,7 +91,7 @@ export function startDrag(e: React.DragEvent, batch: Batch) {
   dragged = batch;
   const count = batchSize(batch);
   e.dataTransfer.setData(TYPE, "");
-  e.dataTransfer.effectAllowed = batch.query.source === "mine" ? "move" : "copy";
+  e.dataTransfer.effectAllowed = allMine(batch) ? "move" : "copy";
   const { ownerDocument } = e.currentTarget;
   const label = ownerDocument.createElement("div");
   label.textContent = count === 1 ? text("games.oneGame") : text("common.total", { count });

@@ -1,6 +1,6 @@
 ---
 name: update-data
-description: Update the pinned downloads of Lucena Trainer - Lichess broadcast months, reference databases, engine networks, engines. Use it for a new month of games, a hash mismatch ("specified … got …"), a 429 or 404 of a download, or a new data source or engine.
+description: Update the pinned downloads of Lucena Studio - Lichess broadcast months, reference databases, engine networks, engines. Use it for a new month of games, a hash mismatch ("specified … got …"), a 429 or 404 of a download, or a new data source or engine.
 ---
 
 # Update pinned data

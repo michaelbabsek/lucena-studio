@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calendar, dayToIso, follow, gradeOf, moveName, remaining, scoreText, shortfall, todayOf, weekday } from "./training-logic";
+import { calendar, chosenBooks, dayToIso, follow, gradeOf, moveName, plainUci, remaining, scoreText, shortfall, todayOf, toggleBook, weekday } from "./training-logic";
 
 const START = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 
@@ -26,6 +26,11 @@ describe("training", () => {
     expect(follow(START, ["e2e4"], 0)).toEqual({ fen: START, last: undefined });
   });
 
+  it("knows castling in both spellings", () => {
+    const fen = "r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1";
+    expect([plainUci(fen, "e1h1"), plainUci(fen, "e1g1"), plainUci(fen, "e1a1"), plainUci(fen, "a1a7")]).toEqual(["e1g1", "e1g1", "e1c1", "a1a7"]);
+  });
+
   it("names moves with their number", () => {
     expect(moveName(START, "g1f3")).toMatchObject({ label: "1.", san: "Nf3" });
     expect(moveName("4k3/8/8/8/8/3K4/7r/8 b - - 0 23", "h2h1")).toMatchObject({ label: "23…", san: "Rh1" });
@@ -50,5 +55,26 @@ describe("training", () => {
   it("estimates the rest only from enough progress", () => {
     expect(remaining(0.02, 10)).toBeNull();
     expect(remaining(0.5, 20)).toBe(20);
+  });
+});
+
+describe("repertoires to practise", () => {
+  const list = [{ id: 1 }, { id: 2 }, { id: 3 }];
+  const ids = (choice: unknown, selected: number | null = 2) => chosenBooks(list, choice, selected).map((b) => b.id);
+
+  it("are the selected one until the user chooses", () => {
+    expect(ids(undefined)).toEqual([2]);
+    expect(ids(undefined, null)).toEqual([]);
+    expect(ids("")).toEqual([]);
+    expect(ids("3,1,9")).toEqual([1, 3]);
+    expect(ids("all")).toEqual([1, 2, 3]);
+    expect(chosenBooks([{ id: 5 }], "1,2", 5)).toEqual([{ id: 5 }]);
+  });
+
+  it("are ticked one by one", () => {
+    expect(toggleBook(list, [{ id: 2 }], 1)).toBe("1,2");
+    expect(toggleBook(list, [{ id: 2 }], 2)).toBe("");
+    expect(toggleBook(list, [{ id: 1 }, { id: 2 }], 3)).toBe("all");
+    expect(toggleBook(list, list, 1)).toBe("2,3");
   });
 });

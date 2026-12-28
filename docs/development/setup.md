@@ -13,7 +13,7 @@ echo "experimental-features = nix-command flakes" >> ~/.config/nix/nix.conf
 ```
 
 Everything else, from the compiler to the test browser, comes from the flake. Without Nix, install the tools named in
-the [README](../../README.md#3-without-nix) and use the scripts; both ways are kept equal.
+the [README](../../README.md#2-without-nix) and use the scripts; both ways are kept equal.
 
 ## 2. Clone and start
 

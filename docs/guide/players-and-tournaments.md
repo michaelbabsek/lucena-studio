@@ -2,45 +2,73 @@
 
 [Contents](README.md)
 
-## Player profile
+## Look up a player
 
-Add the **Player profile** window. Choose the games at the top (**My games** or a public database), type a name under
-**Find a player**, and pick the **Period**: all time, or the last 36, 12 or 3 months up to the player's last game.
-You can also find players with ⌘K (Ctrl+K), or click a name in a tournament.
+Press **P**, or choose **Players** at the top right. Type a name and press Enter. All your databases are searched at
+once: your own games, the public databases and the [online accounts](#games-from-lichess-or-chesscom) you have fetched.
+Two windows open beside the board: the player's games, and the player's moves.
 
-**Profile** shows:
+You can also get there from anywhere else:
 
-- results with each colour, and against stronger, equal (within 50 points) and weaker opponents;
-- the rating over time, by classical, rapid, blitz and bullet;
-- the form over the last 40 games;
-- the openings played as a tree, down to move 8;
-- the most frequent opponents and the length of the games.
+- type the name into the search (⌘K, Ctrl+K);
+- click a name beside the board or in a tournament.
 
-Click a result, a line or a bar to see those games in the [game table](games.md#the-game-table).
+Before you type, the search offers your pinned players and those you looked up last.
 
-**+/−** compares the score with what the ratings predict, in percentage points. **Performance** is the rating that would
-match the results. Both need at least five rated games.
+![The games of a player at the top right, the moves below the board](../images/player.png)
 
-If you play under several names, the window starts with the one that has the most games. Games against the program do
-not count.
+## The games of a player
 
-![A player profile with results, rating history and openings](../images/player.png)
+The window is a [game table](games.md#the-game-table) for one player, across all databases. A game that two databases have
+is there once. Everything is seen from the player's side: a green **W** is a win, a grey **D** a draw, a red **L** a loss.
 
-## Prepare against an opponent
+The bar at the top is the record. Click its wins, draws or losses to see only these; another click shows all of them again.
 
-Choose the opponent, then **Prepare**, and say which colour **you** will have. You see:
+**Filter…** beside it takes every detail of the games: opponent, colour, Elo, date, time control, opening, tournament, or
+round, title and the other headers. See [Sort and filter](games.md#sort-and-filter).
 
-- the **Most likely line**, which you can put **To the board**;
-- where the opponent **Scores less than expected** and **Scores more than expected**;
-- the opponent's openings with that colour, and the latest games.
+## The moves of a player
 
-Bring the games you want to study onto a board and look at them with the [engines](analysis.md).
+The window follows the board you are working on, like [Moves played](analysis.md#moves-played), but counts only the games
+of this player. For each move it shows the number of games, the results and when it was last played. The label at the top
+says whether the player or an opponent is to move. The filter is the same as in the table: change one, and the other
+follows.
 
-## Compare two players
+- Click a move to play it on the board. With the arrow keys up and down you choose a move, Enter plays it.
+- The two circles choose the colour of the player.
+- Below the moves are the newest games with this position. The icon beside the heading shows all of them in the table.
+- A move that is in your selected [repertoire](openings.md#your-repertoire) has a mark.
 
-Choose **Compare** and a second player, or one of the frequent opponents. You see their games against each other, their
-numbers side by side, both rating histories, and the openings a game between them would probably reach with either
-colour.
+The lock keeps the position while you move on the board. Click it again to follow the board.
+
+## Several players side by side
+
+Each player you look up gets windows and filters of their own, as tabs beside those of the last one. Drag a tab to the
+edge of another window to see both at once. Looking somebody up again brings the open windows to the front.
+
+## Games from Lichess or Chess.com
+
+If somebody is in none of your databases, choose **Get someone’s games from Lichess or Chess.com…** in the search for
+players, or **Add online games** in the menu of a player you have open. Type the user name, choose the service and the period
+(3 months, 12 months or everything), and then **Get games**. Nothing is fetched before you press the button; see
+[what is sent](faq.md#what-goes-over-the-network). You can go on working meanwhile.
+
+These games are kept apart from yours: they are not in **My games** and never count as your own.
+**Add online games** also lists the accounts already fetched. **Update** gets the new games, **Remove** deletes the
+games of the account from your computer.
+
+## Pin players and connect their names
+
+Click the name at the top left of the table. **Pin** keeps the player at the top of the search.
+
+Databases and websites often write a player differently. Choose **Other name…** and pick the other spelling: the games
+then count together. The program never connects names by itself. The cross on a name separates it again. Online accounts
+you add to a player are connected in the same way.
+
+## What to keep in mind
+
+- A public database knows only its own games: Broadcasts 2026 has only games in which both players are rated at least
+  2000. Two people with the same name in one database count as one.
 
 ## Tournaments
 
@@ -56,7 +84,7 @@ Open a tournament for its views:
 - **Openings** played.
 
 **Games list** shows all games in the game table. **Export PGN** and **Export round as PGN** save them. Click a player
-to open the profile.
+to [look them up](#look-up-a-player).
 
 A database may hold only part of a tournament; Broadcasts 2026 has only games in which both players are rated
 at least 2000. A note above the table says what is missing. Places are given only when the games prove them.

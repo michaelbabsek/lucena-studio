@@ -35,7 +35,7 @@ const line = (rank: number, cp: number) => ({ rank, depth: 1, cp, mate: null, np
 const request = (fen: string) => ({ fen, moves: [fen], lines: 2, threads: 1 });
 
 it("ignores results of an earlier position and stops the process", () => {
-  const { result, rerender } = renderHook(({ fen, on }) => useEngine("stockfish", on, request(fen)), { initialProps: { fen: "a", on: true } });
+  const { result, rerender } = renderHook(({ fen, on }) => useEngine("program", on, request(fen)), { initialProps: { fen: "a", on: true } });
   const ws = FakeSocket.all[0]!;
   act(() => ws.onopen?.());
   ws.reply({ type: "info", id: 1, lines: [line(1, 10)] });
@@ -57,8 +57,9 @@ it("ignores results of an earlier position and stops the process", () => {
 });
 
 it("shows the earlier result of a known position until the new search is deeper", () => {
-  const { result, rerender } = renderHook(({ fen }) => useEngine("stockfish", true, request(fen)), { initialProps: { fen: "a" } });
+  const { result, rerender } = renderHook(({ fen }) => useEngine("program", true, request(fen)), { initialProps: { fen: "a" } });
   const ws = FakeSocket.all[0]!;
+  act(() => ws.onopen?.());
   const visit = (fen: string) => {
     rerender({ fen });
     act(() => vi.advanceTimersByTime(1000));
@@ -75,7 +76,7 @@ it("shows the earlier result of a known position until the new search is deeper"
 });
 
 it("pauses without a request and starts again after a crash", () => {
-  const { result, rerender } = renderHook(({ on }) => useEngine("stockfish", true, on ? request("a") : null), { initialProps: { on: true } });
+  const { result, rerender } = renderHook(({ on }) => useEngine("program", true, on ? request("a") : null), { initialProps: { on: true } });
   const ws = FakeSocket.all[0]!;
   act(() => ws.onopen?.());
   ws.reply({ type: "started", id: 1, threads: 1 });

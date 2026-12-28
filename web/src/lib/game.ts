@@ -14,7 +14,7 @@ export interface MoveNode {
   nags: number[];
   before: string;
   comment: string;
-  /** Commands like "[%clk 0:10:00]" from the comments after and before the move. Never shown, only written back. */
+  /** Commands like "[%clk 0:10:00]" from the comments after and before the move. Written back unchanged; `clock.ts` reads the times. */
   commands?: string;
   commandsBefore?: string;
   children: MoveNode[];
@@ -65,7 +65,22 @@ const writeComment = (commands: string | undefined, text: string) => {
 
 export function parseGame(pgn: string): Tree {
   const game = parsePgn(pgn)[0];
-  if (!game) return emptyTree();
+  return game ? treeOf(game) : emptyTree();
+}
+
+/** All games of a PGN, for example the chapters of a study. */
+export const parseGames = (pgn: string): Tree[] => parsePgn(pgn).map(treeOf);
+
+/** How many moves the text has, readable or not. */
+export const countWritten = (pgn: string): number => {
+  const count = (node: PgnNode<PgnNodeData>): number => node.children.reduce((sum, child) => sum + 1 + count(child), 0);
+  return parsePgn(pgn).reduce((sum, game) => sum + count(game.moves), 0) + (withoutText(pgn).match(FOREIGN)?.length ?? 0);
+};
+/** Moves with the letters of German pieces (Springer, Läufer, Turm, Dame), which the parser skips without a word. */
+const FOREIGN = /(?<![A-Za-z])[SLTD][a-h]?[1-8]?x?[a-h][1-8]/g;
+const withoutText = (pgn: string) => pgn.replace(/^\[.*\]\s*$/gm, "").replace(/\{[^}]*\}/g, "").replace(/;.*$/gm, "");
+
+function treeOf(game: PgnGame<PgnNodeData>): Tree {
   const headers = Object.fromEntries(game.headers);
   const wanted = headers.FEN;
   const start = wanted && isLegalFen(wanted) ? makeFen(parseFen(wanted).unwrap()) : INITIAL_FEN;
@@ -154,7 +169,7 @@ function withChildren(tree: Tree, path: Path, change: (list: MoveNode[]) => Move
   return { ...tree, children: update(tree.children, path) };
 }
 
-export function updateNode(tree: Tree, path: Path, change: Partial<Pick<MoveNode, "comment" | "nags">>): Tree {
+export function updateNode(tree: Tree, path: Path, change: Partial<Pick<MoveNode, "comment" | "nags" | "commands">>): Tree {
   const last = path.at(-1);
   if (last === undefined) return change.comment === undefined ? tree : { ...tree, comment: change.comment };
   return withChildren(tree, path.slice(0, -1), (list) => list.map((n, i) => (i === last ? { ...n, ...change } : n)));

@@ -1,5 +1,5 @@
 // Pure helpers of the training window.
-import { describeLine, emptyTree, fenAt, play } from "@/lib/game";
+import { describeLine, emptyTree, fenAt, nodeAt, play } from "@/lib/game";
 import { formatScore } from "@/lib/engine";
 import type { Activity, Overview, Score } from "./training-api";
 
@@ -21,10 +21,13 @@ export function follow(fen: string, line: string[], count: number): { fen: strin
     const next = play(now.tree, now.path, uci);
     if (!next) break;
     now = next;
-    last = uci;
+    last = nodeAt(now.tree, now.path)?.uci ?? uci;
   }
   return { fen: fenAt(now.tree, now.path), last };
 }
+
+/** Castling as the king's move, also if it was written as "king takes rook". */
+export const plainUci = (fen: string, uci: string) => follow(fen, [uci], 1).last ?? uci;
 
 /** "23." or "23…" and the move, ready to be shown. */
 export function moveName(fen: string, uci: string): { label: string; san: string } {
@@ -77,4 +80,19 @@ export const dayToIso = (day: number) => new Date(day * 86_400_000).toISOString(
 /** Seconds a search still needs, once there is enough to estimate from. */
 export function remaining(progress: number, seconds: number): number | null {
   return progress < 0.08 || seconds < 2 ? null : Math.ceil((seconds * (1 - progress)) / progress / 5) * 5;
+}
+
+/**
+ * The repertoires to practise. The window keeps them as a list of ids or as "all", which includes later ones. As long as
+ * nothing was chosen it is the one that is selected everywhere else.
+ */
+export function chosenBooks<T extends { id: number }>(list: T[], choice: unknown, selected: number | null): T[] {
+  if (list.length === 1 || choice === "all") return list;
+  const ids = typeof choice === "string" ? choice.split(",").map(Number) : [selected];
+  return list.filter((b) => ids.includes(b.id));
+}
+/** What the window keeps after a repertoire was ticked or unticked. */
+export function toggleBook(list: { id: number }[], chosen: { id: number }[], id: number): string {
+  const ids = list.map((b) => b.id).filter((n) => chosen.some((b) => b.id === n) !== (n === id));
+  return ids.length === list.length ? "all" : ids.join();
 }

@@ -1,7 +1,7 @@
 // Loads what the explorer shows: statistics of several databases at once, the opening name and the end of the database.
 import { useEffect, useState } from "react";
 import { type Explorer, type Filter, api } from "@/lib/api";
-import { useRemote } from "@/lib/data";
+import { changes, useRemote } from "@/lib/data";
 import { knownMasters, masters } from "@/lib/online";
 import { state } from "@/lib/state";
 import { createStore } from "@/lib/store";
@@ -46,7 +46,7 @@ export function useStatistics(sources: string[], fen: string, options: Options) 
   const revision = state.use((s) => s.revision);
   const [results, setResults] = useState<Record<string, Loaded & { key: string }>>({});
   const [round, setRound] = useState(0);
-  const keyOf = (source: string) => `${source} ${JSON.stringify(filterOf(options, source))} ${source === MINE ? revision : ""} ${fen}`;
+  const keyOf = (source: string) => `${source} ${JSON.stringify(filterOf(options, source))} ${changes(source) ? revision : ""} ${fen}`;
 
   useEffect(() => {
     const abort = new AbortController();

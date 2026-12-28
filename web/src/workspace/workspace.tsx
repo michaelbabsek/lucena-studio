@@ -2,14 +2,18 @@ import { type DockviewApi, type DockviewGroupPanel, type DockviewReadyEvent, Doc
 import { Component, type ReactNode, useCallback, useEffect, useMemo, useRef } from "react";
 import { type Key, text, useI18n } from "@/lib/i18n";
 import { boards } from "@/lib/state";
+import { usePlaying } from "@/panels/play-session";
 import { panels } from "@/panels/registry";
 import { Message } from "@/panels/shared";
-import type { PanelParams } from "@/panels/types";
+import { LINKED, type PanelKind, type PanelParams } from "@/panels/types";
 import { Button } from "@/ui/button";
-import { addWindow, boardClosed, boardInFront, countBoards, runWaiting, setDock, view } from "./dock";
+import { addWindow, boardClosed, boardInFront, countBoards, openPanel, runWaiting, setDock, view } from "./dock";
 import { applyLayout, applyTheme, isApplying, layoutChanged, session } from "./session";
 import { onKey } from "./shortcuts";
 import { GroupActions, Tab } from "./tab";
+
+/** Windows in which engines judge the position on a board. */
+const JUDGES: ReadonlySet<PanelKind> = new Set(["engine", "levels", "pitfalls", "report"]);
 
 /** One broken window must not take the others down. */
 class Guard extends Component<{ children: ReactNode; message: string; retry: string }, { failed: boolean }> {
@@ -36,6 +40,10 @@ function PanelHost({ api, params }: IDockviewPanelProps) {
     },
     [api],
   );
+  // A window whose board was closed has nothing to show, and an engine must not go on calculating for it.
+  const alone = view.use((s) => p.board !== undefined && p.kind !== "board" && p.kind !== "play" && LINKED.has(p.kind) && !s.shown.includes(p.board));
+  // Whoever plays gets no help, and the engines leave the computer to the opponent.
+  const playing = usePlaying(JUDGES.has(p.kind) ? (p.board ?? 1) : undefined);
   const Content = panels[p.kind];
   if (!Content) return null;
   return (
@@ -48,7 +56,13 @@ function PanelHost({ api, params }: IDockviewPanelProps) {
       }}
     >
       <Guard message={t("workspace.crashed")} retry={t("common.retry")}>
-        <Content id={api.id} params={p} update={update} />
+        {alone ? (
+          <Message action={{ label: t("workspace.showBoard"), run: () => openPanel("board", { board: p.board }) }}>{t("workspace.boardClosed")}</Message>
+        ) : playing ? (
+          <Message action={{ label: t("workspace.toGame"), run: () => openPanel("play", { board: p.board ?? 1 }) }}>{t("workspace.noHelp")}</Message>
+        ) : (
+          <Content id={api.id} params={p} update={update} />
+        )}
       </Guard>
     </div>
   );
@@ -108,7 +122,7 @@ function watchPopouts(api: DockviewApi) {
     applyTheme(session.get().theme);
     child.addEventListener("keydown", onKey);
     const rename = () => {
-      child.document.title = `${group.activePanel?.title ?? ""} – Lucena Trainer`;
+      child.document.title = `${group.activePanel?.title ?? ""} – Lucena Studio`;
     };
     rename();
     for (const p of group.panels) p.api.onDidTitleChange(rename);
@@ -128,7 +142,9 @@ export function Workspace() {
   }, []);
   // What screen readers hear when windows move.
   const messages = useMemo(() => {
-    const say = (key: Key) => (title: string) => t(key, { title });
+    // A new window has no title yet, only its id, which begins with its kind.
+    const named = (title: string) => (/^[a-z]+-[0-9a-f]{8}$/.test(title) ? t(`workspace.kind.${title.split("-")[0]}` as Key) : title);
+    const say = (key: Key) => (title: string) => t(key, { title: named(title) });
     return {
       panelOpened: say("workspace.said.opened"),
       panelClosed: say("workspace.said.closed"),

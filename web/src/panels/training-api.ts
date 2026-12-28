@@ -1,5 +1,5 @@
 // The training endpoints of the server and the state of the running search.
-import { ApiError } from "@/lib/api";
+import { ApiError, api } from "@/lib/api";
 import { createStore } from "@/lib/store";
 import type { Grade } from "./training-logic";
 
@@ -134,3 +134,6 @@ export async function startSearch(deck: Deck, games: number) {
 }
 
 export const stopSearch = () => call<null>("DELETE", "/scan");
+
+/** Whose mistakes are searched. The server keeps the names under a setting that is older than this window. */
+export const saveNames = (names: string[]) => api.saveSetting("player", names);

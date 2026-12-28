@@ -1,22 +1,24 @@
 // The layouts a new installation starts with. Sizes are shares of the workspace.
 import type { DockviewApi } from "dockview-react";
 import type { Key } from "@/lib/i18n";
+import { boardOf } from "@/lib/state";
 import { DEFAULT_ELO } from "@/lib/strength";
 import type { PanelParams } from "@/panels/types";
 import { newId } from "./dock";
 
-export type TemplateId = "analyse" | "prepare" | "three" | "train" | "practise";
+export type TemplateId = "analyse" | "openings" | "train" | "practise";
 type Direction = "within" | "right" | "below" | "left" | "above";
 
 function builder(api: DockviewApi) {
   const { width, height } = api;
-  return (params: PanelParams, at?: { to: string; side: Direction; w?: number; h?: number; quiet?: boolean }) => {
+  /** Without `to` the window goes to the edge of the whole workspace. */
+  return (params: PanelParams, at?: { to?: string; side: Direction; w?: number; h?: number; quiet?: boolean }) => {
     const id = newId(params.kind);
     api.addPanel({
       id,
       component: "panel",
       params,
-      ...(at && { position: { referencePanel: at.to, direction: at.side } }),
+      ...(at && { position: at.to ? { referencePanel: at.to, direction: at.side } : { direction: at.side } }),
       ...(at?.w && { initialWidth: Math.round(width * at.w) }),
       ...(at?.h && { initialHeight: Math.round(height * at.h) }),
       ...(at?.quiet && { inactive: true }),
@@ -25,67 +27,80 @@ function builder(api: DockviewApi) {
   };
 }
 
-const stockfish = (board: number, lines = 3): PanelParams => ({ kind: "engine", board, engine: "stockfish", lines, threads: 2, depth: 24, running: true });
+const engine = (board: number, name: string): PanelParams => ({ kind: "engine", board, engine: name, lines: 3, threads: 2, depth: 24, running: true });
 
-export const templates: Record<TemplateId, { name: Key; build: (api: DockviewApi) => void }> = {
-  // Everything at a glance: the board, its moves, two engines and what others played here.
+interface Template {
+  name: Key;
+  /** The board it starts with, unless it is given one. */
+  board?: number;
+  build: (api: DockviewApi, board: number) => void;
+}
+
+/** One layout for each thing people do; whoever only analyses needs no other than the first. */
+export const templates: Record<TemplateId, Template> = {
+  // Everything in sight and nothing twice: the board, and beside it the moves, one's own games, two engines and pitfalls.
   analyse: {
     name: "workspace.analyse",
-    build(api) {
+    board: 1,
+    build(api, number) {
       const add = builder(api);
-      const board = add({ kind: "board", board: 1 });
-      const notation = add({ kind: "notation", board: 1 }, { to: board, side: "right", w: 0.56 });
-      add({ kind: "report", board: 1 }, { to: notation, side: "within", quiet: true });
-      const engine = add(stockfish(1), { to: notation, side: "right", w: 0.28 });
-      const maia = add({ kind: "engine", board: 1, engine: "maia3-79m", elo: DEFAULT_ELO, running: true }, { to: notation, side: "below", h: 0.5 });
-      add({ kind: "levels", board: 1 }, { to: maia, side: "within", quiet: true });
-      const explorer = add({ kind: "explorer", board: 1, source: "broadcasts" }, { to: engine, side: "below", h: 0.5 });
-      add({ kind: "games" }, { to: explorer, side: "within", quiet: true });
+      const board = add({ kind: "board", board: number });
+      const notation = add({ kind: "notation", board: number }, { to: board, side: "right", w: 0.54 });
+      add({ kind: "report", board: number }, { to: notation, side: "within", quiet: true });
+      add({ kind: "book", board: number }, { to: notation, side: "within", quiet: true });
+      // The board is as wide as its column, so there is room below it.
+      const pitfalls = add({ kind: "pitfalls", board: number }, { to: board, side: "below", h: 0.29 });
+      add({ kind: "games" }, { to: pitfalls, side: "within", quiet: true });
+      const stockfish = add(engine(number, "stockfish"), { to: notation, side: "below", h: 0.45 });
+      add(engine(number, "lc0"), { to: stockfish, side: "right", w: 0.27 });
+      // Without a source it shows the user's games as soon as there are some.
+      add({ kind: "explorer", board: number }, { to: notation, side: "right", w: 0.27 });
     },
   },
-  prepare: {
+  // Work on a repertoire: what is in it, what masters play, what people of a certain strength play and where they go wrong.
+  openings: {
     name: "workspace.prepare",
-    build(api) {
+    board: 1,
+    build(api, number) {
       const add = builder(api);
-      const board = add({ kind: "board", board: 2 });
-      const explorer = add({ kind: "explorer", board: 2, source: "broadcasts" }, { to: board, side: "right", w: 0.6 });
-      const atlas = add({ kind: "atlas", board: 2, source: "broadcasts" }, { to: explorer, side: "below", h: 0.5 });
-      add({ kind: "repertoire" }, { to: atlas, side: "within", quiet: true });
-      const notation = add({ kind: "notation", board: 2 }, { to: board, side: "below", h: 0.32 });
-      add(stockfish(2), { to: notation, side: "within", quiet: true });
-    },
-  },
-  three: {
-    name: "workspace.three",
-    build(api) {
-      const add = builder(api);
-      const one = add({ kind: "board", board: 1 });
-      // A new window takes its space from the last column, so the columns come from left to right.
-      const two = add({ kind: "board", board: 2 }, { to: one, side: "right", w: 0.667 });
-      const three = add({ kind: "board", board: 3 }, { to: two, side: "right", w: 0.333 });
-      for (const [board, id] of [[1, one], [2, two], [3, three]] as const) {
-        const engine = add(stockfish(board), { to: id, side: "below", h: 0.5 });
-        add({ kind: "notation", board }, { to: engine, side: "within", quiet: true });
-        add({ kind: "explorer", board, source: "broadcasts" }, { to: engine, side: "below", h: 0.24 });
-      }
+      const board = add({ kind: "board", board: number });
+      const book = add({ kind: "book", board: number }, { to: board, side: "right", w: 0.54 });
+      add({ kind: "notation", board: number }, { to: book, side: "within", quiet: true });
+      add({ kind: "pitfalls", board: number, options: { scope: "book" } }, { to: board, side: "below", h: 0.29 });
+      const maia = add({ kind: "engine", board: number, engine: "maia3-79m", elo: DEFAULT_ELO, running: true }, { to: book, side: "below", h: 0.4 });
+      add({ kind: "levels", board: number }, { to: maia, side: "within", quiet: true });
+      const explorer = add({ kind: "explorer", board: number, source: "broadcasts" }, { to: book, side: "right", w: 0.28 });
+      add({ kind: "atlas", board: number }, { to: explorer, side: "within", quiet: true });
     },
   },
   train: {
     name: "workspace.train",
     build(api) {
-      const add = builder(api);
-      const training = add({ kind: "training" });
-      const players = add({ kind: "players" }, { to: training, side: "right", w: 0.45 });
-      add({ kind: "repertoire" }, { to: players, side: "below", h: 0.5 });
+      builder(api)({ kind: "training" });
     },
   },
+  // The report waits behind the notation until the game is over.
   practise: {
     name: "workspace.practise",
-    build(api) {
+    board: 4,
+    build(api, number) {
       const add = builder(api);
-      const board = add({ kind: "board", board: 4 });
-      const play = add({ kind: "play", board: 4 }, { to: board, side: "right", w: 0.42 });
-      add({ kind: "notation", board: 4 }, { to: play, side: "below", h: 0.4 });
+      const board = add({ kind: "board", board: number });
+      const play = add({ kind: "play", board: number }, { to: board, side: "right", w: 0.42 });
+      const notation = add({ kind: "notation", board: number }, { to: play, side: "below", h: 0.4 });
+      add({ kind: "report", board: number }, { to: notation, side: "within", quiet: true });
     },
   },
 };
+
+/** `keep` are boards that are open already. The first one is used, and others with unsaved moves come along as tabs. */
+export function buildTemplate(api: DockviewApi, id: TemplateId, keep: readonly number[] = []) {
+  const { build, board } = templates[id];
+  const main = board === undefined ? undefined : (keep[0] ?? board);
+  build(api, main ?? 1);
+  for (const number of keep) {
+    if (number === main || !boardOf(number).dirty) continue;
+    const shown = api.panels.find((p) => (p.params as PanelParams | undefined)?.kind === "board");
+    builder(api)({ kind: "board", board: number }, shown ? { to: shown.id, side: "within", quiet: true } : { side: "right", w: 0.5 });
+  }
+}

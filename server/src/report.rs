@@ -18,6 +18,7 @@ use crate::{
     analysis::{self, Evaluation},
     api::{App, Failure, Reply, bad, blocking},
     chess,
+    engine::{Limit, MAX_TIME},
     store::{OWN, StoreError},
 };
 
@@ -66,19 +67,26 @@ impl Game {
 struct Work {
     #[serde(flatten)]
     game: Game,
-    depth: u16,
+    /// Milliseconds for each position.
+    time: u32,
+    /// Id of an engine that calculates. Stockfish without it.
+    engine: Option<String>,
 }
 
 impl Work {
-    fn depth(&self) -> u16 {
-        self.depth.clamp(6, 30)
+    fn limit(&self) -> Limit {
+        limit(self.time)
     }
+}
+
+fn limit(time: u32) -> Limit {
+    Limit::Time(time.clamp(100, MAX_TIME))
 }
 
 /// Evaluations from earlier runs, `null` where none is known.
 async fn stored(State(app): State<App>, Json(work): Json<Work>) -> Reply<impl IntoResponse> {
     let (positions, _) = work.game.replay()?;
-    Ok(Json(analysis::stored(&app, positions, work.depth()).await?))
+    Ok(Json(analysis::stored(&app, work.engine.as_deref(), positions, work.limit()).await?))
 }
 
 #[derive(Serialize)]
@@ -113,13 +121,13 @@ async fn serve(app: App, mut socket: WebSocket) {
 /// `None` means that the client is gone.
 async fn run(app: &App, socket: &mut WebSocket, text: &str) -> Option<Reply<()>> {
     let work = serde_json::from_str::<Work>(text).map_err(|e| bad(&format!("invalid request: {e}")));
-    let (depth, positions) = match work.and_then(|w| Ok((w.depth(), w.game.replay()?.0))) {
+    let (limit, positions, engine) = match work.and_then(|w| Ok((w.limit(), w.game.replay()?.0, w.engine))) {
         Ok(work) => work,
         Err(e) => return Some(Err(e)),
     };
     let (progress, mut events) = mpsc::unbounded_channel();
     let fens = positions.iter().map(chess::to_fen).collect();
-    let evaluate = analysis::evaluate(app, fens, depth, move |ply, e| {
+    let evaluate = analysis::evaluate_with(app, engine.as_deref(), fens, limit, move |ply, e| {
         let _ = progress.send(Event::Evaluation { ply, evaluation: e.clone() });
     });
     tokio::pin!(evaluate);
@@ -148,12 +156,16 @@ async fn send(socket: &mut WebSocket, event: &Event) -> bool {
 #[derive(Deserialize)]
 struct LineQuery {
     fen: String,
-    depth: u16,
+    time: u32,
+    engine: Option<String>,
 }
+
+/// Somebody waits for the line, and it only illustrates what has been judged.
+const LINE_TIME: u32 = 3000;
 
 /// The engine's main line from one position, to show why a move is good or bad.
 async fn line(State(app): State<App>, Query(q): Query<LineQuery>) -> Reply<impl IntoResponse> {
-    Ok(Json(analysis::line(&app, &q.fen, q.depth.clamp(6, 30)).await?))
+    Ok(Json(analysis::line(&app, q.engine.as_deref(), &q.fen, limit(q.time.min(LINE_TIME))).await?))
 }
 
 #[derive(Deserialize)]
@@ -375,7 +387,15 @@ mod tests {
         assert_eq!((seen, out.len()), (34, 34));
         assert_eq!(out[33].mate, Some(0), "17. Rd8#");
         assert_eq!(out[32].best.as_deref(), Some("d1d8"));
-        let Ok(known) = analysis::stored(&app, positions, 14).await else { panic!("lookup failed") };
+        let Ok(known) = analysis::stored(&app, None, positions, Limit::Depth(14)).await else { panic!("lookup failed") };
         assert!(known.iter().all(Option::is_some), "the next report needs no engine");
+
+        // By time: the limit holds, and the result is found again.
+        let started = std::time::Instant::now();
+        let fens = vec![chess::to_fen(&Chess::default())];
+        let Ok(out) = analysis::evaluate_with(&app, None, fens, Limit::Time(300), |_, _| {}).await else { panic!("no result") };
+        assert!(started.elapsed().as_millis() >= 250 && out[0].depth > 5, "{out:?}");
+        let Ok(known) = analysis::stored(&app, None, vec![Chess::default()], Limit::Time(300)).await else { panic!("no lookup") };
+        assert_eq!(known[0].as_ref(), Some(&out[0]));
     }
 }

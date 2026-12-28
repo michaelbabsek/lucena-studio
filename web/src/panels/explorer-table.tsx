@@ -36,7 +36,7 @@ export function Dot({ source, second, className, style }: { source: string; seco
   return <span aria-hidden="true" className={cn("inline-block size-2.5 shrink-0 rounded-full border-2", className)} style={{ borderColor: colour, background: second ? "var(--card)" : colour, ...style }} />;
 }
 
-const SEGMENTS = ["bg-(--win) text-[#2a0a0e]", "bg-(--draw) text-[#2a0a0e]", "bg-(--loss) text-[#f3ecdf]"];
+const SEGMENTS = ["bg-(--win) text-ink", "bg-(--draw) text-ink", "bg-(--loss) text-paper"];
 
 export function ResultBar(results: { white: number; draws: number; black: number }) {
   const { t, num } = useI18n();
@@ -84,11 +84,12 @@ function arrows(e: KeyboardEvent<HTMLElement>) {
   const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
   if (!step) return;
   const buttons = [...e.currentTarget.querySelectorAll<HTMLButtonElement>("button[data-move]")];
-  const target = buttons[buttons.findIndex((b) => b === e.target) + step];
-  if (!target) return;
+  const at = buttons.findIndex((b) => b === e.target);
+  if (at < 0) return;
+  // Also at the first and last move: the board would jump to the start or the end of the game.
   e.preventDefault();
   e.stopPropagation();
-  target.focus();
+  buttons[at + step]?.focus();
 }
 
 function MoveRow({ table, uci, san, mark, children }: { table: TableProps; uci: string; san: string; mark?: ReactNode; children: ReactNode }) {

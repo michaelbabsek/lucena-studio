@@ -1,7 +1,7 @@
-import { ChevronDown, CloudOff, PanelLeft, PictureInPicture2, Plus, Search } from "lucide-react";
+import { ChevronDown, CloudOff, PictureInPicture2, Plus, Search, UserRoundSearch } from "lucide-react";
 import { type DragEvent, type KeyboardEvent, useLayoutEffect, useRef, useState } from "react";
 import { Lockup } from "@/brand/logo";
-import { copyFen, copyPgn, newGame } from "@/lib/actions";
+import { copyFen, copyPgn, newGame, editBoard } from "@/lib/actions";
 import type { EngineInfo } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { useEngines } from "@/lib/data";
@@ -15,8 +15,8 @@ import { Field, Input } from "@/ui/field";
 import { Menu, MenuGroup, MenuItem } from "@/ui/menu";
 import { addEngine, exportMine, themes } from "./commands";
 import { addWindow, detach, reopenDetached, view } from "./dock";
-import { type Layout, addLayout, addTemplate, changeLanguage, deleteLayout, layoutName, missingTemplates, openLayout, originalLayout, renameLayout, resetLayout, saveLayout, session, setFiles, setTheme } from "./session";
-import { hintOf, layoutHint, showOverlay } from "./shortcuts";
+import { type Layout, addLayout, addTemplate, analysisLayout, changeLanguage, deleteLayout, layoutName, missingTemplates, openLayout, originalLayout, renameLayout, resetLayout, saveLayout, session, setTheme } from "./session";
+import { hintOf, layoutHint, showOverlay, showPlayers } from "./shortcuts";
 import { templates } from "./templates";
 import { startTour } from "./tour-state";
 
@@ -101,7 +101,6 @@ function Layouts() {
   const { t } = useI18n();
   const layouts = session.use((s) => s.layouts);
   const active = session.use((s) => s.active);
-  const page = view.use((s) => s.page);
   const [asking, setAsking] = useState<Asking | null>(null);
   const { space, content, fits } = useFits();
   const layout = layouts.find((l) => l.id === active);
@@ -133,7 +132,7 @@ function Layouts() {
     <nav ref={space} data-tour="layouts" aria-label={t("workspace.layouts")} className="relative flex h-8 min-w-0 flex-1 items-center">
       <div ref={content} inert={!fits} className={cn(box, "absolute left-0", !fits && "invisible")}>
         {layouts.map((l, i) => {
-          const current = l.id === active && page === "workspace";
+          const current = l.id === active;
           return (
             <button
               key={l.id}
@@ -143,7 +142,7 @@ function Layouts() {
               onDoubleClick={() => setAsking({ kind: "rename", layout: l })}
               className={cn(
                 "flex h-6.5 shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-2.5 font-medium whitespace-nowrap text-bar-foreground outline-none transition-colors hover:bg-bar-foreground/15 focus-visible:ring-2 focus-visible:ring-bar-foreground",
-                current && "bg-cream text-wine hover:bg-cream",
+                current && "bg-bar-active text-bar-active-foreground hover:bg-bar-active",
               )}
             >
               <span className="max-w-44 truncate">{layoutName(l, t)}</span>
@@ -167,9 +166,9 @@ function Layouts() {
             trigger={
               <button
                 type="button"
-                className="flex h-6.5 min-w-0 cursor-pointer items-center gap-1.5 rounded-md bg-cream px-2.5 font-medium text-wine outline-none focus-visible:ring-2 focus-visible:ring-bar-foreground [&_svg]:size-3.5"
+                className="flex h-6.5 min-w-0 cursor-pointer items-center gap-1.5 rounded-md bg-bar-active px-2.5 font-medium text-bar-active-foreground outline-none focus-visible:ring-2 focus-visible:ring-bar-foreground [&_svg]:size-3.5"
               >
-                <span className="truncate">{layout && page === "workspace" ? layoutName(layout, t) : t("workspace.layouts")}</span>
+                <span className="truncate">{layout ? layoutName(layout, t) : t("workspace.layouts")}</span>
                 <ChevronDown className="shrink-0" />
               </button>
             }
@@ -216,7 +215,7 @@ function DetachTarget() {
         onDragOver={(e) => e.preventDefault()}
         onDragLeave={() => setOver(false)}
         onDrop={drop}
-        className={cn("flex h-8 items-center gap-2 rounded-lg border border-dashed border-tag px-3 font-semibold transition-colors [&_*]:pointer-events-none [&_svg]:size-3.5", over && "bg-tag/30")}
+        className={cn("flex h-8 items-center gap-2 rounded-lg border border-dashed border-drop px-3 font-semibold transition-colors [&_*]:pointer-events-none [&_svg]:size-3.5", over && "bg-drop/30")}
       >
         <PictureInPicture2 />
         {t("workspace.dropDetach")}
@@ -229,7 +228,7 @@ function DetachTarget() {
 function perFamily(engines: EngineInfo[]) {
   return [...new Set(engines.map((e) => e.family))].flatMap((family) => {
     const all = engines.filter((e) => e.family === family);
-    const engine = all.find((e) => e.elo) ?? all[Math.floor(all.length / 2)];
+    const engine = all[0];
     return engine ? [{ engine, name: all.length > 1 ? engine.name.replace(/(\s\d+M?)+$/, "") : engine.name }] : [];
   });
 }
@@ -273,7 +272,7 @@ function Status() {
   return (
     <>
       {!online && (
-        <span role="alert" title={t("workspace.offline")} className="flex items-center gap-1.5 rounded-md bg-cream px-2 py-1 font-medium text-wine [&_svg]:size-3.5">
+        <span role="alert" title={t("workspace.offline")} className="flex items-center gap-1.5 rounded-md bg-bar-active px-2 py-1 font-medium text-bar-active-foreground [&_svg]:size-3.5">
           <CloudOff />
           <span className="max-lg:sr-only">{t("workspace.offlineShort")}</span>
         </span>
@@ -292,37 +291,25 @@ function Status() {
 export function Bar() {
   const { t, language } = useI18n();
   const theme = session.use((s) => s.theme);
-  const files = session.use((s) => s.files.open);
-  const page = view.use((s) => s.page);
   const dragging = view.use((s) => !!s.dragging);
   const board = () => state.get().active;
   return (
     <header className="flex h-11 shrink-0 items-center gap-3 px-3 text-bar-foreground">
       <button
         type="button"
-        aria-label={t("workspace.home")}
-        title={t("workspace.home")}
-        onClick={() => view.set({ page: "home" })}
+        aria-label={t("workspace.analysisBoard")}
+        title={t("workspace.analysisBoard")}
+        onClick={analysisLayout}
         className="cursor-pointer rounded-md px-1 py-1 outline-none focus-visible:ring-2 focus-visible:ring-bar-foreground"
       >
         <Lockup />
       </button>
-      <Button
-        variant="plainBar"
-        size="icon"
-        aria-pressed={files && page === "workspace"}
-        aria-label={t("palette.files")}
-        title={`${t("palette.files")} (${hintOf("files")})`}
-        onClick={() => (page === "workspace" ? setFiles({ open: !files }) : (view.set({ page: "workspace" }), setFiles({ open: true })))}
-      >
-        <PanelLeft />
-      </Button>
       <div className="flex">
         <Menu trigger={menu(t("workspace.file"))}>
           <MenuItem onClick={() => openDialog({ type: "import" })}>{t("workspace.import")}</MenuItem>
           <MenuItem onClick={() => openDialog({ type: "account" })}>{t("workspace.account")}</MenuItem>
-          <MenuItem onClick={() => openDialog({ type: "me" })}>{t("workspace.me")}</MenuItem>
           <MenuItem onClick={() => openDialog({ type: "database" })}>{t("workspace.newDatabase")}</MenuItem>
+          <MenuItem onClick={() => openDialog({ type: "book" })}>{t("workspace.newBook")}</MenuItem>
           <MenuItem onClick={() => void exportMine()}>{t("workspace.exportMine")}</MenuItem>
         </Menu>
         <Menu trigger={menu(t("workspace.game"))}>
@@ -330,6 +317,9 @@ export function Bar() {
           <MenuItem onClick={() => openDialog({ type: "setup", board: board() })}>{t("workspace.setup")}</MenuItem>
           <MenuItem hint={hintOf("save")} onClick={() => openDialog({ type: "save", board: board() })}>
             {t("workspace.saveGame")}
+          </MenuItem>
+          <MenuItem hint={hintOf("edit")} onClick={editBoard}>
+            {t("workspace.editGame")}
           </MenuItem>
           <MenuItem onClick={() => void copyPgn(board())}>{t("workspace.copyPgn")}</MenuItem>
           <MenuItem onClick={() => void copyFen(board())}>{t("workspace.copyFen")}</MenuItem>
@@ -364,9 +354,13 @@ export function Bar() {
       ) : (
         <div className="flex shrink-0 items-center gap-2">
           <Status />
+          <Button data-tour="players" variant="bar" onClick={() => showPlayers()} aria-label={t("playerLookup.find")} title={`${t("playerLookup.find")} (${hintOf("players")})`}>
+            <UserRoundSearch />
+            <span className="max-lg:hidden">{t("playerLookup.players")}</span>
+          </Button>
           <Button data-tour="search" variant="bar" onClick={() => showOverlay("palette")} aria-label={t("workspace.search")} title={t("workspace.search")}>
             <Search />
-            <span className="text-[11px] opacity-75">{hintOf("palette")}</span>
+            <span className="text-[11px] opacity-75 max-md:hidden">{hintOf("palette")}</span>
           </Button>
           <AddWindow />
         </div>

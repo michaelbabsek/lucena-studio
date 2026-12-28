@@ -38,11 +38,11 @@ function AccountRow({ service, name, account, games }: { service: Service; name:
           account && (
             <>
               {games !== undefined && games > 0 && <Button variant="ghost" onClick={() => showGames(account.collection)}>{t("dialogs.job.show")}</Button>}
-              <Button onClick={() => fetchGames(service, name)}>
+              <Button onClick={() => void fetchGames(service, name)}>
                 <RefreshCw />
                 {t("dialogs.account.update")}
               </Button>
-              <Button variant="ghost" size="icon" aria-label={t("dialogs.account.everything")} title={t("dialogs.account.everything")} onClick={() => fetchGames(service, name, true)}>
+              <Button variant="ghost" size="icon" aria-label={t("dialogs.account.everything")} title={t("dialogs.account.everything")} onClick={() => void fetchGames(service, name, { everything: true })}>
                 <RotateCcw />
               </Button>
               <Button variant="ghost" size="icon" aria-label={t("dialogs.account.forget")} title={t("dialogs.account.forget")} onClick={() => void forget(account)}>
@@ -73,7 +73,9 @@ function AccountRow({ service, name, account, games }: { service: Service; name:
 
 export default function AccountDialog(_: object) {
   const { t } = useI18n();
-  const { list, running, outcome } = accounts.use((s) => s);
+  const { list: all, running, outcome } = accounts.use((s) => s);
+  // The accounts of other people belong to the player window.
+  const list = all?.filter((a) => !a.source);
   const { data: collections } = useCollections();
   const [service, setService] = useState<Service>("lichess");
   const [name, setName] = useState("");
@@ -96,8 +98,8 @@ export default function AccountDialog(_: object) {
       onClose={() => openDialog(null)}
       footer={
         <>
-          {Object.keys(running).length > 0 && <span className="mr-auto self-center text-muted-foreground">{t("dialogs.account.background")}</span>}
-          {idle.length > 1 && <Button onClick={() => idle.forEach((a) => fetchGames(a.service, a.name))}>{t("dialogs.account.updateAll")}</Button>}
+          {[...(list ?? []), ...(asked ? [asked] : [])].some((a) => running[keyOf(a.service, a.name)]) && <span className="mr-auto self-center text-muted-foreground">{t("dialogs.account.background")}</span>}
+          {idle.length > 1 && <Button onClick={() => idle.forEach((a) => void fetchGames(a.service, a.name))}>{t("dialogs.account.updateAll")}</Button>}
           <Button onClick={() => openDialog(null)}>{t("common.close")}</Button>
         </>
       }
@@ -108,7 +110,7 @@ export default function AccountDialog(_: object) {
           e.preventDefault();
           if (!validName(typed)) return;
           setAsked({ service, name: typed });
-          fetchGames(service, typed);
+          void fetchGames(service, typed);
           setName("");
         }}
       >
@@ -121,7 +123,7 @@ export default function AccountDialog(_: object) {
             ))}
           </div>
           <Input autoFocus className="min-w-40 flex-1" aria-label={t("dialogs.account.name")} placeholder={t("dialogs.account.name")} autoComplete="off" autoCapitalize="off" spellCheck={false} maxLength={30} value={name} onChange={(e) => setName(e.target.value)} aria-invalid={wrong} />
-          <Button type="submit" variant="default" className="h-8" disabled={!list || !validName(typed)}>{t("dialogs.account.fetch")}</Button>
+          <Button type="submit" variant="default" className="h-8" disabled={!all || !validName(typed)}>{t("dialogs.account.fetch")}</Button>
         </div>
         {wrong && <p role="alert" className="text-destructive">{t("dialogs.account.wrongName")}</p>}
         <p className="text-muted-foreground">{t("dialogs.account.privacy", { host: HOSTS[service] })}</p>

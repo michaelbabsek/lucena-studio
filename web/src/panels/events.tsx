@@ -1,11 +1,10 @@
 import { useRef } from "react";
-import { useRemote, useSources } from "@/lib/data";
+import { changes, useRemote, useSources } from "@/lib/data";
 import { state } from "@/lib/state";
 import { loadEvents } from "./events-data";
 import { EventDetail } from "./events-detail";
 import { EventList, type ListOptions } from "./events-list";
 import type { EventFilter, EventSort } from "./events-logic";
-import { useOwnNames } from "./players-me";
 import { Panel } from "./shared";
 import type { PanelProps } from "./types";
 
@@ -13,14 +12,12 @@ export default function EventsPanel({ params, update }: PanelProps) {
   const saved = params.options ?? {};
   const sources = useSources().data;
   const revision = state.use((s) => s.revision);
-  const own = useOwnNames();
   const text = (key: string) => (typeof saved[key] === "string" ? saved[key] : "");
   const event = text("event");
-  const mine = !event && own.names.length > 0;
-  const source = params.source ?? (!mine && sources?.some((s) => s.id === "broadcasts") ? "broadcasts" : "mine");
-  const ready = params.source !== undefined || (sources !== undefined && (!!event || own.ready));
-  // References never change; only the user's own games have to be read again.
-  const events = useRemote(ready ? `events ${source} ${source === "mine" ? revision : ""}` : null, (signal) => loadEvents(source, signal));
+  const source = params.source ?? (sources?.some((s) => s.id === "broadcasts") ? "broadcasts" : "mine");
+  const ready = params.source !== undefined || sources !== undefined;
+  // References never change; only the other databases have to be read again.
+  const events = useRemote(ready ? `events ${source} ${changes(source) ? revision : ""}` : null, (signal) => loadEvents(source, signal));
   const scroll = useRef(0);
 
   const set = (change: Record<string, string | number | boolean>) => update({ options: { ...saved, ...change } });

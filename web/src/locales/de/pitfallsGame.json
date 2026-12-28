@@ -1,0 +1,10 @@
+{
+  "pitfallsGame.title": "Stolperfallen",
+  "pitfallsGame.side": "Deine Seite",
+  "pitfallsGame.search": "Stolperfallen suchen",
+  "pitfallsGame.stop": "Suche stoppen",
+  "pitfallsGame.yours": "Gespielt",
+  "pitfallsGame.costHint": "Bauern gegenüber dem gespielten Zug",
+  "pitfallsGame.betterHint": "Gewinnchance im Schnitt gegenüber dem gespielten Zug",
+  "pitfallsGame.maxCostHint": "Höchstens so viel schlechter als der gespielte Zug"
+}

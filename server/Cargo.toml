@@ -34,7 +34,7 @@ members = ["core", "maia3"]
 
 [workspace.dependencies]
 pgn-reader = "=0.29.2"
-rusqlite = { version = "=0.44.0", features = ["bundled"] }
+rusqlite = { version = "=0.44.0", features = ["bundled", "functions"] }
 serde = { version = "=1.0.230", features = ["derive"] }
 serde_json = "=1.0.157"
 shakmaty = "=0.30.3"
@@ -45,6 +45,10 @@ unsafe_code = "forbid"
 
 [workspace.lints.clippy]
 all = { level = "warn", priority = -1 }
+
+# The search for pitfalls goes through its whole tree all the time. Without this it keeps the engines waiting.
+[profile.dev]
+opt-level = 1
 
 [profile.release]
 lto = "thin"

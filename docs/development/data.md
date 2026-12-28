@@ -12,8 +12,21 @@ newer schema never locks the installed program out of your own games.
 | Entry | Content |
 | ----- | ------- |
 | `lucena.sqlite` (with `-wal`, `-shm`) | Games, folders, settings and what the features compute |
+| `online.sqlite` (with `-wal`, `-shm`) | Fetched games of other players, one folder per account ([below](#accounts-of-other-players)) |
 | `running.lock` | Lock and address of the running program ([architecture.md](architecture.md#one-program-per-data-folder)) |
 | `tmp/` | Uploads while they are imported (`import-<pid>-<job>.pgn`), removed afterwards |
+
+## Accounts of other players
+
+Games fetched for looking somebody up are in a database of their own, `online.sqlite`, with the same schema. Its id is
+`online`, `mine` is the user's. Two files, so that no query for the user's own games has to remember to leave them out.
+
+- Each account has one folder, named "Lichess: name" or "Chess.com: name".
+- A game that is there already is skipped only within its folder: two accounts that played each other both keep it.
+- `GET /api/sources` lists the database once it has games. Import and folders take `source=online`.
+- Which accounts were fetched, how far (`since`) and from when on (`from`) is in the setting `accounts` of
+  `lucena.sqlite`, marked with `source: "online"`; which names are one person is in the setting `people`.
+- Deleting the file loses nothing that cannot be fetched again. The next update makes the folder anew.
 
 ## Schema
 
@@ -58,13 +71,19 @@ erDiagram
 | `white_key`, `black_key` | Search and sort keys of the names, several variants separated by line breaks ([`names.rs`](../../server/core/src/names.rs)) |
 | `result` | `1-0`, `0-1`, `1/2-1/2` or `*` |
 | `date` | `YYYY`, `YYYY-MM`, `YYYY-MM-DD` or empty |
-| `event`, `site`, `round`, `eco`, `time_control` | As in the PGN; empty if unknown. Games against an engine have `site` = "Lucena Trainer" |
+| `event`, `site`, `round`, `eco`, `time_control` | As in the PGN; empty if unknown. Games against an engine have `site` = "Lucena Studio", older ones "Lucena Trainer" |
 | `plies` | Number of half-moves |
 | `extra` | Other tags as a JSON list of pairs, so that export returns what was imported |
 | `start_fen` | Only for games that do not start from the initial position |
 | `moves` | Main line, two bytes per move |
 | `annotated` | Full movetext without result, only if there are comments, glyphs or variations |
 | `fingerprint` | FNV-1a over names, date, result, start position and moves: used to skip duplicates on import |
+
+`annotated` also holds clock times and evaluations. Those alone do not make a game one "with comments": see `NOTES` in
+`store.rs`. A duplicate in an import adds its clock times to a stored game that has no movetext of its own.
+
+Reference databases have no `annotated`, but the table `clock(game, times)`: two bytes per move with the seconds left,
+65535 where the source has none. `Store::pgn` puts them back into the moves.
 
 Indexes: `game_collection`, `game_fingerprint`, `game_date`. Players have no index; the features that need one keep
 game headers in memory.
@@ -91,8 +110,8 @@ There is no foreign key on `position`; the code deletes its rows together with t
 reference databases, for positions that occur in more than 200 games. Without totals, or with a filter, the explorer
 counts from `position` and `game`.
 
-`setting(key, value)` stores small JSON values. The server uses `seeded` and `player` (the user's names). The page
-stores `player`, `workspace`, `play`, `endgames`, `filters`, `accounts`, `level`, `levels-network` and `tour` through
+`setting(key, value)` stores small JSON values. The server uses `seeded` and `player` (whose mistakes the training searches). The page
+stores `player`, `workspace`, `play`, `play-setup`, `endgames`, `filters`, `accounts`, `people`, `level`, `levels-network` and `tour` through
 `/api/settings/{key}`.
 
 ## Migrations
@@ -115,7 +134,9 @@ them needs its own upgrade code.
 | Table | Module | Content |
 | ----- | ------ | ------- |
 | `evaluation` | [`analysis.rs`](../../server/src/analysis.rs) | `hash`, `depth`, `cp`, `mate`, `best`: engine results by position, reused when deep enough |
-| `repertoire` | [`repertoire.rs`](../../server/src/repertoire.rs) | `hash`, `white`, `line`, `mv` (`NULL`: not important), `adopted`, `created` |
+| `evaluation_timed` | [`analysis.rs`](../../server/src/analysis.rs) | `engine`, `hash`, `millis`, `depth`, `cp`, `mate`, `best`: results of the Game Review by time, reused for the same time or less |
+| `evaluation_by` | [`analysis.rs`](../../server/src/analysis.rs) | The same with `engine`, for engines other than Stockfish. Holds results from before the Game Review went by time |
+| `book` | [`book.rs`](../../server/src/book.rs) | `id`, `name`, `side`, `pgn` (one game with variations), `revision` |
 | `exercise` | [`training.rs`](../../server/src/training.rs) | One mistake: `game`, `ply`, `fen`, `hash`, `played`, `best`, `loss`, both scores as JSON, `phase`, `theme`, and the schedule (`box`, `due`, `reviews`, `first_day`, `last_day`, `hidden`); unique per `(hash, played)` |
 | `training_scan` | [`training.rs`](../../server/src/training.rs) | `(game, white)` sides that were already searched |
 | `training_review` | [`training.rs`](../../server/src/training.rs) | `exercise`, `day`, `grade`; indexed by `day` |
@@ -151,7 +172,7 @@ extension is the database `id` in the API.
 | ------- | ------- |
 | `references` | Per database `id`, `name`, `minElo`, `maxPly`, `files`: broadcasts April to November 2026, Lichess January 2013 |
 | `openings` | `a.tsv` to `e.tsv` of lichess-org/chess-openings at a fixed commit |
-| `networks` | Three Maia 3 networks, nine Maia 1 networks, one Lc0 network |
+| `networks` | Three Maia 3 networks, one Lc0 network |
 | `fonts` | Inter Tight and Inter |
 
 To add or refresh data see [recipes.md](recipes.md).
@@ -173,23 +194,27 @@ retries. The store paths stay those of a plain `fetchurl`. `data.mjs` downloads 
 | Fonts | [`nix/fonts.nix`](../../nix/fonts.nix), partly from nixpkgs | `web/public/fonts` |
 
 The scripts rebuild a database when its entry or a `.rs` file of `server/core/src` changes; Nix also when
-`Cargo.lock` changes. The Mac app copies everything into `Contents/Resources`.
+`Cargo.lock` changes.
 
 ## `data/engines.json`
 
 [`engines.json`](../../data/engines.json) is the template of the engine list. Each build replaces the placeholders
 with its own places:
 
-| Placeholder | Nix | Scripts | Mac bundle |
-| ----------- | --- | ------- | ---------- |
-| `{stockfish}`, `{lc0}`, `{maia3}` | store paths | programs found in `PATH`; `maia3-uci` from the Cargo build | `{dir}/../Helpers/...` |
-| `{networks}` | store path | `{dir}/networks` | `{dir}/networks` |
-| `{stockfishName}`, `{lc0Name}` | package version | what the engine says on `uci` | given to `bundle.py` |
+| Placeholder | Nix | Scripts |
+| ----------- | --- | ------- |
+| `{stockfish}`, `{lc0}`, `{maia3}` | store paths | programs found in `PATH`; `maia3-uci` from the Cargo build |
+| `{networks}` | store path | `{dir}/networks` |
+| `{stockfishName}`, `{lc0Name}` | package version | what the engine says on `uci` |
+
+On the Mac [`nix/lc0.nix`](../../nix/lc0.nix) builds Lc0 with its Metal backend, which nixpkgs leaves out.
+[`lc0-metal.patch`](../../nix/lc0-metal.patch) fills batches up to a few fixed sizes, because Metal compiles the network
+again for every new size, and falls back to the processor where there is no graphics processor. Without Nix the Lc0 in the
+`PATH` decides.
 
 `{dir}` is the folder of the list itself and is replaced when the server reads it, so a list can move with its
 engines. The scripts leave out engines whose program is missing and copy only the networks that are used;
-`--minimal` leaves out Lc0 and Maia 3. `bundle.py --public` removes the Lc0 network, whose licence is not stated
-([releasing.md](../releasing.md)).
+`--minimal` leaves out Lc0 and Maia 3.
 
 Fields of an entry (unknown ones are refused):
 
@@ -198,7 +223,6 @@ Fields of an entry (unknown ones are refused):
 | `id`, `name` | Identifier in the API, and the label |
 | `family` | `stockfish`, `lc0`, `maia`: colour in the interface; game-wide functions need `stockfish` |
 | `kind` | `search` (analysis) or `policy` (predicts human moves) |
-| `rating` | Fixed strength of a network |
 | `elo` | `[low, high]` for a network whose strength is set with the UCI option `Elo` |
 | `command`, `args`, `options` | Program, arguments, UCI options |
 

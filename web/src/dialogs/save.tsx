@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { type Collection, api } from "@/lib/api";
 import { useCollections } from "@/lib/data";
-import { SITE } from "@/panels/play-rules";
+import { isOwnSite } from "@/panels/play-rules";
 import { toPgn } from "@/lib/game";
 import { useI18n } from "@/lib/i18n";
 import { boardOf, boards, notify, openDialog, refresh } from "@/lib/state";
@@ -9,7 +9,8 @@ import { Button } from "@/ui/button";
 import { Dialog } from "@/ui/dialog";
 import { Field, Input, Select } from "@/ui/field";
 import { folderFor } from "./save-folder";
-import { type GameDetails, detailsOf, headersOf, pgnDate } from "./save-headers";
+import { GameFields } from "./save-fields";
+import { complete, detailsOf, headersOf } from "./save-headers";
 
 const NEW = "new";
 const close = () => openDialog(null);
@@ -26,13 +27,12 @@ export default function SaveDialog({ board }: { board: number }) {
   const { data } = useCollections();
   const collections = data ?? [];
   // Games against the computer get their own folder, so that they do not mix with real ones.
-  const training = tree.headers.Site === SITE;
+  const training = isOwnSite(tree.headers.Site);
   const [chosen, setChosen] = useState<string>();
   const [newName, setNewName] = useState(training ? t("play.folder") : "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const target = chosen ?? String(folderFor(collections, training) ?? NEW);
-  const dateOk = pgnDate(details.Date) !== null;
 
   const save = async (copy: boolean) => {
     setBusy(true);
@@ -59,11 +59,8 @@ export default function SaveDialog({ board }: { board: number }) {
     }
   };
 
-  const field = (name: keyof GameDetails, props: { inputMode?: "numeric"; placeholder?: string; autoFocus?: boolean } = {}) => (
-    <Input value={details[name]} maxLength={120} autoComplete="off" onChange={(e) => setDetails({ ...details, [name]: name.endsWith("Elo") ? e.target.value.replace(/\D/g, "").slice(0, 4) : e.target.value })} {...props} />
-  );
   const newOk = !!data && (target !== NEW || !!newName.trim());
-  const ready = dateOk && !busy;
+  const ready = complete(details) && !busy;
   return (
     <Dialog
       title={t(stored === undefined ? "board.saving.title" : "board.saving.change")}
@@ -90,35 +87,7 @@ export default function SaveDialog({ board }: { board: number }) {
           if (ready && (stored !== undefined || newOk)) void save(false);
         }}
       >
-        {(["White", "Black"] as const).map((color) => (
-          <div key={color} className="grid grid-cols-[1fr_5rem] gap-2">
-            <Field label={t(color === "White" ? "common.white" : "common.black")}>{field(color, { placeholder: t("board.saving.name"), autoFocus: color === "White" })}</Field>
-            <Field label="Elo">{field(`${color}Elo`, { inputMode: "numeric" })}</Field>
-          </div>
-        ))}
-        <div className="grid grid-cols-2 gap-2">
-          <Field label={t("board.saving.result")}>
-            <Select className="h-8" value={details.Result} onChange={(e) => setDetails({ ...details, Result: e.target.value })}>
-              <option value="*">{t("board.saving.open")}</option>
-              <option value="1-0">1–0</option>
-              <option value="1/2-1/2">½–½</option>
-              <option value="0-1">0–1</option>
-            </Select>
-          </Field>
-          <Field label={t("board.saving.date")}>
-            {field("Date", { placeholder: t("board.saving.dateExample") })}
-            {!dateOk && (
-              <span role="alert" className="text-destructive">
-                {t("board.saving.dateWrong")}
-              </span>
-            )}
-          </Field>
-        </div>
-        <div className="grid grid-cols-[1fr_5rem] gap-2">
-          <Field label={t("board.saving.event")}>{field("Event")}</Field>
-          <Field label={t("board.saving.round")}>{field("Round")}</Field>
-        </div>
-        <Field label={t("board.saving.site")}>{field("Site")}</Field>
+        <GameFields details={details} onChange={setDetails} />
         <Field label={t(stored === undefined ? "board.saving.collection" : "board.saving.copyCollection")}>
           <Select className="h-8" value={target} onChange={(e) => setChosen(e.target.value)}>
             {ordered(collections).map(({ collection, depth }) => (

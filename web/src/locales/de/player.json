@@ -1,0 +1,20 @@
+{
+  "player.find": "Spieler suchen",
+  "player.pinned": "Angeheftet",
+  "player.pin": "Anheften",
+  "player.back": "Zurück",
+  "player.lastGame": "letzte Partie {date}",
+  "player.onlineFor": "„{name}“ bei Lichess oder Chess.com suchen",
+  "player.nobody": "Niemand namens „{name}“ in deinen Datenbanken.",
+  "player.addOnline": "Online-Partien ergänzen",
+  "player.connectSearch": "Weiterer Name dieses Spielers",
+  "player.none": "Keine Partien.",
+  "player.online": "Partien von Lichess oder Chess.com holen",
+  "player.forget": "{name} aus der Liste entfernen",
+  "player.unpin": "{name} lösen",
+  "player.connect": "Weiterer Name …",
+  "player.disconnect": "{name} trennen",
+  "player.sources": "Datenbanken",
+  "player.moves": "Züge",
+  "player.movesOf": "{name}: Züge"
+}

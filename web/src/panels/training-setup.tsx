@@ -1,11 +1,10 @@
 import { useState } from "react";
 import { fail } from "@/lib/actions";
 import { useI18n } from "@/lib/i18n";
-import { saveMe, useMe } from "@/lib/me";
-import { openDialog } from "@/lib/state";
+import { openDialog, refresh } from "@/lib/state";
 import { Button } from "@/ui/button";
 import { Checkbox, Input, Select } from "@/ui/field";
-import type { Deck, Overview } from "./training-api";
+import { type Deck, type Overview, saveNames } from "./training-api";
 
 const AMOUNTS = [20, 50, 200, 1000];
 
@@ -16,24 +15,26 @@ interface Props {
   onStart: (deck: Deck, games: number) => void;
 }
 
-/** Explains the idea, asks who the user is and starts the search. */
+/** Explains the idea, asks whose mistakes are meant and starts the search. */
 export function TrainingSetup({ deck, data, running, onStart }: Props) {
   const { t, num } = useI18n();
   const known = data.suggestions.map((s) => s.name);
-  const me = useMe();
-  const own = me.length ? me : known.slice(0, 1);
-  const [names, setNames] = useState<string[]>(own);
+  const { names: chosen } = data;
+  const [names, setNames] = useState<string[]>(chosen);
   const [extra, setExtra] = useState("");
   const [amount, setAmount] = useState(50);
-  const list = [...me.filter((n) => !known.includes(n)).map((name) => ({ name, games: undefined })), ...data.suggestions];
+  const list = [...chosen.filter((n) => !known.includes(n)).map((name) => ({ name, games: undefined })), ...data.suggestions];
   const wanted = [...new Set([...names, extra.trim()].filter(Boolean))];
-  const saved = wanted.length === me.length && wanted.every((n) => me.includes(n));
+  const saved = wanted.length === chosen.length && wanted.every((n) => chosen.includes(n));
   const open = data.games - data.searched;
   const hasGames = known.length > 0;
 
   const start = async () => {
     try {
-      if (!saved) await saveMe(wanted);
+      if (!saved) {
+        await saveNames(wanted);
+        refresh();
+      }
       onStart("mine", amount);
     } catch (e) {
       fail(e);

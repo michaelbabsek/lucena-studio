@@ -1,5 +1,5 @@
 {
-  description = "Lucena Trainer: local chess database, explorer and engine analysis";
+  description = "Lucena Studio: local chess database, explorer and engine analysis";
 
   # Pinned to a nixpkgs-unstable revision that was at least a week old when it was chosen.
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/23bf3288d87fd6d46b0f2ef6e7050b770839f5d6";
@@ -15,12 +15,7 @@
     {
       packages = forSystems (pkgs: own:
         let
-          data = pkgs.callPackage ./nix/data.nix { inherit (own) indexer maia3; };
-          macos = pkgs.callPackage ./nix/macos.nix {
-            inherit (own) server maia3 web;
-            inherit data version;
-            references = [ own.broadcasts own.lichess ];
-          };
+          data = pkgs.callPackage ./nix/data.nix { inherit (own) indexer maia3 lc0; };
           app = { name, references }: pkgs.writeShellApplication {
             inherit name;
             text = ''
@@ -86,12 +81,17 @@
             cargoTestFlags = [ "--package" "maia3-uci" ];
             # Compares the results of the real networks with those of the published code.
             preCheck = "export LUCENA_TEST_MAIA3=${data.networks}";
+            # The program looks for Vulkan when it starts. Without a graphics driver it uses the processor.
+            postFixup = lib.optionalString pkgs.stdenv.hostPlatform.isLinux
+              "patchelf --add-rpath ${lib.makeLibraryPath [ pkgs.vulkan-loader ]} $out/bin/maia3-uci";
             meta = {
               description = "Runs the Maia-3 networks as a UCI engine";
               license = lib.licenses.agpl3Only;
               mainProgram = "maia3-uci";
             };
           };
+
+          lc0 = pkgs.callPackage ./nix/lc0.nix { };
 
           fonts = pkgs.callPackage ./nix/fonts.nix { };
 
@@ -100,28 +100,14 @@
           inherit (data.references) broadcasts lichess;
           inherit (data) engines openings;
 
-          default =
-            let
-              program = app {
-                name = "lucena-trainer";
-                references = [ "${own.broadcasts}/broadcasts.sqlite" "${own.lichess}/lichess.sqlite" ];
-              };
-            in
-            if pkgs.stdenv.hostPlatform.isDarwin then program
-            else pkgs.callPackage ./nix/linux.nix { inherit program; };
+          default = app {
+            name = "lucena-studio";
+            references = [ "${own.broadcasts}/broadcasts.sqlite" "${own.lichess}/lichess.sqlite" ];
+          };
 
           # Same program without the large reference databases, used by the browser tests.
-          slim = app { name = "lucena-trainer-slim"; references = [ ]; };
-        } // lib.optionalAttrs pkgs.stdenv.hostPlatform.isDarwin {
-          app = macos.bundle;
-          inherit (macos) dmg;
-          dmg-public = macos.dmgPublic;
+          slim = app { name = "lucena-studio-slim"; references = [ ]; };
         });
-
-      darwinModules.default = { lib, pkgs, ... }: {
-        imports = [ ./nix/module.nix ];
-        programs.lucena-trainer.package = lib.mkDefault self.packages.${pkgs.stdenv.hostPlatform.system}.app;
-      };
 
       apps = forSystems (pkgs: own: {
         # Browser tests need a real browser and an open port, so they run outside the build sandbox.
@@ -198,24 +184,6 @@
           });
           meta.description = "Checks all dependencies for known vulnerabilities (needs network)";
         };
-      } // lib.optionalAttrs pkgs.stdenv.hostPlatform.isDarwin {
-        # Apple's codesign and hdiutil do not work in the build sandbox.
-        mac-checks = {
-          type = "app";
-          program = lib.getExe (pkgs.writeShellApplication {
-            name = "lucena-mac-checks";
-            text = ''
-              export PATH=${lib.makeBinPath [ pkgs.python3 pkgs.cctools ]}:$PATH
-              python3 ${./desktop/macos}/check_bundle.py --version ${version} --apple \
-                "${own.app}/Applications/Lucena Trainer.app" --dmg "${own.dmg}/${own.dmg.fileName}"
-              python3 ${./desktop/macos}/check_bundle.py --version ${version} --apple \
-                "${own.dmg-public.bundle}/Applications/Lucena Trainer.app" --dmg "${own.dmg-public}/${own.dmg-public.fileName}"
-              bash ${./nix/check-installer.sh} ${lib.getExe (pkgs.callPackage ./nix/installer.nix { })} \
-                "${own.app}/Applications/Lucena Trainer.app"
-            '';
-          });
-          meta.description = "Checks signature, disk image and installer with Apple's tools";
-        };
       });
 
       checks = forSystems (pkgs: own: {
@@ -231,11 +199,10 @@
           installPhase = "touch $out";
           dontFixup = true;
         });
-        scripts = pkgs.runCommand "lucena-scripts" { nativeBuildInputs = [ pkgs.shellcheck pkgs.nodejs_24 pkgs.python3 ]; } ''
-          cd ${lib.fileset.toSource { root = ./.; fileset = lib.fileset.unions [ ./.claude/hooks ./scripts ./desktop ./nix ./data ]; }}
-          shellcheck -x scripts/*.sh desktop/macos/*.sh nix/*.sh .claude/hooks/*.sh
+        scripts = pkgs.runCommand "lucena-scripts" { nativeBuildInputs = [ pkgs.shellcheck pkgs.nodejs_24 ]; } ''
+          cd ${lib.fileset.toSource { root = ./.; fileset = lib.fileset.unions [ ./.claude/hooks ./scripts ./data ]; }}
+          shellcheck -x scripts/*.sh .claude/hooks/*.sh
           node --check scripts/data.mjs
-          python3 -c 'import ast, pathlib; [ast.parse(p.read_text()) for p in pathlib.Path("desktop").rglob("*.py")]'
           touch $out
         '';
         versions = assert lib.assertMsg
@@ -245,19 +212,11 @@
             (lib.importTOML ./server/maia3/Cargo.toml).package.version
           ])
           "server, core, maia3 and web have different versions"; pkgs.emptyFile;
-      } // lib.optionalAttrs pkgs.stdenv.hostPlatform.isDarwin {
-        bundle = pkgs.runCommand "lucena-bundle-check" { nativeBuildInputs = [ pkgs.python3 pkgs.cctools pkgs.rcodesign ]; } ''
-          python3 ${./desktop/macos}/check_bundle.py --version ${version} "${own.app}/Applications/Lucena Trainer.app"
-          python3 ${./desktop/macos}/check_bundle.py --version ${version} "${own.dmg-public.bundle}/Applications/Lucena Trainer.app"
-          touch $out
-        '';
-        self-test-builds = own.app.selfTest.shell;
-        module = import ./nix/check-module.nix { inherit pkgs; module = self.darwinModules.default; };
       });
 
       devShells = forSystems (pkgs: own:
         let
-          data = pkgs.callPackage ./nix/data.nix { inherit (own) indexer maia3; };
+          data = pkgs.callPackage ./nix/data.nix { inherit (own) indexer maia3 lc0; };
           tools = {
             packages = with pkgs; [ cargo rustc clippy rustfmt rust-analyzer cargo-deny nodejs_24 pnpm_11 stockfish lc0 zstd ];
             PLAYWRIGHT_BROWSERS_PATH = pkgs.playwright-driver.browsers;

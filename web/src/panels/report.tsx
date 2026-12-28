@@ -1,23 +1,32 @@
 import { ChevronRight, CornerDownRight, ListPlus, Play, Square } from "lucide-react";
-import { type ReactNode, useMemo } from "react";
+import { type CSSProperties, type ReactNode, useEffect, useMemo, useRef } from "react";
 import { openGame } from "@/lib/actions";
 import { cn } from "@/lib/cn";
-import { useSources } from "@/lib/data";
+import { useEngines, useSources } from "@/lib/data";
 import { type MoveNode, type Path, type Tree, describeLine, header, play, updateNode } from "@/lib/game";
 import { type Key, useI18n } from "@/lib/i18n";
 import { boardOf, boards, notify, state, useBoard } from "@/lib/state";
+import { humanModels, modelOf } from "@/lib/strength";
 import { Button } from "@/ui/button";
 import { Chip } from "@/ui/chip";
 import { Select } from "@/ui/field";
 import { San } from "@/ui/san";
+import { useSize } from "./board-info";
 import { EvaluationCurve } from "./report-curve";
 import { type Book, useBook, useLines, useMainline, useReport } from "./report-data";
+import { HumanReport } from "./report-human";
+import { Swatch } from "./report-parts";
+import { PitfallDetail, PitfallsSection, useGamePitfalls } from "./report-pitfalls";
 import { type Colour, PHASES, QUALITIES, type Quality, SYMBOLS, type Summary, type Verdict, expected, judge, phaseStarts, summarise, turnOf } from "./report-score";
 import { BoardSelect, Message, Panel, Toolbar } from "./shared";
+import { EngineSelect } from "./strength";
 import type { PanelProps } from "./types";
 
 const BOOK = "broadcasts";
-const DEPTHS = [12, 14, 18, 22];
+/** Below this height only the curve is shown. */
+const LOW = 150;
+/** Milliseconds for each position. */
+const TIMES = [500, 1000, 2000, 5000, 10_000, 30_000];
 const mainPath = (plies: number): Path => Array.from({ length: plies }, () => 0);
 const isTurningPoint = (v: Verdict | null): v is Verdict => v !== null && (v.quality === "mistake" || v.quality === "blunder");
 
@@ -49,15 +58,25 @@ function Line({ fen, moves }: { fen: string; moves: string[] }) {
   ));
 }
 
-export default function ReportPanel({ params, update }: PanelProps) {
-  const { t } = useI18n();
+export default function ReportPanel(props: PanelProps) {
+  const { id: panel, params, update } = props;
+  const { t, num } = useI18n();
   const id = params.board ?? 1;
-  const depth = params.depth ?? 14;
+  const engines = useEngines().data ?? [];
+  const models = humanModels(engines);
+  const human = modelOf(models, params.engine);
+  const chosen = engines.find((e) => e.id === params.engine && e.kind === "search") ?? engines.find((e) => e.family === "stockfish");
+  const heavy = chosen?.family === "lc0";
+  // Lc0 looks at far fewer positions, but judges each of them better: it needs some seconds to begin with.
+  const time = Number(params.options?.time ?? (heavy ? 5000 : 1000));
+  // Without a name the server takes Stockfish, whose results the other windows share.
+  const engine = chosen?.family === "stockfish" ? undefined : chosen?.id;
   const board = useBoard(id);
   const { tree, path } = board;
   const mainline = useMainline(tree);
   const { moves } = mainline;
-  const { evaluations, fens, running, error, run, stop } = useReport(mainline, tree.start, depth);
+  const { evaluations, fens, running, error, run, stop } = useReport(mainline, tree.start, time, engine);
+  const pitfalls = useGamePitfalls(props, tree, mainline);
   const source = useSources().data?.find((s) => s.id === BOOK);
   const book = useBook(mainline, source?.id).data;
 
@@ -79,6 +98,27 @@ export default function ReportPanel({ params, update }: PanelProps) {
     boards.activate(id);
   };
   const names: Record<Colour, string> = { white: header(tree, "White") || t("common.white"), black: header(tree, "Black") || t("common.black") };
+
+  // Behind the report of Maia nobody sees the engine work.
+  useEffect(() => {
+    if (human) stop();
+  }, [human?.id, stop]);
+
+  // The bar beside the board shows what the report knows, unless an engine window looks at the position itself.
+  const shown = !human && branch < 0 ? evaluations[path.length] : null;
+  const fen = fens[path.length];
+  const family = chosen?.family ?? "stockfish";
+  useEffect(() => {
+    if (!shown?.best || !fen) return;
+    boards.hint(id, panel, { fen, uci: shown.best, family, cp: shown.cp, mate: shown.mate, quiet: true });
+    return () => boards.hint(id, panel, null);
+  }, [id, panel, fen, family, shown]);
+
+  // Both together would keep every core busy.
+  const analyse = () => {
+    pitfalls.stop();
+    run();
+  };
 
   const addSymbols = () => {
     let count = 0;
@@ -114,6 +154,23 @@ export default function ReportPanel({ params, update }: PanelProps) {
       </Panel>
     );
 
+  const boardSelect = <BoardSelect value={id} onChange={(n) => update({ board: n })} />;
+  const choice = engines.length > 1 && (
+    <EngineSelect
+      engines={engines}
+      engine={human?.id ?? chosen?.id ?? ""}
+      elo={undefined}
+      // Maia is asked for all its levels at once.
+      onChange={(to) => update({ engine: modelOf(models, to.engine)?.id ?? to.engine })}
+    />
+  );
+  if (human)
+    return (
+      <Panel>
+        <HumanReport key={human.id} engine={human.id} tree={tree} mainline={mainline} current={branch < 0 ? path.length : -1} names={names} onGo={go} choice={choice} board={boardSelect} pitfalls={pitfalls} />
+      </Panel>
+    );
+
   return (
     <Panel>
       <Toolbar>
@@ -124,47 +181,46 @@ export default function ReportPanel({ params, update }: PanelProps) {
           </Button>
         ) : (
           !complete && (
-            <Button variant="default" onClick={run}>
+            <Button variant="default" onClick={analyse}>
               <Play aria-hidden="true" />
               {t(done > 1 ? "report.continue" : "report.analyse")}
             </Button>
           )
         )}
+        {choice}
         {running ? (
           <span role="progressbar" aria-label={t("report.analyse")} aria-valuemin={0} aria-valuemax={evaluations.length} aria-valuenow={done} className="text-muted-foreground">
             {t("report.progress", { done, total: evaluations.length })}
           </span>
         ) : (
-          <Select aria-label={t("report.depth")} value={depth} onChange={(e) => update({ depth: Number(e.target.value) })}>
-            {[...new Set([...DEPTHS, depth])]
-              .sort((a, b) => a - b)
-              .map((d) => (
-                <option key={d} value={d}>
-                  {t("report.depthOption", { depth: d })}
-                </option>
-              ))}
+          <Select aria-label={t("report.time")} title={t("report.time")} value={time} onChange={(e) => update({ options: { ...params.options, time: Number(e.target.value) } })}>
+            {TIMES.map((ms) => (
+              <option key={ms} value={ms}>
+                {t("report.timeOption", { seconds: num(ms / 1000) })}
+              </option>
+            ))}
           </Select>
         )}
         {complete && (
           <Button variant="ghost" onClick={addSymbols} title={t("report.symbolsHint")} aria-label={t("report.symbols")}>
             <ListPlus aria-hidden="true" />
-            <span className="hidden @md:inline">{t("report.symbols")}</span>
+            <span className="hidden @lg:inline">{t("report.symbols")}</span>
           </Button>
         )}
-        <BoardSelect value={id} onChange={(n) => update({ board: n })} />
+        {boardSelect}
       </Toolbar>
       {error && (
         <p role="alert" className="flex items-center gap-2 border-b border-border px-3 py-1.5 text-destructive">
           {t("common.failed", { reason: error })}
-          <Button size="small" onClick={run}>
+          <Button size="small" onClick={analyse}>
             {t("common.retry")}
           </Button>
         </p>
       )}
-      <div className="@container-size flex min-h-0 flex-1 flex-col">
-        <div className="flex shrink-0 flex-col px-3 pt-3 pb-1 [@container_(height<150px)]:h-full [@container_(height<150px)]:py-2">
+      <Area>
+        <div className="flex shrink-0 flex-col px-3 pt-3 pb-1 group-data-low/area:h-full group-data-low/area:py-2">
           <EvaluationCurve
-            className="h-[clamp(64px,34cqh,168px)] shrink-0 [@container_(height<150px)]:h-auto [@container_(height<150px)]:min-h-0 [@container_(height<150px)]:flex-1"
+            className="h-[clamp(64px,calc(var(--area)*0.34),168px)] shrink-0 group-data-low/area:h-auto group-data-low/area:min-h-0 group-data-low/area:flex-1"
             points={points}
             current={current}
             onSelect={go}
@@ -174,7 +230,8 @@ export default function ReportPanel({ params, update }: PanelProps) {
           />
           <Phases starts={starts} plies={moves.length} known={book && (book.ply ?? moves.length)} title={source?.name} />
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-3 [@container_(height<150px)]:hidden">
+        <PitfallDetail pitfalls={pitfalls} />
+        <div hidden={!!pitfalls.open} className="min-h-0 flex-1 overflow-y-auto px-3 pb-3 group-data-low/area:hidden">
           <div className="grid gap-x-7 gap-y-4 pt-2 @2xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
             <div className="grid content-start gap-4">
               {done > 1 ? (
@@ -188,7 +245,7 @@ export default function ReportPanel({ params, update }: PanelProps) {
                   }}
                 />
               ) : (
-                <p className="max-w-[52ch] text-muted-foreground">{t("report.intro")}</p>
+                <p className="max-w-[52ch] text-muted-foreground">{t(heavy ? "report.introHeavy" : "report.intro", { engine: chosen?.name ?? "Stockfish" })}</p>
               )}
               {book && source && <Leaving book={book} source={source.name} moves={moves} fens={fens} onGo={go} />}
             </div>
@@ -205,7 +262,8 @@ export default function ReportPanel({ params, update }: PanelProps) {
                         move={moves[v.ply - 1] as MoveNode}
                         before={fens[v.ply - 1] as string}
                         selected={path.length === v.ply && branch < 0 && !running}
-                        depth={depth}
+                        time={time}
+                        engine={engine}
                         onSelect={() => go(v.ply)}
                         board={id}
                       />
@@ -215,9 +273,24 @@ export default function ReportPanel({ params, update }: PanelProps) {
               </section>
             )}
           </div>
+          {(done > 1 || pitfalls.search) && <PitfallsSection pitfalls={pitfalls} names={names} busy={running} />}
         </div>
-      </div>
+      </Area>
     </Panel>
+  );
+}
+
+/**
+ * Tells what is inside how high it is: as `--area`, and as `data-low` if there is only room for the curve. A size
+ * container of CSS would do the same, but in Chrome every change inside it ends the dragging of a slider.
+ */
+function Area({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const { height } = useSize(ref);
+  return (
+    <div ref={ref} data-low={(height > 0 && height < LOW) || undefined} style={{ "--area": `${height}px` } as CSSProperties} className="group/area flex min-h-0 flex-1 flex-col">
+      {children}
+    </div>
   );
 }
 
@@ -227,7 +300,7 @@ function Phases({ starts, plies, known, title }: { starts: ReturnType<typeof pha
   const from = { opening: 0, middlegame: starts.middlegame, endgame: starts.endgame };
   const present = PHASES.filter((p) => from[p] !== null && (p !== "opening" || (starts.middlegame ?? starts.endgame) !== 0));
   return (
-    <div className="relative mt-1 h-5 shrink-0 text-[11px] leading-5 text-muted-foreground [@container_(height<150px)]:hidden">
+    <div className="relative mt-1 h-5 shrink-0 text-[11px] leading-5 text-muted-foreground group-data-low/area:hidden">
       {known ? <i title={title} className="absolute top-0 left-0 h-[3px] rounded-full bg-(--data-masters)" style={{ width: `${(known / plies) * 100}%` }} /> : null}
       {present.map((phase, i) => {
         const start = from[phase] ?? 0;
@@ -243,10 +316,6 @@ function Phases({ starts, plies, known, title }: { starts: ReturnType<typeof pha
     </div>
   );
 }
-
-const Swatch = ({ colour }: { colour: Colour }) => (
-  <i aria-hidden="true" className={cn("inline-block size-2.5 shrink-0 rounded-[3px] border border-muted-foreground/60", colour === "white" ? "bg-(--win)" : "bg-(--loss)")} />
-);
 
 function Players({ names, summary, onNext }: { names: Record<Colour, string>; summary: Record<Colour, Summary>; onNext: (colour: Colour, quality: Quality) => void }) {
   const { t, language } = useI18n();
@@ -334,12 +403,13 @@ interface TurningPointProps {
   move: MoveNode;
   before: string;
   selected: boolean;
-  depth: number;
+  time: number;
+  engine: string | undefined;
   board: number;
   onSelect: () => void;
 }
 
-function TurningPoint({ verdict, move, before, selected, depth, board, onSelect }: TurningPointProps) {
+function TurningPoint({ verdict, move, before, selected, time, engine, board, onSelect }: TurningPointProps) {
   const { t } = useI18n();
   const [best] = verdict.best ? describeLine(before, [verdict.best]) : [];
   return (
@@ -367,14 +437,14 @@ function TurningPoint({ verdict, move, before, selected, depth, board, onSelect 
         </span>
         <ChevronRight aria-hidden="true" className={cn("size-3.5 shrink-0 self-center text-muted-foreground transition-transform", selected && "rotate-90")} />
       </button>
-      {selected && <Explanation verdict={verdict} move={move} before={before} depth={depth} board={board} />}
+      {selected && <Explanation verdict={verdict} move={move} before={before} time={time} engine={engine} board={board} />}
     </li>
   );
 }
 
-function Explanation({ verdict, move, before, depth, board }: Omit<TurningPointProps, "selected" | "onSelect">) {
+function Explanation({ verdict, move, before, time, engine, board }: Omit<TurningPointProps, "selected" | "onSelect">) {
   const { t } = useI18n();
-  const { data, error } = useLines(before, move, verdict.best, depth);
+  const { data, error } = useLines(before, move, verdict.best, time, engine);
   const parent = mainPath(verdict.ply - 1);
   const inserted = play(useBoard(board).tree, parent, verdict.best ?? "");
   const known = inserted && inserted.tree === boardOf(board).tree;

@@ -4,7 +4,8 @@
 //! `readyok`, then `position` and `go`. `Session` enforces that order and tags all output with the request id.
 
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, VecDeque},
+    ffi::OsString,
     path::{Path, PathBuf},
     process::Stdio,
     sync::{Arc, Mutex, PoisonError},
@@ -16,7 +17,7 @@ use shakmaty::{Chess, Position, uci::UciMove};
 use tokio::{
     io::{AsyncBufReadExt, AsyncWriteExt, BufReader, Lines},
     process::{Child, ChildStdin, ChildStdout, Command},
-    sync::mpsc,
+    sync::{mpsc, oneshot},
     time::{Instant, sleep_until},
 };
 
@@ -31,9 +32,6 @@ pub struct Definition {
     pub family: String,
     /// "search" for normal analysis, "policy" for one-node human move prediction (Maia).
     pub kind: Kind,
-    /// Playing strength a policy network imitates.
-    #[serde(default)]
-    pub rating: Option<u16>,
     /// Lowest and highest rating of a network whose strength can be set.
     #[serde(default)]
     pub elo: Option<[u16; 2]>,
@@ -90,8 +88,31 @@ pub struct Analyse {
     #[serde(default = "default_hash")]
     pub hash: u32,
     pub depth: Option<u16>,
+    /// With it the engine decides how long it thinks, and `depth` means nothing.
+    #[serde(default)]
+    pub clock: Option<Clock>,
     /// Strength for engines that let one choose it.
     pub elo: Option<u16>,
+}
+
+/// Time left in a game, in milliseconds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Clock {
+    pub white: u32,
+    pub black: u32,
+    pub increment: u32,
+}
+
+fn go(kind: Kind, depth: Option<u16>, clock: Option<Clock>) -> String {
+    match (kind, clock, depth) {
+        (Kind::Policy, ..) => "go nodes 1".into(),
+        (Kind::Search, Some(Clock { white, black, increment }), _) => {
+            format!("go wtime {} btime {} winc {increment} binc {increment}", white.max(1), black.max(1))
+        }
+        (Kind::Search, None, Some(d)) => format!("go depth {}", d.clamp(1, 99)),
+        (Kind::Search, None, None) => "go infinite".into(),
+    }
 }
 
 fn one() -> u16 {
@@ -223,8 +244,16 @@ fn prepare(request: Analyse) -> Result<Job, EngineError> {
     Ok(Job { request, pos, command })
 }
 
+/// The only variables an engine gets from the user: the choice of the processor for Maia 3, and where Vulkan finds its
+/// drivers.
+const PASSED_ON: [&str; 4] = ["MAIA3_DEVICE", "VK_DRIVER_FILES", "VK_ICD_FILENAMES", "XDG_DATA_DIRS"];
+
+fn passed_on(get: impl Fn(&str) -> Option<OsString>) -> Vec<(&'static str, OsString)> {
+    PASSED_ON.into_iter().filter_map(|name| Some((name, get(name)?))).collect()
+}
+
 struct Process {
-    _child: Child,
+    child: Child,
     input: ChildStdin,
     output: Lines<BufReader<ChildStdout>>,
 }
@@ -241,6 +270,7 @@ impl Process {
             .args(&def.args)
             .env_clear()
             .env("HOME", std::env::temp_dir())
+            .envs(passed_on(|name| std::env::var_os(name)))
             .current_dir(std::env::temp_dir())
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -249,7 +279,7 @@ impl Process {
             .spawn()?;
         let input = child.stdin.take().ok_or(EngineError::Exited)?;
         let output = BufReader::new(child.stdout.take().ok_or(EngineError::Exited)?).lines();
-        let mut p = Self { _child: child, input, output };
+        let mut p = Self { child, input, output };
         p.send("uci").await?;
         p.wait_for("uciok").await?;
         for (name, value) in &def.options {
@@ -279,6 +309,37 @@ impl Process {
     async fn ready(&mut self) -> Result<(), EngineError> {
         self.send("isready").await?;
         self.wait_for("readyok").await
+    }
+
+    /// The best line within the limit.
+    async fn search(&mut self, pos: &Chess, limit: Limit) -> Result<Option<Line>, EngineError> {
+        match limit {
+            Limit::Depth(depth) => self.go(pos, depth).await?,
+            Limit::Time(ms) => {
+                self.send(&format!("position fen {}", chess::to_fen(pos))).await?;
+                self.send(&format!("go movetime {}", ms.clamp(1, MAX_TIME))).await?;
+            }
+        }
+        self.found(pos).await
+    }
+
+    async fn go(&mut self, pos: &Chess, depth: u16) -> Result<(), EngineError> {
+        self.send(&format!("position fen {}", chess::to_fen(pos))).await?;
+        self.send(&format!("go depth {}", depth.clamp(1, 40))).await
+    }
+
+    /// Reads until the search ends. It may be given up at any point and called again.
+    async fn found(&mut self, pos: &Chess) -> Result<Option<Line>, EngineError> {
+        let mut best = None;
+        loop {
+            // A search by time may be silent until it ends.
+            let patience = HANDSHAKE + Duration::from_millis(MAX_TIME.into());
+            let line = tokio::time::timeout(patience, self.line()).await.map_err(|_| EngineError::Timeout)??;
+            if line.starts_with("bestmove") {
+                return Ok(best);
+            }
+            best = parse_info(&line, pos.turn().is_white()).filter(|l| l.rank == 1).or(best);
+        }
     }
 }
 
@@ -392,25 +453,29 @@ async fn session(
                 strength = Some(elo);
             }
             engine.send(&job.command).await?;
-            engine
-                .send(&match (def.kind, r.depth) {
-                    (Kind::Policy, _) => "go nodes 1".into(),
-                    (Kind::Search, Some(d)) => format!("go depth {}", d.clamp(1, 99)),
-                    (Kind::Search, None) => "go infinite".into(),
-                })
-                .await?;
+            engine.send(&go(def.kind, r.depth, r.clock)).await?;
             let _ = events.send(Event::Started { id: r.id, threads: wanted.1 }).await;
             current = Some(job);
         }
     }
 }
 
+/// When the search of a position ends.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Limit {
+    Depth(u16),
+    /// Milliseconds.
+    Time(u32),
+}
+/// The longest search by time, in milliseconds.
+pub const MAX_TIME: u32 = 60_000;
+
 /// Evaluates positions one after the other with a single process, until `next` has no more work.
 /// Used for whole games; `run` serves the interactive windows.
 pub async fn evaluate(
     def: &Definition,
     mut seat: Seat,
-    depth: u16,
+    limit: Limit,
     next: impl Fn() -> Option<(usize, Chess)>,
     results: mpsc::Sender<(usize, Line)>,
 ) -> Result<(), EngineError> {
@@ -419,23 +484,162 @@ pub async fn evaluate(
     engine.send("setoption name Threads value 1").await?;
     engine.ready().await?;
     while let Some((index, pos)) = next() {
-        engine.send(&format!("position fen {}", chess::to_fen(&pos))).await?;
-        engine.send(&format!("go depth {}", depth.clamp(1, 40))).await?;
-        let mut best = None;
-        loop {
-            let line = tokio::time::timeout(HANDSHAKE, engine.line()).await.map_err(|_| EngineError::Timeout)??;
-            if line.starts_with("bestmove") {
-                break;
-            }
-            best = parse_info(&line, pos.turn().is_white()).filter(|l| l.rank == 1).or(best);
-        }
-        if let Some(line) = best
+        if let Some(line) = engine.search(&pos, limit).await?
             && results.send((index, line)).await.is_err()
         {
             break;
         }
     }
     Ok(())
+}
+
+/// A position to evaluate, for `answer`.
+pub struct Question {
+    pub pos: Chess,
+    pub depth: u16,
+    pub reply: oneshot::Sender<Line>,
+}
+
+/// Processes of one engine that wait for the next work, so that it need not begin with starting them. They hold no seat:
+/// they do not calculate.
+pub struct Reserve {
+    idle: Mutex<Vec<(Instant, Process)>>,
+    most: usize,
+    patience: Duration,
+}
+
+impl Reserve {
+    pub fn new(most: usize, patience: Duration) -> Self {
+        Self { idle: Mutex::default(), most, patience }
+    }
+
+    async fn take(&self, def: &Definition) -> Result<Process, EngineError> {
+        while let Some((_, mut engine)) = self.pop() {
+            // It may have crashed while nobody looked.
+            if matches!(engine.child.try_wait(), Ok(None)) {
+                return Ok(engine);
+            }
+        }
+        let mut engine = Process::start(def).await?;
+        engine.send("setoption name Threads value 1").await?;
+        engine.ready().await?;
+        Ok(engine)
+    }
+
+    fn pop(&self) -> Option<(Instant, Process)> {
+        self.idle.lock().unwrap_or_else(PoisonError::into_inner).pop()
+    }
+
+    /// Keeps a process for the next one who needs it, and ends those that waited too long.
+    fn put(self: &Arc<Self>, engine: Process) {
+        let mut idle = self.idle.lock().unwrap_or_else(PoisonError::into_inner);
+        if idle.len() >= self.most {
+            return;
+        }
+        idle.push((Instant::now(), engine));
+        let (reserve, patience) = (Arc::downgrade(self), self.patience);
+        tokio::spawn(async move {
+            tokio::time::sleep(patience).await;
+            if let Some(reserve) = reserve.upgrade() {
+                let mut idle = reserve.idle.lock().unwrap_or_else(PoisonError::into_inner);
+                idle.retain(|(since, _)| since.elapsed() < patience);
+            }
+        });
+    }
+}
+
+/// Answers questions with a single process until nobody can ask any more, then puts it back. Several of these share one
+/// queue.
+pub async fn answer(
+    def: &Definition,
+    mut seat: Seat,
+    questions: &tokio::sync::Mutex<mpsc::Receiver<Question>>,
+    reserve: &Arc<Reserve>,
+) -> Result<(), EngineError> {
+    seat.grant(1);
+    let mut engine = reserve.take(def).await?;
+    loop {
+        let question = questions.lock().await.recv().await;
+        let Some(Question { pos, depth, mut reply }) = question else { break };
+        if reply.is_closed() {
+            continue;
+        }
+        engine.go(&pos, depth).await?;
+        let line = tokio::select! {
+            line = engine.found(&pos) => line?,
+            () = reply.closed() => {
+                engine.send("stop").await?;
+                engine.found(&pos).await?;
+                continue;
+            }
+        };
+        if let Some(line) = line {
+            let _ = reply.send(line);
+        }
+    }
+    reserve.put(engine);
+    Ok(())
+}
+
+/// A question to a policy network, for `predict`. Dropping it tells the caller to try again.
+pub struct Ask {
+    pub request: Analyse,
+    pub reply: oneshot::Sender<Vec<Chance>>,
+}
+
+/// Questions that `maia3-uci` may have at once. It evaluates together what is waiting.
+const AHEAD: usize = 16;
+
+/// Answers questions with one policy network until none came for `idle`. The answers keep the order of the questions.
+pub async fn predict(
+    def: &Definition,
+    seat: Seat,
+    asks: &mut mpsc::Receiver<Ask>,
+    idle: Duration,
+    patience: Duration,
+) -> Result<(), EngineError> {
+    let _seat = seat;
+    let mut engine = Process::start(def).await?;
+    let mut waiting: VecDeque<(Chess, oneshot::Sender<Vec<Chance>>)> = VecDeque::new();
+    let mut chances = Vec::new();
+    let mut strength = None;
+    let mut heard = Instant::now();
+    loop {
+        let limit = heard + if waiting.is_empty() { idle } else { patience };
+        tokio::select! {
+            ask = asks.recv(), if waiting.len() < AHEAD => {
+                let Some(Ask { request, reply }) = ask else { return Ok(()) };
+                let Ok(job) = prepare(request) else { continue };
+                let elo = def.elo.map(|[low, high]| job.request.elo.unwrap_or(DEFAULT_ELO).max(low).min(high));
+                if let Some(elo) = elo.filter(|_| elo != strength) {
+                    engine.send(&format!("setoption name Elo value {elo}")).await?;
+                    strength = Some(elo);
+                }
+                engine.send(&job.command).await?;
+                engine.send("go nodes 1").await?;
+                if waiting.is_empty() {
+                    heard = Instant::now();
+                }
+                waiting.push_back((job.pos, reply));
+            }
+            line = engine.line(), if !waiting.is_empty() => {
+                let line = line?;
+                if line.starts_with("bestmove") {
+                    heard = Instant::now();
+                    let mut chances: Vec<Chance> = std::mem::take(&mut chances);
+                    chances.sort_by(|a, b| b.percent.total_cmp(&a.percent));
+                    if let Some((_, reply)) = waiting.pop_front() {
+                        let _ = reply.send(chances);
+                    }
+                } else if let Some((pos, _)) = waiting.front() {
+                    chances.extend(parse_policy(&line, pos));
+                }
+            }
+            () = sleep_until(limit) => {
+                return if waiting.is_empty() { Ok(()) } else { Err(EngineError::Timeout) };
+            }
+        }
+    }
 }
 
 async fn flush(job: &Option<Job>, lines: &mut BTreeMap<u16, Line>, stale: bool, events: &mpsc::Sender<Event>) {
@@ -469,7 +673,7 @@ fn parse_info(line: &str, white_to_move: bool) -> Option<Line> {
     (!out.pv.is_empty() && (out.cp.is_some() || out.mate.is_some())).then_some(out)
 }
 
-/// Lc0 prints one `info string e7e5 … (P: 36.67%) …` per legal move with verbose move stats.
+/// `maia3-uci` prints, like Lc0, one `info string e7e5 … (P: 36.67%) …` per legal move.
 fn parse_policy(line: &str, pos: &Chess) -> Option<Chance> {
     let rest = line.strip_prefix("info string ")?;
     let uci: UciMove = rest.split_ascii_whitespace().next()?.parse().ok()?;
@@ -505,6 +709,32 @@ while read -r line; do
 done
 "#;
 
+    #[tokio::test]
+    async fn a_process_is_used_again_and_ends_after_a_while() {
+        let (def, budget) = (fake(Kind::Search), Budget::new(4, 1));
+        let reserve = Arc::new(Reserve::new(1, Duration::from_millis(300)));
+        let mut processes = Vec::new();
+        for _ in 0..2 {
+            let (tx, questions) = mpsc::channel(1);
+            let (seat, reserve) = (budget.seat().unwrap(), reserve.clone());
+            let worker = {
+                let (def, reserve) = (def.clone(), reserve.clone());
+                tokio::spawn(async move { answer(&def, seat, &tokio::sync::Mutex::new(questions), &reserve).await })
+            };
+            // The fake engine calculates until it is told to stop, which has to happen when nobody waits any more.
+            let (reply, waiting) = oneshot::channel();
+            tx.send(Question { pos: Chess::default(), depth: 9, reply }).await.ok().unwrap();
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            drop((waiting, tx));
+            tokio::time::timeout(Duration::from_secs(20), worker).await.unwrap().unwrap().unwrap();
+            processes.push(reserve.idle.lock().unwrap()[0].1.child.id());
+        }
+        assert!(processes[0].is_some() && processes[0] == processes[1]);
+        assert!(budget.seat().is_ok(), "a waiting process holds no seat");
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        assert!(reserve.idle.lock().unwrap().is_empty());
+    }
+
     #[test]
     fn engine_list_moves_with_its_folder() {
         let dir = crate::store::temp_dir("engine-list");
@@ -527,7 +757,6 @@ done
             name: "Fake".into(),
             family: "stockfish".into(),
             kind,
-            rating: None,
             elo: None,
             command: "/bin/sh".into(),
             args: vec![path.to_string_lossy().into_owned()],
@@ -544,6 +773,7 @@ done
             threads: 2,
             hash: 64,
             depth: None,
+            clock: None,
             elo: None,
         })
     }
@@ -608,6 +838,51 @@ done
         }
     }
 
+    #[test]
+    fn engines_get_only_the_variables_for_the_graphics_processor() {
+        let set = ["PATH", "LUCENA_DATA_DIR", "MAIA3_DEVICE", "XDG_DATA_DIRS"];
+        let got = passed_on(|name| set.contains(&name).then(|| name.to_lowercase().into()));
+        assert_eq!(got, [("MAIA3_DEVICE", "maia3_device".into()), ("XDG_DATA_DIRS", "xdg_data_dirs".into())]);
+    }
+
+    /// Answers only once two questions wait, with the first letter of the last move as share.
+    #[tokio::test]
+    async fn questions_to_maia_3_do_not_wait_for_each_other() {
+        let script = crate::store::temp_dir("engine-ahead").join("fake.sh");
+        let text = r#"
+while read -r line; do
+  case "$line" in
+    uci) echo uciok ;;
+    isready) echo readyok ;;
+    *e2e4) share=10 ;;
+    *d2d4) share=20 ;;
+    "go nodes 1")
+      if [ -z "$first" ]; then first=$share; continue; fi
+      for p in $first $share; do echo "info string e7e5  (P: $p.00%)"; echo "bestmove e7e5"; done
+      first= ;;
+  esac
+done
+"#;
+        std::fs::write(&script, text).unwrap();
+        let args = vec![script.to_string_lossy().into_owned()];
+        let def = Definition { elo: Some([600, 2600]), args, ..fake(Kind::Policy) };
+        let (tx, mut asks) = mpsc::channel(8);
+        let mut answers = Vec::new();
+        for m in ["e2e4", "e2e5", "d2d4"] {
+            let Request::Analyse(request) = analyse(1, &[m]) else { unreachable!() };
+            let (reply, answer) = oneshot::channel();
+            tx.send(Ask { request, reply }).await.unwrap();
+            answers.push(answer);
+        }
+        let long = Duration::from_secs(20);
+        let task = tokio::spawn(async move { predict(&def, Budget::new(1, 1).seat().unwrap(), &mut asks, long, long).await });
+        let last = answers.pop().unwrap().await.unwrap();
+        assert!(answers.pop().unwrap().await.is_err(), "an illegal move has no answer");
+        assert_eq!((answers.pop().unwrap().await.unwrap()[0].percent, last[0].percent), (10.0, 20.0));
+        drop(tx);
+        assert!(task.await.unwrap().is_ok());
+    }
+
     #[tokio::test]
     async fn strength_is_set_within_the_limits_of_the_network() {
         let dir = crate::store::temp_dir("engine-elo");
@@ -658,12 +933,21 @@ done"#;
                 threads: 1,
                 hash: 16,
                 depth: None,
+                clock: None,
                 elo: None,
             })
             .is_err()
         };
         assert!(bad(None, &["e2e4\nquit"]));
         assert!(bad(Some("8/8/8/8/8/8/8/8 w - - 0 1\nsetoption name X value Y"), &[]));
+    }
+
+    #[test]
+    fn a_clock_lets_the_engine_decide() {
+        let clock = Some(Clock { white: 60_000, black: 0, increment: 2000 });
+        assert_eq!(go(Kind::Search, Some(4), clock), "go wtime 60000 btime 1 winc 2000 binc 2000");
+        assert_eq!(go(Kind::Search, Some(4), None), "go depth 4");
+        assert_eq!(go(Kind::Policy, None, clock), "go nodes 1");
     }
 
     #[test]

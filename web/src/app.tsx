@@ -1,18 +1,17 @@
 import { useEffect, useState } from "react";
 import { DialogHost } from "@/dialogs/host";
-import Home from "@/home/home";
 import { useI18n } from "@/lib/i18n";
 import { openDialog, state } from "@/lib/state";
 import { cn } from "@/lib/cn";
 import { Lockup } from "@/brand/logo";
 import { Bar } from "@/workspace/bar";
-import { view } from "@/workspace/dock";
 import { Palette } from "@/workspace/palette";
 import { session } from "@/workspace/session";
 import { onKey } from "@/workspace/shortcuts";
 import { Shortcuts } from "@/workspace/shortcuts-dialog";
 import { Tour } from "@/workspace/tour";
 import { Files } from "@/workspace/files";
+import { Rail } from "@/workspace/rail";
 import { Workspace } from "@/workspace/workspace";
 
 /** PGN files can be dropped anywhere. */
@@ -83,43 +82,31 @@ function Waiting() {
 export function App() {
   const { t } = useI18n();
   const loaded = session.use((s) => s.loaded);
-  const page = view.use((s) => s.page);
   const files = session.use((s) => s.files.open);
   const over = useFileDrop();
   useEffect(() => {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
-  // The workspace keeps running behind the start page once it was opened.
-  const [opened, setOpened] = useState(false);
-  useEffect(() => {
-    if (page === "workspace") setOpened(true);
-  }, [page]);
   if (!loaded) return <Waiting />;
   return (
     <div className="flex h-full flex-col">
       <Bar />
-      <main className="relative min-h-0 flex-1">
-        {(opened || page === "workspace") && (
-          <div inert={page !== "workspace"} className={cn("absolute inset-0 flex gap-2 px-2 pb-2 transition-[opacity,visibility] duration-200", page !== "workspace" && "invisible opacity-0")}>
-            {files && <Files />}
-            <div className="min-w-0 flex-1">
-              <Workspace />
-            </div>
-          </div>
-        )}
-        {page === "home" && (
-          <div className="absolute inset-0 animate-in overflow-auto duration-200 fade-in">
-            <Home />
-          </div>
-        )}
+      <main className="flex min-h-0 flex-1 gap-2 px-2 pb-2">
+        <div data-tour="files" className="flex shrink-0">
+          <Rail />
+          {files && <Files />}
+        </div>
+        <div className="min-w-0 flex-1">
+          <Workspace />
+        </div>
       </main>
       <DialogHost />
       <Palette />
       <Shortcuts />
       <Tour />
       <Notice />
-      {over && <div className="pointer-events-none fixed inset-3 z-[1200] grid place-content-center rounded-xl border-2 border-dashed border-tag bg-background/80 font-display text-2xl font-extrabold text-bar-foreground">{t("workspace.dropFiles")}</div>}
+      {over && <div className="pointer-events-none fixed inset-3 z-[1200] grid place-content-center rounded-xl border-2 border-dashed border-drop bg-background/80 font-display text-2xl font-extrabold text-bar-foreground">{t("workspace.dropFiles")}</div>}
     </div>
   );
 }

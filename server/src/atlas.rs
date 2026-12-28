@@ -139,8 +139,8 @@ impl Cache {
         // Held while loading, so that two windows do not read the same database twice.
         let mut slot = slot.lock().unwrap_or_else(PoisonError::into_inner);
         store.read(|c| {
-            // Reference databases never change. In the user's own, this scan notices every edit that matters here.
-            let now = if id == "mine" { signature(c)? } else { [0; 4] };
+            // Reference databases never change. In the others, this scan notices every edit that matters here.
+            let now = if matches!(id, "mine" | crate::api::ONLINE) { signature(c)? } else { [0; 4] };
             if let Some((then, games)) = slot.as_ref()
                 && *then == now
             {

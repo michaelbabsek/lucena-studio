@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { type Clock, type Session, open } from "@/engines/session";
 
 export interface Line {
   rank: number;
@@ -14,12 +15,6 @@ export interface Chance {
   san: string;
   percent: number;
 }
-type Event =
-  | { type: "started"; id: number; threads: number }
-  | { type: "info"; id: number; lines: Line[] }
-  | { type: "policy"; id: number; moves: Chance[] }
-  | { type: "done"; id: number }
-  | { type: "error"; message: string };
 
 export interface Analysis {
   /** Position and engine the results belong to. */
@@ -31,8 +26,12 @@ export interface Analysis {
   chances: Chance[];
   /** Best line of every depth so far. */
   trace: Line[];
-  /** Threads the server granted; other windows may have taken the rest. */
+  /** The engine has said its last word on this position. */
+  done?: boolean;
+  /** Threads the engine got; other windows may have taken the rest. */
   threads: number;
+  /** The graphics processor that calculates, if one does. */
+  device?: string;
 }
 
 export interface Request {
@@ -42,6 +41,8 @@ export interface Request {
   lines: number;
   threads: number;
   depth?: number;
+  /** Lets the engine decide how long it thinks. */
+  clock?: Clock;
   elo?: number;
 }
 
@@ -69,8 +70,7 @@ function extendTrace(trace: Line[], best: Line | undefined): Line[] {
 }
 
 /**
- * One engine process per window. Stopping closes the connection, which ends the process; without a request the
- * process waits. Positions seen before show their earlier result at once.
+ * One engine per window. Stopping closes the session, which ends the engine; without a request it waits. Positions seen before show their earlier result at once.
  */
 export function useEngine(engine: string | undefined, running: boolean, request: Request | null) {
   const [analysis, setAnalysis] = useState(NOTHING);
@@ -78,7 +78,8 @@ export function useEngine(engine: string | undefined, running: boolean, request:
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const [round, setRound] = useState(0);
-  const socket = useRef<WebSocket | null>(null);
+  const [loading, setLoading] = useState<number | null>(null);
+  const session = useRef<Session | null>(null);
   const sent = useRef<{ id: number; request: Request } | null>(null);
   const known = useRef(new Map<string, Analysis>());
   const counter = useRef(0);
@@ -88,64 +89,74 @@ export function useEngine(engine: string | undefined, running: boolean, request:
   latest.current = request;
 
   const send = useRef(() => {
-    const ws = socket.current;
-    if (ws?.readyState !== WebSocket.OPEN) return;
+    const engine = session.current;
+    if (!engine) return;
     const now = latest.current;
     if (!now) {
-      if (sent.current) ws.send(JSON.stringify({ type: "stop" }));
+      if (sent.current) engine.ask({ type: "stop" });
       sent.current = null;
       return setBusy(false);
     }
     const id = ++counter.current;
     const { fen: _, ...rest } = now;
     sent.current = { id, request: now };
-    ws.send(JSON.stringify({ type: "analyse", id, ...rest }));
+    engine.ask({ type: "analyse", id, ...rest });
   }).current;
 
   useEffect(() => {
     if (!engine || !running) return;
     setError(null);
     setReady(false);
-    const { protocol, host } = window.location;
-    const ws = new WebSocket(`${protocol === "https:" ? "wss" : "ws"}://${host}/api/engines/${encodeURIComponent(engine)}/session`);
-    socket.current = ws;
-    ws.onopen = send;
-    ws.onmessage = (message) => {
-      if (socket.current !== ws) return;
-      const event = JSON.parse(String(message.data)) as Event;
-      if (event.type === "error") return setError(event.message);
-      // Results of an older position are dropped.
-      const job = sent.current;
-      if (!job || job.id !== event.id) return;
-      if (event.type === "done") return setBusy(false);
-      const { fen, lines, elo } = job.request;
-      const name = nameOf(engine, job.request);
-      const now = known.current.get(name) ?? { ...NOTHING, fen, engine, elo };
-      const next = { ...now };
-      if (event.type === "started") {
-        setReady(true);
-        setBusy(true);
-        setError(null);
-        next.threads = event.threads;
-      } else if (event.type === "info") {
-        next.lines = mergeLines(now.lines, event.lines, lines);
-        next.trace = extendTrace(now.trace, next.lines[0]);
-      } else next.chances = event.moves;
-      known.current.delete(name);
-      known.current.set(name, next);
-      if (known.current.size > REMEMBERED) known.current.delete(known.current.keys().next().value ?? "");
-      setAnalysis(next);
-    };
-    ws.onclose = () => {
-      if (socket.current !== ws) return;
-      socket.current = null;
-      setError((e) => e ?? "connection closed");
-      setBusy(false);
-    };
+    setLoading(null);
+    let live = true;
+    const opened = open(engine, {
+      onOpen: () => {
+        if (!live) return;
+        session.current = opened;
+        send();
+      },
+      onAnswer: (event) => {
+        if (!live) return;
+        if (event.type === "error") return setError(event.message);
+        if (event.type === "loading") return setLoading(event.share);
+        // Results of an older position are dropped.
+        const job = sent.current;
+        if (!job || job.id !== event.id) return;
+        if (event.type === "done") setBusy(false);
+        const { fen, lines, elo } = job.request;
+        const name = nameOf(engine, job.request);
+        const now = known.current.get(name) ?? { ...NOTHING, fen, engine, elo };
+        const next = { ...now };
+        if (event.type === "done") next.done = true;
+        else if (event.type === "started") {
+          next.done = false;
+          setReady(true);
+          setLoading(null);
+          setBusy(true);
+          setError(null);
+          next.threads = event.threads;
+          next.device = event.device;
+        } else if (event.type === "info") {
+          next.lines = mergeLines(now.lines, event.lines, lines);
+          next.trace = extendTrace(now.trace, next.lines[0]);
+        } else next.chances = event.moves;
+        known.current.delete(name);
+        known.current.set(name, next);
+        if (known.current.size > REMEMBERED) known.current.delete(known.current.keys().next().value ?? "");
+        setAnalysis(next);
+      },
+      onClose: () => {
+        if (!live) return;
+        session.current = null;
+        setError((e) => e ?? "connection closed");
+        setBusy(false);
+      },
+    });
     return () => {
-      socket.current = null;
+      live = false;
+      session.current = null;
       sent.current = null;
-      ws.close();
+      opened.close();
       setBusy(false);
     };
   }, [engine, running, round, send]);
@@ -164,8 +175,10 @@ export function useEngine(engine: string | undefined, running: boolean, request:
     analysis: (engine && request && known.current.get(nameOf(engine, request))) || analysis,
     busy,
     error,
-    /** False while the process is still loading. */
+    /** False while the engine is still loading. */
     ready,
+    /** How much of its network has arrived, from 0 to 1. */
+    loading,
     restart: () => setRound((n) => n + 1),
   };
 }

@@ -10,7 +10,6 @@
   "palette.open": "open",
   "palette.onBoard": "on board {number}",
   "palette.onNewBoard": "on a new board",
-  "palette.mine": "My games",
   "palette.recent": "Recently used",
   "palette.commands": "Commands",
   "palette.actions": "Actions",
@@ -26,6 +25,7 @@
   "palette.tour": "Show the tour",
   "palette.general": "General",
   "palette.onActiveBoard": "On the active board",
+  "palette.editGame": "Edit game details",
   "palette.saveGame": "Save game",
   "palette.previous": "Previous move",
   "palette.next": "Next move",
@@ -44,12 +44,12 @@
   "palette.tourWindowsTitle": "Move every window",
   "palette.tourWindows": "Drag a window by its tab to another place or into a window of its own. With several boards, a number says which one a window follows.",
   "palette.tourLayoutsTitle": "A layout for every task",
-  "palette.tourLayouts": "Switch between arrangements for analysis, openings and training. They stay as you leave them.",
+  "palette.tourLayouts": "Switch between arrangements for analysis, openings, training and playing. They stay as you leave them.",
   "palette.tourSearchTitle": "Find everything",
-  "palette.tourSearch": "{search} finds players, games, openings and commands. You can also paste a FEN there.",
+  "palette.tourSearch": "{search} finds players, games, openings and commands. You can also paste a FEN there. The button beside it looks up a player: what they open with and how they score.",
   "palette.tourAddTitle": "Add engines and windows",
-  "palette.tourAdd": "Run several engines side by side, or open a player profile. Press {help} for all shortcuts.",
+  "palette.tourAdd": "Run several engines side by side, or look up an opponent. Press {help} for all shortcuts.",
   "palette.files": "Show or hide the files",
-  "palette.tourFilesTitle": "Your games are here",
-  "palette.tourFiles": "Choose a folder above and click a game below. It opens on the current board."
+  "palette.tourFilesTitle": "Everything you create is here",
+  "palette.tourFiles": "The database icon unfolds your games, folders and repertoires; a click on a game opens it on the current board. The icon below has public databases to look things up in."
 }

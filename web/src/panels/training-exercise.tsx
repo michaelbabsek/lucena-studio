@@ -3,11 +3,13 @@ import { useState } from "react";
 import { fail, openPgn } from "@/lib/actions";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
-import { describeLine } from "@/lib/game";
+import { describeLine, emptyTree } from "@/lib/game";
 import { useI18n } from "@/lib/i18n";
 import { Button } from "@/ui/button";
 import { type BoardShape, Chessboard } from "@/ui/chessboard";
 import { San } from "@/ui/san";
+import { ScoreChip } from "@/ui/score";
+import { PlayOn } from "./play-on";
 import { type Exercise, type Judged, type Phase, type Score, type Theme, training } from "./training-api";
 import { type Grade, type HintLevel, follow, gradeOf, moveName, scoreText } from "./training-logic";
 
@@ -165,6 +167,7 @@ export function TrainingExercise({ exercise: e, own, left, focus, onFocusEnd, on
                 {t("training.solve")}
               </Button>
             )}
+            <PlayOn className="border-border text-card-foreground" fen={board.fen} line={() => ({ tree: emptyTree(board.fen), path: [] })} side={white ? "white" : "black"} />
           </div>
 
           <div className="mt-auto grid grid-cols-1 gap-1 border-t border-border pt-3 text-muted-foreground">
@@ -285,7 +288,7 @@ function Solution({ exercise: e, own, answer, shown, onShow }: SolutionProps) {
                     <span className="text-muted-foreground">{label}</span>
                   </button>
                 </td>
-                <td className="text-right font-semibold">{scoreText(score)}</td>
+                <td className="text-right font-semibold"><ScoreChip value={score} /></td>
                 <td className="pr-1.5 pl-4">
                   <span className="flex items-center gap-2">
                     <span aria-hidden="true" className="h-2 flex-1 overflow-hidden rounded-[2px] bg-border">

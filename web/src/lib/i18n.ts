@@ -4,12 +4,19 @@ import board from "../locales/en/board.json";
 import engine from "../locales/en/engine.json";
 import explorer from "../locales/en/explorer.json";
 import games from "../locales/en/games.json";
+import filter from "../locales/en/filter.json";
 import training from "../locales/en/training.json";
 import repertoire from "../locales/en/repertoire.json";
 import levels from "../locales/en/levels.json";
+import pitfalls from "../locales/en/pitfalls.json";
+import pitfallsBook from "../locales/en/pitfallsBook.json";
+import pitfallsGame from "../locales/en/pitfallsGame.json";
 import players from "../locales/en/players.json";
+import player from "../locales/en/player.json";
+import playerExplorer from "../locales/en/playerExplorer.json";
+import playerOnline from "../locales/en/playerOnline.json";
+import playerLookup from "../locales/en/playerLookup.json";
 import dialogs from "../locales/en/dialogs.json";
-import home from "../locales/en/home.json";
 import palette from "../locales/en/palette.json";
 import atlas from "../locales/en/atlas.json";
 import events from "../locales/en/events.json";
@@ -17,7 +24,7 @@ import play from "../locales/en/play.json";
 import report from "../locales/en/report.json";
 import { createStore } from "./store";
 
-const en = { ...common, ...workspace, ...board, ...engine, ...explorer, ...games, ...training, ...repertoire, ...levels, ...players, ...home, ...dialogs, ...palette, ...atlas, ...events, ...play, ...report };
+const en = { ...common, ...workspace, ...board, ...engine, ...explorer, ...games, ...filter, ...training, ...repertoire, ...levels, ...pitfalls, ...pitfallsBook, ...pitfallsGame, ...players, ...player, ...playerExplorer, ...playerOnline, ...playerLookup, ...dialogs, ...palette, ...atlas, ...events, ...play, ...report };
 
 // Adding a language means adding one folder next to "en"; its "common.language" entry is the name shown in the menu.
 const files = import.meta.glob<Record<string, string>>("../locales/*/*.json", { eager: true, import: "default" });

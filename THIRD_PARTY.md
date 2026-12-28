@@ -1,6 +1,6 @@
 # Third-party material
 
-Lucena Trainer is GPL-3.0-or-later. The material below belongs to its authors and keeps its own terms. "Proof" says
+Lucena Studio is GPL-3.0-or-later. The material below belongs to its authors and keeps its own terms. "Proof" says
 where the licence was read.
 
 ## Engines and networks
@@ -8,18 +8,24 @@ where the licence was read.
 | Component | Used as | Licence | Proof |
 | --------- | ------- | ------- | ----- |
 | [Stockfish](https://stockfishchess.org) 19 | separate program (nixpkgs) | GPL-3.0-or-later (nixpkgs metadata says GPL-3.0-only) | `Copying.txt` and file headers of the source |
-| [Lc0](https://lczero.org) 0.32.1 | separate program (nixpkgs) | GPL-3.0-or-later | `COPYING` and file headers of the source, nixpkgs metadata |
-| [Maia-1](https://github.com/CSSLab/maia-chess) networks 1100 to 1900, Computational Social Science Lab, University of Toronto | downloaded at build time | GPL-3.0 | `LICENSE` of the repository at the pinned revision |
+| [Stockfish.js](https://github.com/nmrugg/stockfish.js) 19.0.2, Stockfish 19 as WebAssembly with its network | npm package `stockfish`, served as separate files and run in the browser | GPL-3.0 | `Copying.txt` of the package; © Chess.com, LLC, and the Stockfish authors |
+| [Lc0](https://lczero.org) 0.32.1 | separate program (nixpkgs), on macOS built with Metal and [a small change](nix/lc0-metal.patch) | GPL-3.0-or-later | `COPYING` and file headers of the source, nixpkgs metadata |
 | [Maia-3](https://github.com/CSSLab/maia3) networks [79M](https://huggingface.co/UofTCSSLab/Maia3-79M), [23M](https://huggingface.co/UofTCSSLab/Maia3-23M) and [5M](https://huggingface.co/UofTCSSLab/Maia3-5M), Computational Social Science Lab, University of Toronto | downloaded at build time | AGPL-3.0 | 79M: model card. 23M and 5M: the model card refers to the licence of the repository, which is AGPL-3.0 |
 | `maia3-uci` in [server/maia3](server/maia3), rebuilt after the code of [Maia-3](https://github.com/CSSLab/maia3) | separate program, part of this repository | AGPL-3.0 | `LICENSE` of the original at commit `1e13597` |
+| [web/src/engines/maia3](web/src/engines/maia3), a port of `maia3-uci` to TypeScript and WebGPU | part of the page, runs in the browser | AGPL-3.0 | as above; `LICENSE` in the folder |
+| [web/src/engines/leela](web/src/engines/leela), network and search rebuilt after the code of [Lc0](https://github.com/LeelaChessZero/lc0) 0.32 | part of the page, runs in the browser | GPL-3.0-or-later | file headers of the source |
 | Lc0 network `t1-256x10-distilled-swa-2432500` from [storage.lczero.org](https://storage.lczero.org/files/networks-contrib/) | downloaded at build time | **not stated** | No licence found for this file; see [discussion 2430](https://github.com/orgs/LeelaChessZero/discussions/2430) |
 
-The T1 network is fetched from the Lc0 project's server and is not part of this repository. Do not redistribute it,
-for example in a disk image or through a public binary cache, without clarifying its terms. `nix build .#dmg-public`
-and `scripts/make-dmg.sh --public` build a disk image without it.
+`maia3-uci` contains [wgpu](https://github.com/gfx-rs/wgpu) 31.0.1 (MIT or Apache-2.0) and the libraries it needs, to
+compute on the graphics processor. All libraries are pinned in `server/Cargo.lock`; `server/deny.toml` lists their
+licences. On Linux the program looks for the system's Vulkan library, which the Nix package brings along.
 
-The Mac app contains Stockfish, Lc0 and maia3-uci as separate programs, and the [Abseil](https://github.com/abseil/abseil-cpp)
-libraries that Lc0 uses (Apache-2.0, nixpkgs metadata).
+The T1 network is fetched from the Lc0 project's server and is not part of this repository. Do not redistribute it,
+for example through a public website or a public binary cache, without clarifying its terms. The server hands it to the
+page under `/api/networks/lc0`, so a public website must leave it out until then.
+
+Whoever offers the page to others has to offer them the matching source as well: GPL-3.0 asks for it for everything the
+browser receives, AGPL-3.0 for the Maia part also when it is only used over the network.
 
 ## Game and opening data
 
@@ -44,11 +50,6 @@ indexed up to half-move 40. If you pass this database on, it stays under CC BY-S
 
 The wordmark in `web/src/brand/logo.tsx` is traced from the club's own artwork. It is not an open-source asset
 taken from elsewhere, and no terms for reusing it are stated here.
-
-## Code taken from other projects
-
-The installer of the nix-darwin module (`nix/installer.nix`), the icon packer in `desktop/macos/bundle.py` and the
-structure of `desktop/macos/check_bundle.py` come from c.fit, a program by the same author (MIT).
 
 ## npm packages
 

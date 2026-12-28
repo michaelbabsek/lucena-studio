@@ -105,7 +105,7 @@ describe("accounts", () => {
     fetchGames("lichess", "Anna");
     await idle();
     expect(new URL(String(fetch.mock.calls[1]?.[0])).searchParams.has("since")).toBe(false);
-    expect(create).toHaveBeenCalledWith("Lichess: Anna");
+    expect(create).toHaveBeenCalledWith("Lichess: Anna", undefined, "mine");
     expect(accounts.get().list).toMatchObject([{ collection: 9 }]);
   });
 

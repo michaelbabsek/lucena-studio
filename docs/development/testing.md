@@ -20,7 +20,6 @@ and downloads much more, and a busy machine can take several times as long.
 | Unit tests                | `web/`        | `pnpm test`                                             | 10 s            |
 | All build checks          | project       | `nix flake check`                                       | 2 minutes       |
 | Browser tests             | project       | `nix run .#e2e`                                         | 30 s, built     |
-| Mac app and installer     | project, Mac  | `nix run .#mac-checks`                                  | 1.5 minutes     |
 | Advisories and licences   | project       | `nix run .#audit`                                       | seconds, online |
 
 After a change, `nix flake check` and `nix run .#e2e` first build the program again, which takes a few minutes; without
@@ -35,7 +34,6 @@ worker to respond". Run it again when the machine is quieter.
 | `web/`                                    | `pnpm typecheck`, `pnpm test`                                                       |
 | Anything visible                          | also `nix run .#e2e`                                                                |
 | `server/core/src/store.rs`, a table       | Rust tests including the [upgrade](recipes.md#change-the-database-schema)           |
-| `desktop/`, `nix/macos.nix`               | `nix run .#mac-checks` and the [self test of the app](#self-test-of-the-mac-app)    |
 | Lockfiles, `Cargo.toml`, `package.json`   | `nix run .#audit`, [`pnpmDeps.hash`](recipes.md#update-hashes)                      |
 | Scripts, `nix/`, `data/`                  | `nix flake check`                                                                   |
 | What the documentation shows              | [the pictures](#pictures-of-the-documentation)                                      |
@@ -44,7 +42,7 @@ worker to respond". Run it again when the machine is quieter.
 ## Rust tests
 
 The tests sit in `mod tests` at the end of the module they test.
-[`server/tests/desktop.rs`](../../server/tests/desktop.rs) starts the real program as a child process. Run one by name:
+[`server/tests/program.rs`](../../server/tests/program.rs) starts the real program as a child process. Run one by name:
 
 ```sh
 cargo test -p lucena-core transpositions     # crates: lucena, lucena-core, maia3-uci
@@ -123,19 +121,16 @@ It builds these checks of [`flake.nix`](../../flake.nix), for the system you are
 | `maia3`           | Builds `maia3-uci` and tests it against the real networks                                       |
 | `web`             | Type check, production build and unit tests                                                     |
 | `lint`            | `cargo fmt --check` and clippy with warnings as errors                                          |
-| `scripts`         | shellcheck for the shell scripts, a syntax check of `data.mjs` and of the Python in `desktop/`  |
+| `scripts`         | shellcheck for the shell scripts, a syntax check of `data.mjs`                                  |
 | `versions`        | Server, core, maia3 and web have the same version                                               |
-| `bundle`          | macOS: `check_bundle.py` on the app and on the public app                                       |
-| `self-test-builds`| macOS: the native shell compiles with the self test                                             |
-| `module`          | macOS: the nix-darwin module evaluates and calls the installer only when enabled                |
 
-It does **not** run the browser tests, Apple's `codesign` and `hdiutil`, or the audit.
+It does **not** run the browser tests or the audit.
 
 ## Browser tests
 
 [`web/e2e/`](../../web/e2e) drives the real program with Playwright and Chromium, outside the build sandbox. Every test
 starts its own program on a free port with an empty data folder ([`app.ts`](../../web/e2e/app.ts)), so your games are
-not touched. The program is `.#slim`, without reference databases. A test fails on any error in the browser console.
+not touched. The program is `.#slim`, without reference databases. A test fails on any error in the browser console. An answer 404 that a test expects is named with the option `missing`.
 
 ```sh
 nix run .#e2e
@@ -194,23 +189,6 @@ reference databases, one at a time, compresses the pictures and copies them to `
 folder. [`helpers.ts`](../../web/screenshots/helpers.ts) sets up a known state with invented games and lets a picture
 fail if the page asks anything outside this machine. It is not a test of behaviour, but it breaks when the interface
 changes. Look at the pictures before you commit them.
-
-## Mac app and installer
-
-```sh
-nix run .#mac-checks
-```
-
-Builds the app, the public app and both disk images, checks signature, contents and images with Apple's tools
-([`check_bundle.py`](../../desktop/macos/check_bundle.py)), and runs the installer of the nix-darwin module in a
-temporary folder ([`check-installer.sh`](../../nix/check-installer.sh)).
-
-## Self test of the Mac app
-
-It drives the real windows. **Run it in a virtual machine** or on a Mac you do not need at that moment: it opens
-windows, uses the clipboard and the normal data folder. The commands are in
-[releasing.md](../releasing.md#test-the-window). The test is
-[`SelfTest.m`](../../desktop/macos/tests/SelfTest.m).
 
 ## Audit
 

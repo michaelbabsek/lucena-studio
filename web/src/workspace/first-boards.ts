@@ -1,9 +1,7 @@
-// What a new installation shows on its boards: a famous game, an opening and an endgame instead of three empty boards.
+// What a new installation shows on its boards: a famous game instead of an empty board.
 import { api } from "@/lib/api";
 import { emptyTree, mainlineEnd, parseGame, type Tree } from "@/lib/game";
 import type { Board } from "@/lib/state";
-
-const NAJDORF = "1. e4 c5 2. Nf3 d6 3. d4 cxd4 4. Nxd4 Nf6 5. Nc3 a6 *";
 
 const board = (tree: Tree, ply: number, stored?: number): Board => ({ tree, path: mainlineEnd(tree, []).slice(0, ply), flipped: false, stored, dirty: false });
 
@@ -23,6 +21,5 @@ async function classic(player: string, ply: number): Promise<Board> {
 }
 
 export async function firstBoards(): Promise<Record<number, Board>> {
-  const [game, endgame] = await Promise.all([classic("Topalov, Veselin", 47), classic("Building a bridge", 0)]);
-  return { 1: game, 2: board(parseGame(NAJDORF), 10), 3: endgame, 4: board(emptyTree(), 0) };
+  return { 1: await classic("Topalov, Veselin", 47), 4: board(emptyTree(), 0) };
 }

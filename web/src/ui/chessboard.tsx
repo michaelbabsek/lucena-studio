@@ -194,7 +194,7 @@ function Promotion({ square, flipped, onChoose }: { square: string; flipped: boo
         e.stopPropagation();
       }}
     >
-      <div className={cn("absolute flex w-[12.5%] overflow-hidden rounded-md bg-[#f3ecdf] shadow-xl", atTop ? "top-0 flex-col" : "bottom-0 flex-col-reverse")} style={{ left: `${(flipped ? 7 - file : file) * 12.5}%` }}>
+      <div className={cn("absolute flex w-[12.5%] overflow-hidden rounded-md bg-paper shadow-xl", atTop ? "top-0 flex-col" : "bottom-0 flex-col-reverse")} style={{ left: `${(flipped ? 7 - file : file) * 12.5}%` }}>
         {PROMOTIONS.map((role, i) => (
           <button
             key={role}
@@ -202,7 +202,7 @@ function Promotion({ square, flipped, onChoose }: { square: string; flipped: boo
             autoFocus={i === 0}
             aria-label={t(`board.piece.${role}` as Text)}
             title={t(`board.piece.${role}` as Text)}
-            className="cursor-pointer outline-none hover:bg-[#e9b949] focus-visible:bg-[#e9b949]"
+            className="cursor-pointer outline-none hover:bg-(--square-last) focus-visible:bg-(--square-last)"
             onClick={(e) => {
               e.stopPropagation();
               onChoose(role);

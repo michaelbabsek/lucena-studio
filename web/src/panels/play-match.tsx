@@ -10,35 +10,63 @@ import { nameWith } from "@/lib/strength";
 import { Button } from "@/ui/button";
 import { Chip } from "@/ui/chip";
 import { San } from "@/ui/san";
-import { openPanel } from "@/workspace/dock";
+import { openPanel, useBoardNumber } from "@/workspace/dock";
 import { type Session, type Side, goalFrom, isMating, look, other, pickHuman, pickLine, scoreFor, spoiled, succeeded, thinkingTime, turnOf } from "./play-rules";
-import { checkFlag, followBoard, goOn, markHelped, markSlip, moveNumber, pauseClock, plies, reply, resign, runClock, setGoal, showTip, takeBack, timeLeft } from "./play-session";
+import { LiveClock } from "./clock";
+import { followBoard, goOn, markHelped, markSlip, moveNumber, pauseClock, plies, reply, resign, runClock, setGoal, showTip, takeBack, timeLeft } from "./play-session";
+import { movesTo, outcomeOf } from "./engine-logic";
 import { Footer } from "./shared";
 
 /** Deep enough to judge a theoretical endgame. */
 const REFEREE = { depth: 24, enough: 14, patience: 2500 };
 
+/** Without a clock an engine that calculates thinks at every move as if it had this left, which makes a few seconds. */
+const UNHURRIED = { white: 10_000, black: 10_000, increment: 2000 };
+/** It would spend a sixth of its time on every early move. Told only a part of it, it keeps a pace that people like. */
+const PART = 1 / 5;
+/** Until its move is on the board some of its time has gone. */
+const OVERHEAD = 500;
+/** So many half-moves it varies among good moves, to not open the same way every time. */
+const VARIED = 10;
+
 const HINT_DEPTH = 16;
+const AFTERWARDS_DEPTH = 20;
 
 /** Lets the opponent answer on the board and guards the goal of an exercise. */
 function useOpponent(number: number, session: Session, board: Board) {
   const view = look(session, board);
   const tipFen = view.at === "gone" ? session.start : fenAt(board.tree, view.tip);
   const school = session.kind === "endgame";
-  const theirs = !session.over && !session.slip && turnOf(tipFen) !== session.side;
+  const mover = turnOf(tipFen);
+  /** The other of two engines, while it is its turn. */
+  const rival = mover === session.side ? session.rival : undefined;
+  const theirs = !session.over && !session.slip && (!!session.rival || mover !== session.side);
 
   useEffect(() => followBoard(number), [number, session, board]);
 
+  // Only engines that imitate people have a strength to choose. The others calculate and need time.
+  const timed = !school && (rival ?? session).elo === undefined;
+  const { clock } = session;
+  const left = (ms: number) => Math.round(Math.max(50, (ms - OVERHEAD) * PART));
   const request = {
     fen: tipFen,
     start: session.start === START_FEN ? undefined : session.start,
     moves: session.moves,
-    lines: school ? 1 : 4,
-    threads: school ? 2 : 1,
-    depth: school ? REFEREE.depth : session.depth,
-    elo: session.elo,
+    lines: timed && session.moves.length < VARIED ? 4 : 1,
+    threads: 2,
+    depth: school ? REFEREE.depth : undefined,
+    clock: timed ? (clock ? { ...clock, white: left(clock.white), black: left(clock.black) } : UNHURRIED) : undefined,
+    elo: (rival ?? session).elo,
   };
-  const { analysis, error, restart } = useEngine(session.engine, !session.over && view.at !== "gone", request);
+  const running = !session.over && view.at !== "gone";
+  const first = useEngine(session.engine, running, rival || (timed && !theirs) ? null : request);
+  const second = useEngine(session.rival?.engine, running, rival ? request : null);
+  const { analysis } = rival ? second : first;
+  const error = first.error ?? second.error;
+  const restart = () => {
+    if (first.error) first.restart();
+    if (second.error) second.restart();
+  };
 
   // A long search is cut short: the reply should not take longer than a person's.
   const [late, setLate] = useState("");
@@ -50,32 +78,33 @@ function useOpponent(number: number, session: Session, board: Board) {
   }, [tipFen]);
   const line = analysis.fen === tipFen ? analysis.lines[0] : undefined;
   // Results of an earlier visit may stem from a search that was broken off, so only the depth counts.
-  const wanted = school && late === tipFen ? REFEREE.enough : request.depth;
-  const ready = analysis.fen === tipFen && (analysis.chances.length > 0 || (!!line && line.depth >= (wanted ?? 1)));
+  const wanted = late === tipFen ? REFEREE.enough : REFEREE.depth;
+  const ready = analysis.fen === tipFen && (timed ? !!analysis.done : analysis.chances.length > 0 || (!!line && line.depth >= wanted));
 
   const latest = useRef(analysis);
   latest.current = analysis;
   useEffect(() => {
-    if (!ready || session.over || session.slip || view.at !== "tip") return;
+    if (!ready || session.over || session.slip || (view.at !== "tip" && !(session.rival && view.at === "away"))) return;
     const { lines, chances } = latest.current;
     const score = lines[0] ? scoreFor(session.side, lines[0]) : undefined;
     if (school && session.goal === undefined && score !== undefined) return setGoal(number, goalFrom(score));
     if (!theirs) return;
-    const uci = school ? lines[0]?.pv[0] : chances.length ? pickHuman(chances) : pickLine(lines, other(session.side));
+    const uci = school ? lines[0]?.pv[0] : chances.length ? pickHuman(chances) : pickLine(lines, mover);
     if (!uci) return;
     const guarded = school && !session.given && session.moves.length > session.from && score !== undefined;
     const safe = isMating(tipFen, session.side) && !describeLine(tipFen, [uci])[0]?.san.includes("x");
     if (guarded && !safe && spoiled(session.goal, score)) return markSlip(number);
     const last = session.moves.at(-1);
-    const wait = thinkingTime({
+    // Who calculates has thought already, Maia knows its move at once.
+    const wait = timed ? 300 : thinkingTime({
       legal: [...boardInfo(tipFen).dests.values()].flat().length,
       recapture: !!last && last.slice(2, 4) === uci.slice(2, 4),
       ply: session.moves.length,
-      remaining: session.clock && timeLeft(number, other(session.side)),
+      remaining: session.clock && timeLeft(number, mover),
     });
     const timer = setTimeout(() => reply(number, tipFen, uci), Math.max(150, wait - (performance.now() - since.current)));
     return () => clearTimeout(timer);
-  }, [number, ready, theirs, view.at, tipFen, session, school]);
+  }, [number, ready, theirs, view.at, tipFen, session, school, timed, mover]);
 
   return { view, tipFen, theirs, line: ready ? line : undefined, error, retry: restart };
 }
@@ -98,9 +127,9 @@ function useHint(panel: string, number: number, session: Session, fen: string, k
   const uci = asked ? line?.pv[0] : undefined;
   useEffect(() => {
     if (!uci) return;
-    boards.hint(number, panel, { fen, uci, family: "stockfish", cp: line?.cp ?? null, mate: line?.mate ?? null });
+    // Only the move that was asked for: how the game stands is not told before it is over.
+    boards.hint(number, panel, { fen, uci, family: "stockfish", cp: null, mate: null });
     return () => boards.hint(number, panel, null);
-    // The score may still change a little, the arrow does not.
   }, [number, panel, fen, uci]);
   return {
     asked,
@@ -111,6 +140,22 @@ function useHint(panel: string, number: number, session: Session, fen: string, k
       markHelped(number);
     },
   };
+}
+
+/** During the game nothing helps. Afterwards the bar shows an evaluation of every position the user goes to. */
+function useAfterwards(panel: string, number: number, session: Session, board: Board) {
+  const fen = fenAt(board.tree, board.path);
+  const over = !!session.over;
+  const { start } = board.tree;
+  const request = over && !outcomeOf(fen) ? { fen, start: start === START_FEN ? undefined : start, moves: movesTo(board.tree, board.path), lines: 1, threads: 2, depth: AFTERWARDS_DEPTH } : null;
+  const { analysis } = useEngine("stockfish", over, request);
+  const line = over && analysis.fen === fen ? analysis.lines[0] : undefined;
+  const uci = line?.pv[0];
+  const name = `${panel} afterwards`;
+  useEffect(() => {
+    if (uci) boards.hint(number, name, { fen, uci, family: "stockfish", cp: line?.cp ?? null, mate: line?.mate ?? null, quiet: true });
+  }, [number, name, fen, uci, line?.cp, line?.mate]);
+  useEffect(() => () => boards.hint(number, name, null), [number, name]);
 }
 
 export interface MatchProps {
@@ -126,11 +171,13 @@ export interface MatchProps {
 
 export function Match({ panel, number, session, title, idea, onAgain, onNext, onLeave }: MatchProps) {
   const { t } = useI18n();
+  const label = useBoardNumber(number);
   const board = useBoard(number);
   const engines = useEngines().data;
   const { view, tipFen, theirs, line, error, retry } = useOpponent(number, session, board);
   const myTurn = !session.over && !session.slip && !theirs;
   const hint = useHint(panel, number, session, tipFen, line, myTurn);
+  useAfterwards(panel, number, session, board);
   const [resigning, setResigning] = useState(false);
 
   useEffect(() => {
@@ -140,6 +187,10 @@ export function Match({ panel, number, session, title, idea, onAgain, onNext, on
 
   const opponent = engines?.find((e) => e.id === session.engine);
   const name = opponent ? nameWith(opponent, session.elo) : session.engine;
+  const { rival } = session;
+  const partner = rival && engines?.find((e) => e.id === rival.engine);
+  const me = rival ? (partner ? nameWith(partner, rival.elo) : rival.engine) : t("play.you");
+  const thinker = rival && turnOf(tipFen) === session.side ? me : name;
   const nodes = useMemo(() => (view.at === "gone" ? [] : nodesAlong(board.tree, view.tip)), [board.tree, view.at, session.moves]);
   const last = nodes.at(-1);
   const away = view.at === "away" && !session.over;
@@ -158,23 +209,23 @@ export function Match({ panel, number, session, title, idea, onAgain, onNext, on
         </header>
       )}
       <div className="flex min-h-0 flex-1 flex-col">
-        <Player side={other(session.side)} name={name} chip={opponent?.family} depth={school ? undefined : session.depth} number={number} session={session} active={theirs} />
+        <Player side={other(session.side)} name={name} chip={opponent?.family} number={number} session={session} active={theirs && turnOf(tipFen) !== session.side} />
         <section aria-live="polite" className="grid content-start gap-2 border-y border-border px-3 py-3">
           {error ? (
             <Notice title={t("play.engineFailed")} text={error}>
               <Button onClick={retry}>{t("common.retry")}</Button>
             </Notice>
           ) : session.over ? (
-            <Finished number={number} session={session} onAgain={onAgain} onNext={onNext} onLeave={onLeave} canTakeBack={!!back && !succeeded(session) && !["resigned", "time"].includes(session.over.reason)} />
+            <Finished number={number} session={session} names={{ [session.side]: me, [other(session.side)]: name }} onAgain={onAgain} onNext={onNext} onLeave={onLeave} canTakeBack={!rival && !!back && !succeeded(session) && !["resigned", "time"].includes(session.over.reason)} />
           ) : session.slip ? (
             <Slip number={number} session={session} fen={tipFen} line={line} />
-          ) : away ? (
+          ) : away && !rival ? (
             <Notice title={t("play.away")} text={theirs ? t("play.awayTheirs") : t("play.awayMine")}>
               <Button onClick={() => showTip(number)}>{t("play.showTip")}</Button>
             </Notice>
           ) : (
             <div>
-              <p className="font-display text-lg leading-6 font-semibold">{theirs ? t("play.thinking", { name }) : t("play.yourMove")}</p>
+              <p className="font-display text-lg leading-6 font-semibold">{theirs ? t("play.thinking", { name: thinker }) : t("play.yourMove")}</p>
               <p className="text-muted-foreground">
                 {hint.asked ? (
                   hint.error ? (
@@ -187,20 +238,30 @@ export function Match({ panel, number, session, title, idea, onAgain, onNext, on
                 ) : last && myTurn && nodes.length > session.from ? (
                   <Text id="play.lastMove" vars={{ name }} san={numbered(last.fen, last.san)} />
                 ) : theirs ? (
-                  t("play.theyMove")
+                  t(rival ? "play.watching" : "play.theyMove")
                 ) : (
-                  t("play.moveOnBoard", { number })
+                  t("play.moveOnBoard", { number: label })
                 )}
               </p>
             </div>
           )}
         </section>
         <Moves number={number} session={session} board={board} nodes={nodes} />
-        <Player side={session.side} name={t("play.you")} number={number} session={session} active={myTurn} />
+        <Player side={session.side} name={me} chip={partner?.family} number={number} session={session} active={rival ? theirs && turnOf(tipFen) === session.side : myTurn} />
       </div>
       {!session.over && !session.slip && (
         <Footer className="flex-wrap">
-          {resigning ? (
+          {rival ? (
+            <>
+              <Button size="small" disabled={!away} onClick={() => showTip(number)}>
+                {t("play.showTip")}
+              </Button>
+              <Button size="small" variant="ghost" className="ml-auto" onClick={onLeave}>
+                <X aria-hidden="true" />
+                {t("play.stop")}
+              </Button>
+            </>
+          ) : resigning ? (
             <>
               <span className="mr-auto text-foreground">{t("play.resignAsk")}</span>
               <Button size="small" variant="destructive" onClick={() => resign(number)}>
@@ -298,7 +359,7 @@ function Slip({ number, session, fen, line }: { number: number; session: Session
   );
 }
 
-function Finished({ number, session, canTakeBack, onAgain, onNext, onLeave }: { number: number; session: Session; canTakeBack: boolean } & Pick<MatchProps, "onAgain" | "onNext" | "onLeave">) {
+function Finished({ number, session, names, canTakeBack, onAgain, onNext, onLeave }: { number: number; session: Session; names: Partial<Record<Side, string>>; canTakeBack: boolean } & Pick<MatchProps, "onAgain" | "onNext" | "onLeave">) {
   const { t } = useI18n();
   const { over } = session;
   if (!over) return null;
@@ -313,7 +374,7 @@ function Finished({ number, session, canTakeBack, onAgain, onNext, onLeave }: { 
         <span className="rounded-md bg-primary px-2 font-display text-xl leading-8 font-semibold whitespace-nowrap text-primary-foreground">{over.result.replaceAll("1/2", "½").replace("-", "–")}</span>
         <div className="min-w-0">
           <p className="flex items-center gap-1.5 font-display text-lg leading-6 font-semibold">
-            {t(headline)}
+            {session.rival && !draw ? t("play.wins", { name: names[over.result === "1-0" ? "white" : "black"] ?? "" }) : t(headline)}
             {solved && <Check aria-hidden="true" className="size-4 text-good" />}
           </p>
           <p className="text-pretty text-muted-foreground">
@@ -353,7 +414,7 @@ function Finished({ number, session, canTakeBack, onAgain, onNext, onLeave }: { 
   );
 }
 
-function Player({ side, name, chip, depth, number, session, active }: { side: Side; name: string; chip?: string; depth?: number; number: number; session: Session; active: boolean }) {
+function Player({ side, name, chip, number, session, active }: { side: Side; name: string; chip?: string; number: number; session: Session; active: boolean }) {
   const { t } = useI18n();
   return (
     <div className={cn("flex h-10 shrink-0 items-center gap-2 px-3", active && "bg-selected")}>
@@ -362,30 +423,9 @@ function Player({ side, name, chip, depth, number, session, active }: { side: Si
       {chip && <Chip kind={chip} />}
       <span className="truncate text-muted-foreground">
         {t(`common.${side}`)}
-        {depth !== undefined && `, ${t("play.depth", { depth })}`}
       </span>
-      {session.clock ? <Clock number={number} side={side} running={active} /> : active && <span className="ml-auto text-muted-foreground">{t("play.toMove")}</span>}
+      {session.clock ? <LiveClock number={number} side={side} active={active && !session.over} className="ml-auto" /> : active && <span className="ml-auto text-muted-foreground">{t("play.toMove")}</span>}
     </div>
-  );
-}
-
-function Clock({ number, side, running }: { number: number; side: Side; running: boolean }) {
-  const { t } = useI18n();
-  const [, tick] = useState(0);
-  useEffect(() => {
-    if (!running) return;
-    const timer = setInterval(() => {
-      checkFlag(number);
-      tick((n) => n + 1);
-    }, 100);
-    return () => clearInterval(timer);
-  }, [number, running]);
-  const left = timeLeft(number, side);
-  const seconds = left < 10_000 ? (Math.ceil(left / 100) / 10).toFixed(1).padStart(4, "0") : String(Math.floor(left / 1000) % 60).padStart(2, "0");
-  return (
-    <span role="timer" aria-label={t("play.clockOf", { side: t(`common.${side}`) })} className={cn("ml-auto rounded-sm px-1.5 font-display text-base font-semibold", running && "bg-primary text-primary-foreground", left < 10_000 && !running && "text-destructive")}>
-      {Math.floor(left / 60_000)}:{seconds}
-    </span>
   );
 }
 

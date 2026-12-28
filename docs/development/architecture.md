@@ -1,6 +1,6 @@
 # Architecture
 
-Lucena Trainer is one local web server, one web page and a few engine programs. This page shows how they fit together
+Lucena Studio is one local web server, one web page and a few engine programs. This page shows how they fit together
 and why. Details are in [server.md](server.md), [data.md](data.md) and [web.md](web.md). For getting a working copy
 see [setup.md](setup.md), for tests [testing.md](testing.md), for common changes [recipes.md](recipes.md).
 
@@ -8,29 +8,27 @@ see [setup.md](setup.md), for tests [testing.md](testing.md), for common changes
 
 ```mermaid
 flowchart LR
-    subgraph ui [User interface: the same web app]
-        browser[Browser]
-        shell["Mac app shell (desktop/macos)<br/>WKWebView"]
-    end
+    browser["Browser: the web app (web/)"]
     subgraph server ["lucena (server/src)"]
         api[HTTP and WebSocket API]
         static[Static web files]
     end
     core["lucena-core (server/core)<br/>PGN, chess helpers, SQLite"]
     mine[("lucena.sqlite<br/>user's database")]
+    other[("online.sqlite<br/>accounts of other players")]
     refs[("reference databases<br/>read-only")]
     sf[Stockfish]
-    lc0["Lc0<br/>(Lc0 network, Maia 1)"]
+    lc0["Lc0<br/>(Lc0 network)"]
     maia["maia3-uci<br/>(server/maia3)"]
     index[lucena-index]
     online["lichess.org, explorer.lichess.org,<br/>api.chess.com"]
 
     browser -- "127.0.0.1" --> api
     browser --> static
-    shell -- "starts with --desktop, then loads the page" --> server
     browser -. "only on user action" .-> online
     api --> core
     core --> mine
+    core --> other
     core --> refs
     api -- "UCI over pipes" --> sf
     api -- "UCI over pipes" --> lc0
@@ -45,7 +43,6 @@ flowchart LR
 | [`server/core/`](../../server/core) | Storage and PGN. A separate crate, so that reference databases rebuild rarely.    |
 | `lucena-index`                    | Turns PGN on stdin into a reference database, at build time only.                   |
 | [`server/maia3/`](../../server/maia3) | A UCI engine of its own that runs the Maia 3 networks.                          |
-| [`desktop/macos/`](../../desktop/macos) | A small Objective-C shell, the bundle script and the disk image tools.        |
 
 The server makes no outgoing requests. The page calls Lichess Masters and imports accounts itself; the content security
 policy in [`api.rs`](../../server/src/api.rs) allows exactly those hosts.
@@ -92,43 +89,29 @@ The request id lets the page drop output that belongs to an earlier position.
 
 [`main.rs`](../../server/src/main.rs) does this, in order:
 
-1. Read `--port`, `--data`, `--open`, `--desktop`; create the data folder.
+1. Read `--port`, `--data`, `--open`; create the data folder, or rename the one of Lucena Trainer.
 2. Claim the data folder (see below).
 3. Open `lucena.sqlite`, upgrading it if needed. A new database gets "My games" and the demo games in
-   [`classics.pgn`](../../server/demo/classics.pgn).
+   [`classics.pgn`](../../server/demo/classics.pgn). Then open `online.sqlite`, which starts empty.
 4. Find the shipped files (web app, engine list, openings, reference databases), each of which an environment variable
    can override ([server.md](server.md#environment-variables)).
-5. Listen on `127.0.0.1`, write the address into the lock file, print `Lucena Trainer is running: <url>`.
+5. Listen on `127.0.0.1`, write the address into the lock file, print `Lucena Studio is running: <url>`.
 
 Everything is optional except the database: without engines there is no analysis, without a web folder only the API.
 
-The server ends on Ctrl-C and, with `--desktop`, when standard input closes. It waits at most five seconds for worker
-threads; SQLite rolls back an unfinished import batch.
+The server ends on Ctrl-C. It waits at most five seconds for worker threads; SQLite rolls back an unfinished import batch.
 
 ## One program per data folder
 
 [`instance.rs`](../../server/src/instance.rs) takes an exclusive file lock on `running.lock`. The system releases it
 even after a crash, so there is no stale state to clean up. The holder writes its address into the file.
 
-What a second start does depends on its options:
+What a second start does depends on `--open`:
 
 | Second start   | Behaviour                                                                                        |
 | -------------- | ------------------------------------------------------------------------------------------------ |
-| `--desktop`    | Prints the running address, waits until that program ends, then takes over with its own server.  |
 | `--open`       | Opens the running program in the browser and exits.                                              |
-| neither        | Logs a warning and starts anyway. Two programs then share the database.                          |
-
-## The Mac shell
-
-The shell contains no chess logic. [`Server.m`](../../desktop/macos/Server.m) starts the bundled server as
-`lucena-server --desktop --port 0` and reads the address from its standard output. The pipe to standard input is the
-life line: when the app quits or crashes, the pipe closes and the server stops. Messages of the server go to
-`~/Library/Logs/Lucena Trainer.log`. [`Browser.m`](../../desktop/macos/Browser.m) keeps navigation on the server's
-address and hands web links to the default browser. The port changes with every start, so the web view keeps no data;
-everything that must survive is in the database. See also [install.md](../install.md).
-
-[`bundle.py`](../../desktop/macos/bundle.py) puts server, engines, networks, databases and web files into the app,
-copies non-system libraries and signs from the inside out.
+| without it     | Logs a warning and starts anyway. Two programs then share the database.                          |
 
 ## Two ways to build
 
@@ -137,13 +120,11 @@ flowchart LR
     data["data/sources.json<br/>data/engines.json"]
     subgraph nix [With Nix]
         flake["flake.nix, nix/"] --> store["packages in the Nix store"]
-        store --> wrapper["lucena-trainer wrapper<br/>sets LUCENA_* variables"]
-        store --> macapp["Mac app and DMG"]
+        store --> wrapper["lucena-studio wrapper<br/>sets LUCENA_* variables"]
     end
     subgraph scripts [Without Nix]
         setup["scripts/setup.sh<br/>scripts/data.mjs"] --> res[".data/resources"]
         res --> run["scripts/run.sh<br/>LUCENA_RESOURCES"]
-        res --> dmg["scripts/make-dmg.sh"]
     end
     data --> flake
     data --> setup

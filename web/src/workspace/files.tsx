@@ -1,4 +1,4 @@
-// The file explorer: always at the left of the windows, in every layout.
+// The file explorer: at the left of the windows in every layout, unfolded from the bar beside it (rail.tsx).
 import { type PointerEvent, useCallback, useRef } from "react";
 import { useI18n } from "@/lib/i18n";
 import LibraryPanel from "@/panels/library";
@@ -27,8 +27,8 @@ export function Files() {
     handle.addEventListener("lostpointercapture", end);
   };
   return (
-    <aside ref={frame} data-tour="files" aria-label={t("workspace.kind.library")} className="relative shrink-0" style={{ width }}>
-      <div className="h-full overflow-hidden rounded-xl">
+    <aside ref={frame} aria-label={t("workspace.kind.library")} className="relative shrink-0" style={{ width }}>
+      <div className="h-full overflow-hidden rounded-r-xl">
         <LibraryPanel id="files" params={{ kind: "library", options }} update={update} />
       </div>
       <div
@@ -39,7 +39,7 @@ export function Files() {
         aria-valuenow={width}
         aria-valuemin={MIN}
         aria-valuemax={MAX}
-        className="absolute inset-y-0 -right-2 w-2 cursor-col-resize touch-none rounded outline-none hover:bg-tag/40 focus-visible:bg-tag/70 active:bg-tag/70"
+        className="absolute inset-y-0 -right-2 w-2 cursor-col-resize touch-none rounded outline-none hover:bg-drop/40 focus-visible:bg-drop/70 active:bg-drop/70"
         onPointerDown={drag}
         onKeyDown={(e) => {
           const by = { ArrowLeft: -STEP, ArrowRight: STEP }[e.key];
