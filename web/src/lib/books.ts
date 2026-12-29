@@ -3,9 +3,11 @@ import { useEffect } from "react";
 import { ApiError } from "./api";
 import { backend } from "./backend";
 import { LINES, type Side, beyond, containsTree, follow, lineTo, readBook, showsLines, withOwn } from "./book";
+import { bookPgn, fileNames } from "./book-files";
 import { type Tree, header, toPgn } from "./game";
 import { type Board, state } from "./state";
 import { createStore } from "./store";
+import { zip } from "./zip";
 
 export interface BookInfo {
   id: number;
@@ -107,8 +109,34 @@ export async function selectBook(id: number) {
 }
 
 export async function createBook(name: string, side: Side, tree: Tree) {
-  const { id } = (await (await request("/books", "POST", { name, side, pgn: toPgn(tree) })).json()) as { id: number };
-  await selectBook(id);
+  await selectBook(await store(name, side, tree));
+}
+
+const store = async (name: string, side: Side, tree: Tree) => ((await (await request("/books", "POST", { name, side, pgn: toPgn(tree) })).json()) as { id: number }).id;
+
+/** Creates several and selects the first one. Returns the names of those that could not be stored. */
+export async function createBooks(all: { name: string; side: Side; tree: Tree }[]): Promise<string[]> {
+  const ids: number[] = [];
+  const failed: string[] = [];
+  for (const { name, side, tree } of all) {
+    try {
+      ids.push(await store(name, side, tree));
+    } catch (e) {
+      console.error(e);
+      failed.push(name);
+    }
+  }
+  if (ids[0] !== undefined) await selectBook(ids[0]);
+  return failed;
+}
+
+/** All repertoires as PGN files in one archive; how many there were. */
+export async function exportBooks(): Promise<{ count: number; archive: Blob }> {
+  const list = (await (await request("/books")).json()) as BookInfo[];
+  const names = fileNames(list.map((b) => b.name));
+  const files: { name: string; text: string }[] = [];
+  for (const [i, { id }] of list.entries()) files.push({ name: names[i]!, text: bookPgn(await fetchBook(id)) });
+  return { count: files.length, archive: await zip(files) };
 }
 
 /** Changes the given repertoire, and the boards that show it. If it was changed elsewhere meanwhile, nothing is overwritten and the new state is loaded. */

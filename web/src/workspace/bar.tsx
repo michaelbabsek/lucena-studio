@@ -15,7 +15,7 @@ import { Chip } from "@/ui/chip";
 import { Dialog } from "@/ui/dialog";
 import { Field, Input } from "@/ui/field";
 import { Menu, MenuGroup, MenuItem } from "@/ui/menu";
-import { addEngine, backUp, exportMine, themes } from "./commands";
+import { addEngine, backUp, exportMine, exportRepertoires, themes } from "./commands";
 import { addWindow, detach, reopenDetached, view } from "./dock";
 import { type Layout, addLayout, addTemplate, analysisLayout, changeLanguage, deleteLayout, layoutName, missingTemplates, openLayout, originalLayout, renameLayout, resetLayout, saveLayout, session, setTheme } from "./session";
 import { hintOf, layoutHint, showOverlay, showPlayers } from "./shortcuts";
@@ -319,6 +319,7 @@ export function Bar() {
           <MenuItem onClick={() => openDialog({ type: "database" })}>{t("workspace.newDatabase")}</MenuItem>
           <MenuItem onClick={() => openDialog({ type: "book" })}>{t("workspace.newBook")}</MenuItem>
           <MenuItem onClick={() => void exportMine()}>{t("workspace.exportMine")}</MenuItem>
+          <MenuItem onClick={() => void exportRepertoires()}>{t("workspace.exportBooks")}</MenuItem>
           <MenuItem onClick={() => void backUp()}>{t("workspace.backup")}</MenuItem>
           <MenuItem onClick={() => openDialog({ type: "restore" })}>{t("workspace.restoreBackup")}</MenuItem>
         </Menu>

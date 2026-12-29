@@ -1,7 +1,8 @@
 // What the menus and the command palette offer, defined once.
-import { AppWindow, BookPlus, ClipboardPaste, CloudDownload, Copy, DatabaseZap, FilePlus2, FlipVertical2, HardDriveDownload, HardDriveUpload, Import, Keyboard, Languages, LayoutPanelLeft, type LucideIcon, Moon, Palette, PanelLeft, Pencil, Plus, Save, Sun, SunMoon, Undo2, UserRoundSearch, Waypoints } from "lucide-react";
+import { AppWindow, BookDown, BookPlus, ClipboardPaste, CloudDownload, Copy, DatabaseZap, FilePlus2, FlipVertical2, HardDriveDownload, HardDriveUpload, Import, Keyboard, Languages, LayoutPanelLeft, type LucideIcon, Moon, Palette, PanelLeft, Pencil, Plus, Save, Sun, SunMoon, Undo2, UserRoundSearch, Waypoints } from "lucide-react";
 import { copyFen, copyPgn, download, fail, newGame, editBoard } from "@/lib/actions";
 import { type EngineInfo, api } from "@/lib/api";
+import { exportBooks } from "@/lib/books";
 import { type Key, currentLanguage, languages, text, translate } from "@/lib/i18n";
 import { boardOf, boards, notify, openDialog, state } from "@/lib/state";
 import { SEARCH } from "@/panels/engine-logic";
@@ -35,6 +36,17 @@ export async function exportMine() {
   try {
     download("my-games.pgn", await api.exportGames({ source: "mine", filter: {} }));
     notify(text("workspace.exportedMine"));
+  } catch (e) {
+    fail(e);
+  }
+}
+
+export async function exportRepertoires() {
+  try {
+    const { count, archive } = await exportBooks();
+    if (!count) return notify(text("workspace.noBooks"));
+    download("repertoires.zip", archive);
+    notify(text("workspace.exportedBooks", { count }));
   } catch (e) {
     fail(e);
   }
@@ -93,6 +105,7 @@ export function commands(engines: EngineInfo[]): Command[] {
     action("database", "workspace.newDatabase", DatabaseZap, () => openDialog({ type: "database" })),
     action("book", "workspace.newBook", BookPlus, () => openDialog({ type: "book" })),
     action("export", "workspace.exportMine", FilePlus2, () => void exportMine()),
+    action("exportBooks", "workspace.exportBooks", BookDown, () => void exportRepertoires()),
     action("backup", "workspace.backup", HardDriveDownload, () => void backUp()),
     action("restore", "workspace.restoreBackup", HardDriveUpload, () => openDialog({ type: "restore" })),
     ...(edited ? [action("saveLayout", "workspace.saveLayout", LayoutPanelLeft, saveLayout), action("resetLayout", "workspace.resetLayout", Undo2, resetLayout)] : []),

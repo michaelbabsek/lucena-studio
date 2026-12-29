@@ -2,8 +2,8 @@ import { Download, Trash2 } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { download, fail } from "@/lib/actions";
 import type { Side } from "@/lib/book";
+import { bookPgn } from "@/lib/book-files";
 import { type Book, changeBook, deleteBook } from "@/lib/books";
-import { toPgn } from "@/lib/game";
 import { useI18n } from "@/lib/i18n";
 import { Button } from "@/ui/button";
 import { Input, Select } from "@/ui/field";
@@ -30,7 +30,7 @@ export function ManageBook({ book, onDone }: { book: Book; onDone: () => void })
       <Button type="submit" disabled={!name.trim() || (name.trim() === book.name && side === book.side)}>
         {t("common.save")}
       </Button>
-      <Button onClick={() => download(fileName(book.name), toPgn({ ...book.tree, headers: { Event: book.name, Result: "*" } }))}>
+      <Button onClick={() => download(fileName(book.name), bookPgn(book))}>
         <Download aria-hidden="true" />
         {t("repertoire.export")}
       </Button>

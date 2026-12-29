@@ -11,6 +11,7 @@ import { Button } from "@/ui/button";
 import { Chip } from "@/ui/chip";
 import { Input } from "@/ui/field";
 import { Menu, MenuItem } from "@/ui/menu";
+import { exportRepertoires } from "@/workspace/commands";
 import { openPanel, openTable } from "@/workspace/dock";
 import { filesView } from "@/workspace/files-view";
 import { hintOf, showPlayers } from "@/workspace/shortcuts";
@@ -169,7 +170,7 @@ export default function LibraryPanel({ params, update }: PanelProps) {
               </li>
               {!only && tree.map((node) => folder(node, 1))}
             </ul>
-            <Section title={t("games.repertoires")} add={{ label: t("repertoire.book.new"), run: () => openDialog({ type: "book" }) }}>
+            <Section title={t("games.repertoires")} add={{ label: t("repertoire.book.new"), run: () => openDialog({ type: "book" }) }} save={books.list?.length ? { label: t("workspace.exportBooks"), run: () => void exportRepertoires() } : undefined}>
               {books.list?.map((b) => (
                 <li key={b.id}>
                   <BookEntry book={b} unfolded={unfolded === `book-${b.id}`} toggle={() => toggleActions(`book-${b.id}`)} />
@@ -246,11 +247,21 @@ export default function LibraryPanel({ params, update }: PanelProps) {
   );
 }
 
-function Section({ title, add, children }: { title: string; add?: { label: string; run: () => void }; children: ReactNode }) {
+interface HeadAction {
+  label: string;
+  run: () => void;
+}
+
+function Section({ title, add, save, children }: { title: string; add?: HeadAction; save?: HeadAction; children: ReactNode }) {
   return (
     <section className="pt-2.5">
       <div className="flex h-6 items-center pr-1.5 pl-3">
         <h3 className="heading mr-auto">{title}</h3>
+        {save && (
+          <Button variant="ghost" size="icon" className="size-5.5" aria-label={save.label} title={save.label} onClick={save.run}>
+            <Download />
+          </Button>
+        )}
         {add && (
           <Button variant="ghost" size="icon" className="size-5.5" aria-label={add.label} title={add.label} onClick={add.run}>
             <Plus />

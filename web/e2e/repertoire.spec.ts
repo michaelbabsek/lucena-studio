@@ -1,5 +1,6 @@
+import { readFile } from "node:fs/promises";
 import type { Page } from "@playwright/test";
-import { expect, openLayout, test } from "./app";
+import { api, expect, openLayout, test } from "./app";
 
 const COURSE = `[Event "Chapter 1"]
 [Result "*"]
@@ -205,4 +206,48 @@ test("the bar at the left unfolds what the user has made, and what there is to l
   await app.keyboard.press("ControlOrMeta+b");
   await expect(panel).toHaveCount(0);
   await expect(own).toHaveAttribute("aria-expanded", "false");
+});
+
+test("imports several repertoires at once and exports all of them", async ({ app }) => {
+  const panel = app.getByRole("complementary", { name: "Files" });
+  const dialog = app.getByRole("dialog");
+  const choose = async (files: { name: string; mimeType: string; buffer: Buffer }[]) => {
+    await panel.getByRole("button", { name: "New repertoire" }).click();
+    await dialog.locator('input[type="file"]').setInputFiles(files);
+  };
+  const file = (name: string, text: string) => ({ name, mimeType: "application/x-chess-pgn", buffer: Buffer.from(text) });
+  await expect(panel.getByRole("button", { name: "Export all repertoires" })).toHaveCount(0);
+  await choose([file("Italian.pgn", "1. e4 e5 (1... c5 2. Nf3) 2. Nf3 Nc6 3. Bc4 *"), file("Black against d4.pgn", "1. d4 Nf6 2. c4 e6 *"), file("notes.pgn", "Dear diary"), file("Course.pgn", COURSE)]);
+  // The colour is guessed and can be changed, and a file without moves cannot be chosen.
+  await expect(dialog.getByRole("combobox", { name: "You play in Italian.pgn" })).toHaveValue("white");
+  await expect(dialog.getByRole("combobox", { name: "You play in Black against d4.pgn" })).toHaveValue("black");
+  await expect(dialog.getByRole("checkbox", { name: "Import “notes”" })).toBeDisabled();
+  await dialog.getByRole("textbox", { name: "Name for Italian.pgn" }).fill("Giuoco Piano");
+  await dialog.getByRole("checkbox", { name: "Import “Course”" }).uncheck();
+  await dialog.getByRole("button", { name: "Create 2 repertoires" }).click();
+  await expect(app.getByText("Repertoires created: 2.")).toBeVisible();
+  const books = async () => (await api.get(app, "/books")).map((b: { name: string; side: string }) => `${b.name} ${b.side}`);
+  expect(await books()).toEqual(["Black against d4 black", "Giuoco Piano white"]);
+  await expect(app.getByRole("combobox", { name: "Selected repertoire" })).toContainText("Giuoco Piano (White)");
+
+  const download = app.waitForEvent("download");
+  await panel.getByRole("button", { name: "Export all repertoires" }).click();
+  const archive = { name: "repertoires.zip", mimeType: "application/zip", buffer: await readFile(await (await download).path()) };
+  // One that is there already is not imported again unasked; one that was deleted comes back with name and colour.
+  const [first] = (await api.get(app, "/books")) as { id: number }[];
+  await app.evaluate((id) => window.lucena.backend(`/books/${id}`, { method: "DELETE" }), first!.id);
+  await app.waitForTimeout(1000);
+  await app.reload();
+  await choose([archive]);
+  await expect(dialog.getByRole("checkbox", { name: "Import “Giuoco Piano”" })).not.toBeChecked();
+  await expect(dialog.getByText("Exists already")).toBeVisible();
+  await dialog.getByRole("button", { name: "Create repertoire" }).click();
+  await expect.poll(books).toEqual(["Black against d4 black", "Giuoco Piano white"]);
+
+  // Together they are one.
+  await choose([archive]);
+  await dialog.getByRole("combobox", { name: "Several files" }).selectOption("one");
+  await dialog.getByRole("textbox", { name: "Name" }).fill("Everything");
+  await dialog.getByRole("button", { name: "Create repertoire" }).click();
+  await expect(app.getByText("Repertoire created, moves: 11.")).toBeVisible();
 });

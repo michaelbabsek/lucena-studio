@@ -32,15 +32,16 @@ export const mergeTrees = (a: Tree, b: Tree): Tree => ({ ...a, comment: a.commen
 
 /**
  * All games of a PGN as one tree. Games that do not begin in the starting position cannot be part of it. `unread` counts
- * moves that make no sense, for example with letters of another language, and everything after them.
+ * moves that make no sense, for example with letters of another language, and everything after them. `first` is the first
+ * game as it was, with its headers.
  */
-export function readBook(pgn: string): { tree: Tree; games: number; skipped: number; unread: number } {
+export function readBook(pgn: string): { tree: Tree; games: number; skipped: number; unread: number; first?: Tree } {
   const all = parseGames(pgn);
   const usable = all.filter((t) => t.start === START_FEN);
   // The names and results of the games say nothing about the whole.
   const tree = usable.reduce(mergeTrees, emptyTree());
   const unread = countWritten(pgn) - all.reduce((sum, t) => sum + countMoves(t.children), 0);
-  return { tree, games: usable.length, skipped: all.length - usable.length, unread };
+  return { tree, games: usable.length, skipped: all.length - usable.length, unread, first: usable[0] };
 }
 
 export interface Place {

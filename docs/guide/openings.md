@@ -52,11 +52,19 @@ window shows the selected one. The **Openings** layout has it; in **Analyse** it
 Choose the plus sign beside **Repertoires** in [My collection](games.md#files) or at the top of the window, then where the
 moves come from:
 
-- **PGN file**: one or more files. All games or chapters become one tree.
+- **PGN file**: one or more files, or a ZIP. All games or chapters of a file become one tree.
 - **Folder in My games**: games you have already imported. Take this way for files with German piece letters.
 - **Start empty**.
 
 Give it a name and say which colour you play. Games that do not begin in the starting position are left out.
+
+**Several at once:** choose several PGN files or a ZIP, and each file becomes a repertoire of its own. The list shows the
+name and the colour, which Lucena guesses; correct both where needed, and untick what you do not want. One with the same
+name and colour as a repertoire you have is not ticked. Under **Several files** you can put them all into one repertoire instead.
+
+**Export:** the arrow beside **Repertoires** in My collection or **File → Export all repertoires** saves all of them as
+`repertoires.zip`, with one PGN file each. Choose this file in the same place to get them back, with names and colours. A
+single one is saved with **Save as PGN** among its actions.
 
 ### Work on it at the analysis board
 
