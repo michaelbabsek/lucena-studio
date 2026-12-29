@@ -31,11 +31,11 @@ const close = (page: Page) => dialog(page).getByRole("button", { name: "Close", 
 
 async function fill(page: Page, email: string, password: string) {
   await dialog(page).getByLabel("E-mail address").fill(email);
-  await dialog(page).getByLabel("Password").fill(password);
+  await dialog(page).getByLabel("Password", { exact: true }).fill(password);
 }
 async function signUp(page: Page, email: string) {
   await account(page);
-  await press(page, "No account yet? Create one");
+  await press(page, "Create one");
   await fill(page, email, PASSWORD);
   await press(page, "Create account");
   await expect(dialog(page).getByRole("status")).toContainText("Last synchronised");
@@ -185,7 +185,7 @@ test("a forgotten password is replaced through the e-mail", async ({ browser, ur
   await expect.poll(find).toBeTruthy();
   const { HTML } = await (await fetch(`${mail}/api/v1/message/${await find()}`)).json();
   await page.goto(/href="([^"]+)"/.exec(HTML)![1]!.replaceAll("&amp;", "&"));
-  await dialog(page).getByLabel("New password").fill("a new password 2");
+  await dialog(page).getByLabel("New password", { exact: true }).fill("a new password 2");
   await press(page, "Save password");
   await expect(dialog(page).getByRole("status")).toContainText("Last synchronised");
 

@@ -68,7 +68,7 @@ files are handed out.
 - **Documentation belongs to the change:** guide, developer pages, `CHANGELOG.md` under "Unreleased", and pictures with
   `nix run .#screenshots`. Tests and pictures use invented names or well-known players, never real private data.
 - **Engines** come from `data/engines.json`. They get only positions and moves that were replayed before, never text as it
-  came in. The Lc0 network T1 must not be offered on a public website until its terms are clear.
+  came in.
 - **SQL** uses bound values only. No `unwrap` outside tests; no `unsafe` in own code.
 - **Windows** use no portal popups (menu, dialog, tooltip), because a window may live in its own browser window:
   use native `<select>`, `title` or expand inside the window.

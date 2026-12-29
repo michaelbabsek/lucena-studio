@@ -11,14 +11,14 @@ where the licence was read.
 | [Maia-3](https://github.com/CSSLab/maia3) networks [79M](https://huggingface.co/UofTCSSLab/Maia3-79M), [23M](https://huggingface.co/UofTCSSLab/Maia3-23M) and [5M](https://huggingface.co/UofTCSSLab/Maia3-5M), Computational Social Science Lab, University of Toronto | downloaded at build time | AGPL-3.0 | 79M: model card. 23M and 5M: the model card refers to the licence of the repository, which is AGPL-3.0 |
 | [web/src/engines/maia3](web/src/engines/maia3), rebuilt after the code of [Maia-3](https://github.com/CSSLab/maia3) in TypeScript and WebGPU | part of the page, runs in the browser | AGPL-3.0 | `LICENSE` of the original at commit `1e13597`, a copy is in the folder |
 | [web/src/engines/leela](web/src/engines/leela), network and search rebuilt after the code of [Lc0](https://github.com/LeelaChessZero/lc0) 0.32 | part of the page, runs in the browser | GPL-3.0-or-later | file headers of the source |
-| Lc0 network `t1-256x10-distilled-swa-2432500` from [storage.lczero.org](https://storage.lczero.org/files/networks-contrib/) | downloaded at build time | **not stated** | No licence found for this file; see [discussion 2430](https://github.com/orgs/LeelaChessZero/discussions/2430) |
+| Lc0 network `t1-256x10-distilled-swa-2432500` from [storage.lczero.org](https://storage.lczero.org/files/networks-contrib/) | downloaded at build time | free for any use | Its creator, masterkni6, on 5 August 2026: "I did make that net. Anyone can use it however they want" ([discussion 2430](https://github.com/orgs/LeelaChessZero/discussions/2430)) |
 
 The tests start the [Stockfish](https://stockfishchess.org) 19 of nixpkgs (GPL-3.0-or-later) as a program. It is not
 part of the page.
 
-The T1 network is fetched from the Lc0 project's server and is not part of this repository. Do not redistribute it,
-for example through a public website or a public binary cache, without clarifying its terms. The page loads it from
-`/data/networks/`, so a public website must leave this file and the entry `lc0` in `engines.json` out until then.
+The T1 network is fetched from the Lc0 project's server and is not part of this repository. It may be passed on, also through
+a public website. Name masterkni6 and the Leela Chess Zero project there. This holds for this file only: other networks of Lc0
+are treated as GPL-3.0 by the project ([discussion 2559](https://github.com/orgs/LeelaChessZero/discussions/2559)).
 
 Whoever offers the page to others has to offer them the matching source as well: GPL-3.0 asks for it for everything the
 browser receives, AGPL-3.0 for the Maia part also when it is only used over the network.
@@ -43,6 +43,10 @@ indexed up to half-move 40. If you pass this database on, it stays under CC BY-S
 | [Inter](https://github.com/rsms/inter), from nixpkgs or, without Nix, from [rsms.me](https://rsms.me/inter/) | SIL OFL 1.1 | nixpkgs metadata |
 | [Inter Tight](https://github.com/rsms/inter-tight) | SIL OFL 1.1 | `OFL.txt` in google/fonts at the pinned revision |
 | [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) | SIL OFL 1.1 | nixpkgs metadata |
+
+The Lichess mark in `web/src/brand/providers.tsx` is from [Simple Icons](https://github.com/simple-icons/simple-icons) 15.0.0
+(CC0-1.0), the G of Google follows its [brand rules](https://developers.google.com/identity/branding-guidelines). Both are trademarks
+of their owners and stand only on the buttons to sign in there.
 
 The wordmark in `web/src/brand/logo.tsx` is traced from the club's own artwork. It is not an open-source asset
 taken from elsewhere, and no terms for reusing it are stated here.

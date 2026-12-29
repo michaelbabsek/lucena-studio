@@ -27,9 +27,8 @@ nix run .#audit
 
 ## Before you pass it on
 
-- **Licences.** For the Lc0 network `t1-256x10-distilled-swa-2432500` no licence is stated
-  ([THIRD_PARTY.md](../THIRD_PARTY.md)). It is downloaded at build time and is not part of the source. Do not offer it
-  on a public website or in a public binary cache until its terms are clear.
+- **Licences.** The Lc0 network may be passed on; its creator allows any use ([THIRD_PARTY.md](../THIRD_PARTY.md)). Another
+  network needs its terms checked first.
 - **Source.** Lucena Studio, Stockfish and the port of Lc0 are under the GPL, the part for Maia 3 and its networks under the
   AGPL. Whoever gets the page from you must be able to get the source of the same version.
 - **Attribution.** The "Broadcasts 2026" database is under CC BY-SA 4.0 with attribution to Lichess.

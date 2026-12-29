@@ -8,7 +8,7 @@ a person at the right end of the bar at the top.
 
 ## Create an account
 
-1. Click the person, then **No account yet? Create one**.
+1. Click the person, then **Create one**.
 2. Enter your e-mail address and a password with at least 8 characters.
 3. If you are asked to, open the link in the e-mail that you get, **in the same browser**.
 
