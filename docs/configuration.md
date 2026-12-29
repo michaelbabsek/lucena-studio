@@ -44,8 +44,7 @@ settings and layouts. Games fetched from accounts of other players are not in it
 **File → Restore a backup…** replaces everything in this browser with such a file, and all open tabs load again. A backup of
 a newer version does not open in an older one.
 
-A new installation starts with an empty folder "My games" and a few annotated classics, which do not count as your own
-games. How to take over the games of an earlier version is in
+A new installation starts with an empty folder "My games". How to take over the games of an earlier version is in
 [install.md](install.md#games-of-an-earlier-version).
 
 ## Data in the package

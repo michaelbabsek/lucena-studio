@@ -51,5 +51,5 @@
   "palette.tourAdd": "Run several engines side by side, or look up an opponent. Press {help} for all shortcuts.",
   "palette.files": "Show or hide the files",
   "palette.tourFilesTitle": "Everything you create is here",
-  "palette.tourFiles": "The database icon unfolds your games, folders and repertoires; a click on a game opens it on the current board. The icon below has public databases to look things up in."
+  "palette.tourFiles": "The database icon unfolds your games, folders and repertoires; a click on a game opens it on the current board. The icon below is for looking up players and master games."
 }

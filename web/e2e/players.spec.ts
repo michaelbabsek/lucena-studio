@@ -57,7 +57,7 @@ test("opens the games and the moves of a player with a name and Enter, and the n
   await expect(rows(app).nth(1)).toContainText(/Draw.*Ivers, Helene/);
   await expect(moves(app)).toBeVisible();
   // The board stays as it was.
-  await expect(tab(app, "Kasparov – Topalov")).toBeVisible();
+  await expect(tab(app, "Board")).toBeVisible();
 
   await lookUp(app, "brenner");
   await expect(rows(app, "Brenner, Falk")).toHaveCount(3);
@@ -96,8 +96,6 @@ test("filters the games by result, text and headers, and the moves with them", a
 
 test("follows the board with the moves of the player until the position is held", async ({ app }) => {
   await store(app);
-  await app.getByRole("button", { name: "Add window" }).click();
-  await app.getByRole("menuitem", { name: "Board", exact: true }).click();
   await expect(tab(app, "Board")).toHaveCount(1);
   await lookUp(app, "quandt");
   await expect(move(app, "e2e4")).toBeVisible();

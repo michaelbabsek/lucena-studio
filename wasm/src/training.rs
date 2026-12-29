@@ -970,7 +970,7 @@ mod tests {
 
     fn store() -> Store {
         let store = Store::open(&crate::store::temp_dir("training").join("db.sqlite")).unwrap();
-        crate::seed(&store).unwrap();
+        crate::classics::seed_supplied(&store);
         let games: Vec<_> = read_all(GAMES).into_iter().map(|g| g.unwrap()).collect();
         store.insert(1, &games, true).unwrap();
         store.set_setting("player", "[\"Me\"]").unwrap();

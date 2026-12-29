@@ -6,17 +6,17 @@ use rusqlite::{Connection, OptionalExtension, types::Value as Sql};
 
 use super::{Item, Known, Outcome, Parts, Settled, content, differs, folders::folder_for, invalid, look_up};
 use crate::{
-    CLASSICS, chess,
+    chess, classics,
     pgn::{self, Game},
     store::{Result, Store},
 };
 
-pub(super) fn parse(text: &str) -> Option<Game> {
+pub(crate) fn parse(text: &str) -> Option<Game> {
     pgn::Games::new(text.as_bytes(), true).next()?.ok()?.ok()
 }
 
 /// The same moves, headers and notes, however they are written.
-fn same_game(a: &Game, b: &Game) -> bool {
+pub(crate) fn same_game(a: &Game, b: &Game) -> bool {
     let texts = |g: &Game| {
         [&g.white, &g.black, &g.result, &g.date, &g.event, &g.site, &g.round, &g.eco, &g.time_control].map(String::clone)
     };
@@ -244,18 +244,13 @@ pub(super) fn drop_untouched(store: &Store, out: &mut Outcome) -> Result<()> {
         let rows = q.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     })?;
-    let demo: Vec<Game> = pgn::Games::new(CLASSICS.as_bytes(), true).filter_map(|g| g.ok()?.ok()).collect();
     for (id, name, sample) in folders {
-        let games: Vec<i64> = store.read(|c| {
-            let mut q = c.prepare_cached("SELECT id FROM game WHERE collection = ? LIMIT 100")?;
-            Ok(q.query_map([id], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?)
-        })?;
-        let mut unchanged = if sample { games.len() <= demo.len() } else { games.is_empty() && name == "My games" };
-        for game in games.iter().take_while(|_| sample) {
-            unchanged = unchanged && parse(&store.pgn(*game)?).is_some_and(|g| demo.iter().any(|d| same_game(d, &g)));
-        }
+        // Those without the mark count only if they are empty.
+        let Some(games) = classics::supplied(store, id)?.filter(|g| sample || (g.is_empty() && name == "My games")) else {
+            continue;
+        };
         let last: bool = store.read(|c| Ok(c.query_row("SELECT count(*) = 1 FROM collection", [], |r| r.get(0))?))?;
-        if unchanged && !last {
+        if !last {
             store.delete_collection(id)?;
             out.changed = true;
             out.removed.extend(games);

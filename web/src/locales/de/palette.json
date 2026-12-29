@@ -51,5 +51,5 @@
   "palette.tourAdd": "Lass mehrere Engines nebeneinander rechnen oder schlag einen Gegner nach. Mit {help} siehst du alle Tastenkürzel.",
   "palette.files": "Dateien ein- oder ausblenden",
   "palette.tourFilesTitle": "Hier liegt alles, was du anlegst",
-  "palette.tourFiles": "Das Datenbank-Symbol klappt deine Partien, Ordner und Repertoires aus. Ein Klick auf eine Partie öffnet sie auf dem aktuellen Brett. Das Symbol darunter hat öffentliche Datenbanken zum Nachschlagen."
+  "palette.tourFiles": "Das Datenbank-Symbol klappt deine Partien, Ordner und Repertoires aus. Ein Klick auf eine Partie öffnet sie auf dem aktuellen Brett. Unter dem Symbol darunter schlägst du Spieler und Meisterpartien nach."
 }

@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { api, begin, expect, openLayout, relaunch, test } from "./app";
+import { api, begin, expect, famous, openLayout, relaunch, test } from "./app";
 
 const PGN = `[Event "Club league"]
 [Date "2026.11.15"]
@@ -30,13 +30,18 @@ const file = (name: string, text: string) => ({ name, mimeType: "application/x-c
 const files = (page: import("@playwright/test").Page) => page.getByRole("listbox", { name: /^Files:/ });
 const list = (page: import("@playwright/test").Page) => page.getByRole("grid", { name: /^Games:/ });
 
-test("starts with a famous game on the first board", async ({ app }) => {
-  await expect(app.locator("[data-tour=tab]", { hasText: "Kasparov – Topalov" })).toBeVisible();
+test("starts with an empty board and no games", async ({ app }) => {
+  await expect(app.locator('[data-tour=tab][title="Board"]')).toHaveCount(1);
+  expect(await api.get(app, "/collections")).toMatchObject([{ name: "My games", games: 0, sample: false }]);
+  // Nothing to list there, but players and the live database.
+  await app.getByRole("button", { name: "Look up", exact: true }).click();
+  await expect(app.getByRole("button", { name: /^Lichess masters/ })).toBeVisible();
+  await expect(app.getByRole("button", { name: /^Classics/ })).toHaveCount(0);
+  await expect(files(app)).toHaveCount(0);
 });
 
 test("opens games from the file explorer on the current board and keeps unsaved moves", async ({ app }) => {
-  await app.getByRole("button", { name: "Look up", exact: true }).click();
-  await app.getByRole("button", { name: /^Classics/ }).click();
+  await famous(app);
   await files(app).getByRole("option", { name: /Fischer.*Spassky/ }).click();
   await expect(app.locator("[data-tour=tab]", { hasText: "Fischer – Spassky" })).toBeVisible();
   await expect(files(app).getByRole("option", { selected: true })).toContainText(/Fischer.*Spassky/);
@@ -59,8 +64,7 @@ test("adds boards to every layout and opens games on the selected one", async ({
     await app.getByRole("button", { name: "Add window" }).click();
     await app.getByRole("menuitem", { name: "Board", exact: true }).click();
   };
-  await app.getByRole("button", { name: "Look up", exact: true }).click();
-  await app.getByRole("button", { name: /^Classics/ }).click();
+  await famous(app);
   await add();
   await expect(tab("Board")).toHaveCount(1);
   await files(app).getByRole("option", { name: /Fischer.*Spassky/ }).click();
@@ -126,6 +130,7 @@ test("adds boards to every layout and opens games on the selected one", async ({
 });
 
 test("counts the boards on screen from 1 and lets no engine work for a closed board", async ({ app }) => {
+  await famous(app);
   const tab = (name: string) => app.locator("[data-tour=tab]", { hasText: name });
   const board = app.locator('[data-tour=tab][title="Board"]');
   const close = (which: import("@playwright/test").Locator) => which.click({ button: "middle" });
@@ -172,6 +177,9 @@ test("counts the boards on screen from 1 and lets no engine work for a closed bo
 });
 
 test("goes to the start and the end of a game with the arrow keys", async ({ app }) => {
+  await famous(app);
+  // In the list of games the same keys choose a game.
+  await app.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await expect(app.locator("[data-move]").first()).toBeVisible();
   await app.keyboard.press("ArrowUp");
   await expect(app.getByText("Starting position", { exact: true })).toBeVisible();
@@ -212,7 +220,7 @@ test("imports files, skips duplicates, reports errors, filters and exports", asy
 
 test("changes the headers of an own game and leaves its moves alone", async ({ app }) => {
   const first = '[Event "League"]\n[White "Brenner, Falk"]\n[Black "Wessling, Arne"]\n[Result "1-0"]\n[WhiteTitle "FM"]\n\n1. e4 { [%clk 1:30:00] good } c5 (1... e5 $1 2. Nf3) 2. Nf3 1-0\n';
-  const folder = (await api.get(app, "/collections")).find((c: { sample: boolean }) => !c.sample).id;
+  const folder = (await api.get(app, "/collections"))[0].id;
   await api.post(app, `/import?collection=${folder}`, first);
   await expect.poll(async () => (await api.get(app, "/games")).total).toBe(1);
   const game = files(app).getByRole("option", { name: /Brenner, Falk/ });
@@ -400,7 +408,8 @@ test("goes on from any board against an engine, or from a FEN", async ({ app }) 
   const dialog = app.getByRole("dialog");
   const pressed = (name: string) => expect(dialog.getByRole("button", { name, exact: true })).toHaveAttribute("aria-pressed", "true");
   const here = app.getByRole("button", { name: "Continue from here against the computer" });
-  // The famous game on the first board, a few moves in.
+  await famous(app);
+  // One move into the game.
   await app.locator("cg-board").first().click({ position: { x: 2, y: 2 } });
   await app.keyboard.press("Home");
   await app.keyboard.press("ArrowRight");
@@ -484,6 +493,7 @@ test("sets the strength of Maia from 600 to 2600 and moves old windows to the ne
 test("reviews a game with the engine of one's choice and estimates the Elo with Maia", async ({ app }) => {
   // Without a graphics processor Maia needs a minute or two for the many levels of 88 positions.
   test.setTimeout(240_000);
+  await famous(app);
   await app.locator("[data-tour=tab]", { hasText: "Game Review" }).click();
   const report = app.locator(".dv-groupview", { has: app.locator("[data-tour=tab]", { hasText: "Game Review" }) });
   const engine = report.getByRole("combobox", { name: "Engine", exact: true });

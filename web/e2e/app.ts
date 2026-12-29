@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { type ChildProcess, spawn } from "node:child_process";
 import { type Page, test as base, expect } from "@playwright/test";
 
@@ -87,6 +88,16 @@ export const test = base.extend<{ app: Page; url: string }>({
   },
 });
 export { expect };
+
+/** Stores a few famous games among the user's own and shows Kasparov – Topalov on the first board. */
+export async function famous(page: Page): Promise<void> {
+  const folder = (await api.get(page, "/collections"))[0].id;
+  await api.post(page, `/import?collection=${folder}`, await readFile("e2e/famous.pgn", "utf8"));
+  await expect.poll(async () => (await api.get(page, "/games")).total).toBe(12);
+  await page.reload();
+  await page.getByRole("listbox", { name: /^Files:/ }).getByRole("option", { name: /Kasparov.*Topalov/ }).click();
+  await expect(page.locator("[data-tour=tab]", { hasText: "Kasparov – Topalov" })).toBeVisible();
+}
 
 export const openLayout = (page: Page, name: string) =>
   page.getByRole("navigation", { name: "Layouts" }).getByRole("button", { name: new RegExp(`^${name}`) }).click();

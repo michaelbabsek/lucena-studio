@@ -79,7 +79,7 @@
   "training.classicsText": "Lucena comes with {count} famous games. Their mistakes give exercises for both sides in about a minute.",
   "training.classicsEmpty": "All {count} classics were searched and no mistake is above your threshold.",
   "training.tryClassics": "Try it with the classics",
-  "training.noGames": "You have no games of your own yet. Import some, or have a look with the classics first.",
+  "training.noGames": "You have no games of your own yet. Import some, and your mistakes become exercises.",
   "training.import": "Import games",
   "training.account": "Fetch from Lichess or Chess.com",
   "training.searched": "{count} of {games} games searched.",

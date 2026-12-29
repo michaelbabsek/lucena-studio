@@ -10,6 +10,7 @@ mod atlas;
 mod book;
 #[cfg(target_arch = "wasm32")]
 mod browser;
+mod classics;
 mod engine;
 mod events;
 mod games;
@@ -24,23 +25,13 @@ mod training;
 use lucena_core::{chess, list, names, pgn, store};
 use store::{Store, StoreError};
 
-pub const CLASSICS: &str = include_str!("../demo/classics.pgn");
-
-/// A new database starts with an empty collection for the user and a few annotated classics.
+/// A new database starts with an empty folder for the user.
 fn seed(store: &Store) -> Result<(), StoreError> {
     if store.setting("seeded")?.is_some() {
         return Ok(());
     }
     if store.collections()?.is_empty() {
         store.create_collection("My games", None)?;
-        let classics = store.create_collection("Classics", None)?;
-        store.mark_sample(classics)?;
-        let mut games = Vec::new();
-        pgn::read::<_, StoreError>(CLASSICS.as_bytes(), true, |g| {
-            games.extend(g);
-            Ok(())
-        })?;
-        store.insert(classics, &games, true)?;
     }
     store.set_setting("seeded", "true")
 }
@@ -60,7 +51,7 @@ mod tests {
     #[test]
     fn the_answers_of_repertoire_gaps_are_deleted_and_nothing_else() {
         let store = Store::open(&lucena_core::store::temp_dir("answers").join("db.sqlite")).unwrap();
-        seed(&store).unwrap();
+        classics::seed_supplied(&store);
         forget_answers(&store).unwrap();
         store.set_setting("repertoire-selected", "1").unwrap();
         store

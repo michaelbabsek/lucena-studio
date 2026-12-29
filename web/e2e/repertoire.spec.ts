@@ -196,7 +196,7 @@ test("the bar at the left unfolds what the user has made, and what there is to l
 
   // Each icon brings its own games, and the one in front folds the files away.
   await lookUp.click();
-  await expect(panel.getByRole("button", { name: /^Classics/ })).toHaveAttribute("aria-current", "true");
+  await expect(panel.getByRole("button", { name: /^Lichess masters/ })).toBeVisible();
   await expect(panel.getByRole("heading", { name: "Repertoires" })).toHaveCount(0);
   await lookUp.click();
   await expect(panel).toHaveCount(0);

@@ -289,6 +289,7 @@ pub async fn open(engines: &str, openings: Vec<String>, workers: usize, start_uc
     crate::seed(&mine).map_err(failed)?;
     crate::forget_answers(&mine).map_err(failed)?;
     crate::sync::start(&mine).map_err(failed)?;
+    crate::classics::remove(&mine).map_err(failed)?;
     let online = Store::open(Path::new(ONLINE)).map_err(failed)?;
     let app = App::new(mine, Vec::new(), engines, read_openings(&openings), workers).with_online(online);
     Ok(Backend { app, files, running: RefCell::default() })

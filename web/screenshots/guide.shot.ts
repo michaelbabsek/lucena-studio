@@ -1,4 +1,5 @@
 // The pictures of the documentation, see docs/development/testing.md. Every picture starts its own fresh program.
+import { readFile } from "node:fs/promises";
 import type { Locator, Page } from "@playwright/test";
 import { api, expect, group, open, ownGames, shot, tab, test } from "./helpers";
 
@@ -21,13 +22,17 @@ const lc0 = (page: Page) => expect(group(page, /Lc0/)).toContainText(/[+\u2212-]
 const people = (page: Page) => expect(page.getByRole("list", { name: "What people play here" }).getByRole("listitem").first()).toContainText("%");
 const close = (page: Page) => page.getByRole("dialog");
 
-/** Opens one of the games that come with the program and goes to the given half move. */
+/** Stores one of the famous games among the own ones, opens it and goes to the given half move. */
 async function classic(page: Page, players: RegExp, ply: number) {
-  await page.getByRole("button", { name: "Look up", exact: true }).click();
-  await page.getByRole("button", { name: /^Classics/ }).click();
+  const games = (await readFile("e2e/famous.pgn", "utf8")).split(/\n(?=\[Event )/);
+  const pgn = games.find((g) => players.test(g.replace(/\s+/g, " ")));
+  if (!pgn) throw new Error(`no game ${players}`);
+  const { total } = await api.get(page, "/games");
+  await api.post(page, `/import?collection=${(await api.get(page, "/collections"))[0].id}`, pgn);
+  await expect.poll(async () => (await api.get(page, "/games")).total).toBe(total + 1);
+  await page.reload();
   await files(page).getByRole("option", { name: players }).click();
   await expect(tab(page, players)).toBeVisible();
-  await page.getByRole("button", { name: "My collection", exact: true }).click();
   // With the focus in the file list, the keys would walk through the games instead of the moves.
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await page.keyboard.press("Home");

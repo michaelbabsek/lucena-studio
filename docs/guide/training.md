@@ -2,8 +2,8 @@
 
 [Contents](README.md)
 
-The **Training** window asks positions. The list at its top right chooses where they come from: **Repertoire**,
-**Mistakes in my games** or **Classics**. It starts with your repertoire.
+The **Training** window asks positions. The list at its top right chooses where they come from: **Repertoire** or
+**Mistakes in my games**. It starts with your repertoire.
 
 ## Your repertoire
 
@@ -41,7 +41,7 @@ until you know it.
 3. Choose **Create exercises**.
 
 Stockfish goes through the games. The first exercise appears as soon as it is found, and **Stop** keeps what is done.
-No games yet? **Try it with the classics** uses the supplied famous games instead.
+No games yet? Import some first; there are no exercises without them.
 
 A move becomes an exercise when it loses enough expected score (see [Game Review](analysis.md#game-review)) while the
 game was still open. Under **Overview** you choose the limit: 10, 15, 20 or 30 %. The default is 15 %. The same mistake

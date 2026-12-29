@@ -5,7 +5,8 @@ use super::{
     *,
 };
 use crate::{
-    CLASSICS, book, chess,
+    book, chess,
+    classics::CLASSICS,
     pgn::{self, Game},
     store::{Filter, Sort, temp_dir},
     training,
@@ -57,7 +58,7 @@ impl Device {
     /// As after the first start of the program.
     fn new() -> Self {
         let store = Store::open(&temp_dir("sync").join("db.sqlite")).unwrap();
-        crate::seed(&store).unwrap();
+        crate::classics::seed_supplied(&store);
         assert!(join(&store, &Account { user: "u".into(), email: String::new(), merge: false }).unwrap());
         Self(store)
     }

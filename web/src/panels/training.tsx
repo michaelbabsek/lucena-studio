@@ -1,7 +1,7 @@
 import { ChevronLeft, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { cn } from "@/lib/cn";
-import { useRemote } from "@/lib/data";
+import { useCollections, useRemote } from "@/lib/data";
 import { fail } from "@/lib/actions";
 import { useI18n } from "@/lib/i18n";
 import { state } from "@/lib/state";
@@ -16,10 +16,13 @@ import { RepertoireTraining } from "./training-repertoire";
 import { TrainingSetup } from "./training-setup";
 import type { PanelProps } from "./types";
 
-/** The repertoire, or mistakes from the user's own games or the classics. */
+/** The repertoire, or mistakes from the user's own games. Older installations may still have the classics as well. */
 export default function TrainingPanel(props: PanelProps) {
   const { params, update } = props;
-  const deck = params.options?.deck;
+  const chosen = params.options?.deck;
+  const folders = useCollections().data;
+  // A layout may still name them after they are gone.
+  const deck = chosen === "classics" && folders && !folders.some((c) => c.sample && c.games > 0) ? "mine" : chosen;
   if (deck === "mine" || deck === "classics") return <Mistakes {...props} deck={deck} />;
   return (
     <Panel>
@@ -33,11 +36,12 @@ export default function TrainingPanel(props: PanelProps) {
 
 function DeckSelect({ value, onChange }: { value: Deck | "repertoire"; onChange: (deck: string) => void }) {
   const { t } = useI18n();
+  const classics = useCollections().data?.some((c) => c.sample && c.games > 0) || value === "classics";
   return (
     <Select className="ml-auto min-w-0 max-w-52" aria-label={t("training.deck")} value={value} onChange={(e) => onChange(e.target.value)}>
       <option value="repertoire">{t("training.repertoire")}</option>
       <option value="mine">{t("training.mine")}</option>
-      <option value="classics">{t("training.classics")}</option>
+      {classics && <option value="classics">{t("training.classics")}</option>}
     </Select>
   );
 }

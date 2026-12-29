@@ -6,12 +6,11 @@ import { beyond } from "@/lib/book";
 import { books, loadBooks } from "@/lib/books";
 import * as game from "@/lib/game";
 import { type Key, currentLanguage, languages, setLanguage, text } from "@/lib/i18n";
-import { type Board, type Origin, notify, refresh, state } from "@/lib/state";
+import { type Board, type Origin, boards, notify, refresh, state } from "@/lib/state";
 import { createStore } from "@/lib/store";
 import { modernise } from "@/lib/strength";
 import type { PanelParams } from "@/panels/types";
 import { activateShown, countBoards, getDock, isPlayBoard, shownBoards, view } from "./dock";
-import { firstBoards } from "./first-boards";
 import { type Outline, outline, sameOutline } from "./outline";
 import { withoutKind } from "./remove-kind";
 import { type TemplateId, buildTemplate, templates } from "./templates";
@@ -190,14 +189,14 @@ export async function load() {
     return;
   }
   if (saved) {
-    const boards: Record<number, Board> = {};
+    const open: Record<number, Board> = {};
     for (const [id, b] of Object.entries(saved.boards)) {
       const tree = game.parseGame(b.pgn);
-      boards[Number(id)] = { tree, path: game.nodeAt(tree, b.path) ? b.path : [], flipped: b.flipped, stored: b.stored, origin: b.origin, book: b.book, dirty: b.dirty };
+      open[Number(id)] = { tree, path: game.nodeAt(tree, b.path) ? b.path : [], flipped: b.flipped, stored: b.stored, origin: b.origin, book: b.book, dirty: b.dirty };
     }
-    if (Object.keys(boards).length) state.set({ boards, active: saved.activeBoard });
+    if (Object.keys(open).length) state.set({ boards: open, active: saved.activeBoard });
     // They get the rest of their repertoire back.
-    if (Object.values(boards).some((b) => b.book !== undefined)) void loadBooks();
+    if (Object.values(open).some((b) => b.book !== undefined)) void loadBooks();
     setLanguage(saved.language);
     const version = saved.version ?? 1;
     // Supplied layouts that were never saved by the user were rebuilt for version 2.
@@ -243,7 +242,7 @@ export async function load() {
     session.set((s) => ({ layouts, active: active ?? s.active, theme, recent: saved?.recent ?? [], files: saved?.files ?? s.files }));
   } else {
     setLanguage(browserLanguage());
-    state.set({ boards: await firstBoards() });
+    boards.create(4);
   }
   applyTheme(session.get().theme);
   session.set({ loaded: true, online: true });

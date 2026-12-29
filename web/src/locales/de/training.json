@@ -79,7 +79,7 @@
   "training.classicsText": "Lucena bringt {count} berühmte Partien mit. Aus ihren Fehlern entstehen in etwa einer Minute Aufgaben für beide Seiten.",
   "training.classicsEmpty": "Alle {count} Klassiker sind durchsucht, kein Fehler liegt über deiner Schwelle.",
   "training.tryClassics": "Mit den Klassikern ausprobieren",
-  "training.noGames": "Du hast noch keine eigenen Partien. Importiere welche oder sieh dir das Training erst mit den Klassikern an.",
+  "training.noGames": "Du hast noch keine eigenen Partien. Importiere welche, dann entstehen Aufgaben aus deinen Fehlern.",
   "training.import": "Partien importieren",
   "training.account": "Von Lichess oder Chess.com holen",
   "training.searched": "{count} von {games} Partien durchsucht.",

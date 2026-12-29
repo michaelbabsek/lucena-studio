@@ -56,7 +56,7 @@ export async function open(page: Page, url: string, setup: Setup = {}) {
       ...Object.fromEntries(Object.entries(setup.boards).map(([n, b]) => [n, { pgn: b.pgn, path: Array<number>(b.ply).fill(0), flipped: false, dirty: false }])),
     };
     const layouts = ["analyse", "openings", "train", "practise"].map((id) => ({ id, template: id }));
-    // Without boards the program puts its own samples on them.
+    // Without boards the program starts with empty ones.
     if (boards || setup.theme || setup.language || setup.layout || setup.files === false) {
       workspace = {
         version: 8,

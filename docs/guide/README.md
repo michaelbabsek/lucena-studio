@@ -23,8 +23,7 @@ can do with it. To install it, see [docs/install.md](../install.md).
 The program opens straight into the workspace. The logo at the top left always brings you back to the analysis board.
 
 1. Look around. The program opens in the **Analyse** layout, and a short tour points out the important places the first
-   time. A famous game is already on the board, with its notation beside it, the moves played, and Stockfish and Lc0
-   at work.
+   time. The board is empty at first, with the notation, the moves played, and Stockfish and Lc0 beside it.
 2. Get your games. Choose **Get games** in **My collection** on the left, then **Get from account…** (Lichess or
    Chess.com) or **Import PGN files…**. You can also drop PGN files anywhere on the page. See [Games](games.md).
 3. Click one of your games in the list. It opens on the board. Step through it with the left and right arrow keys.

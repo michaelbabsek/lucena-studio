@@ -354,7 +354,7 @@ mod tests {
         let dir = temp_dir("report-engine");
         let store = Store::open(&dir.join("db.sqlite")).unwrap();
         let app = App::new(store, vec![], vec![def.unwrap()], Default::default(), 6);
-        let opera = crate::pgn::read_all(crate::CLASSICS).into_iter().next().unwrap().unwrap();
+        let opera = crate::pgn::read_all(crate::classics::CLASSICS).into_iter().next().unwrap().unwrap();
         let mut pos = Chess::default();
         let mut positions = vec![pos.clone()];
         for m in &opera.moves {

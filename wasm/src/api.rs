@@ -615,7 +615,7 @@ mod tests {
     fn client() -> Client {
         let dir = crate::store::temp_dir("api");
         let store = Store::open(&dir.join("db.sqlite")).unwrap();
-        crate::seed(&store).unwrap();
+        crate::classics::seed_supplied(&store);
         let app = App::new(store, vec![], vec![], HashMap::new(), 2);
         Client(app.with_online(Store::open(&dir.join("online.sqlite")).unwrap()))
     }
@@ -684,7 +684,7 @@ mod tests {
         assert_eq!(c.get("/games").await["total"], 0, "they are not the user's games");
         let marks = c.get("/collections").await;
         assert_eq!([&marks[0]["sample"], &marks[1]["sample"]], [&json!(false), &json!(true)]);
-        let ends: Vec<_> = crate::pgn::read_all(crate::CLASSICS).into_iter().map(|g| g.unwrap()).collect();
+        let ends: Vec<_> = crate::pgn::read_all(crate::classics::CLASSICS).into_iter().map(|g| g.unwrap()).collect();
         let mates =
             ends.iter().filter(|g| chess::movetext(g.start_fen.as_deref(), &g.moves, &[]).unwrap().ends_with('#')).count();
         assert_eq!(mates, 6);
@@ -799,7 +799,7 @@ mod tests {
     fn the_demo_folder_of_older_databases_is_recognised() {
         let path = crate::store::temp_dir("demo").join("db.sqlite");
         let store = Store::open(&path).unwrap();
-        crate::seed(&store).unwrap();
+        crate::classics::seed_supplied(&store);
         let back = "DROP INDEX position_end; ALTER TABLE collection DROP COLUMN sample; ALTER TABLE game DROP COLUMN white_key;
                     ALTER TABLE game DROP COLUMN black_key; PRAGMA user_version = 1;";
         store.write(|c| Ok(c.execute_batch(back)?)).unwrap();

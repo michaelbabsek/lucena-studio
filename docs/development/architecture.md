@@ -91,8 +91,8 @@ storage, which starts its own engines ([backend.md](backend.md#engines)).
    on to it ([backend.md](backend.md#several-tabs)).
 3. The owner loads the engine list, the opening names and the WebAssembly, and opens the files. If a restored backup is
    waiting, it takes its place first.
-4. The user's database is upgraded if needed. A new one gets "My games" and the demo games in
-   [`classics.pgn`](../../wasm/demo/classics.pgn).
+4. The user's database is upgraded if needed. A new one gets "My games". The folder "Classics" of earlier
+   versions goes if it is as it was supplied ([`classics.rs`](../../wasm/src/classics.rs)).
 5. Reference databases that are missing or have a new version are downloaded one after the other. The page works
    meanwhile and shows the progress in the bar at the top.
 

@@ -383,7 +383,7 @@ The page reads the PGN into one tree: [`lib/book.ts`](../../web/src/lib/book.ts)
 
 ### Training ([`training.rs`](../../wasm/src/training.rs))
 
-`deck` is `mine` (games of the names in the setting `player`) or `classics` (demo games).
+`deck` is `mine` (games of the names in the setting `player`) or `classics` (the demo games of earlier versions).
 
 | Method and path | Parameters or body | Response and purpose |
 | --------------- | ------------------ | -------------------- |
@@ -425,9 +425,9 @@ await ask("/health");
 // {name: "lucena", version: "0.2.0"}
 
 await ask("/collections");
-// [{id: 1, name: "My games", ..., games: 0, sample: false}, {id: 2, name: "Classics", ..., games: 12, sample: true}]
+// [{id: 1, name: "My games", ..., games: 0, sample: false}]
 
-await ask("/games?limit=1&filter=" + encodeURIComponent('{"collection":2,"player":"morphy"}'));
+await ask("/games?limit=1&filter=" + encodeURIComponent('{"player":"morphy"}'));
 // {total: 1, tally: {win: 1, draw: 0, loss: 0}, games: [{id: 1, ..., source: "mine", side: "white", ...}]}
 
 await ask("/import?collection=1", { method: "POST", body: "1. d4 d5 2. c4 *" });

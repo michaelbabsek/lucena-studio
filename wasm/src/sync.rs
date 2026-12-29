@@ -23,6 +23,7 @@ use crate::{
     api::{App, Failure, Reply, blocking},
     store::{Result, Store, StoreError},
 };
+pub(crate) use games::{parse, same_game};
 use {
     books::take_books,
     exercises::{exercise_out, take_exercises},
