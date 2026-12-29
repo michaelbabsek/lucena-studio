@@ -4,6 +4,7 @@ import type { Usage } from "@/cloud/remote";
 import { useI18n } from "@/lib/i18n";
 import { notify, openDialog } from "@/lib/state";
 import { Button } from "@/ui/button";
+import { LegalLinks } from "@/workspace/legal";
 import { Dialog } from "@/ui/dialog";
 import { Problem, useWork } from "./account-work";
 import { NewPassword, SignIn } from "./sign-in";
@@ -147,6 +148,7 @@ function Signed({ email }: { email: string }) {
       {usage && <Room {...usage} />}
       {copies > 0 && <p>{t("cloud.copies", { count: copies })}</p>}
       <p className="text-muted-foreground">{t("cloud.syncs")} {t("cloud.where")}</p>
+      <LegalLinks />
     </Dialog>
   );
 }

@@ -6,7 +6,8 @@ import { closeSync, copyFileSync, existsSync, mkdirSync, openSync, readFileSync,
 import { dirname, extname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
-import { TYPES, headers, settings } from "./site.mjs";
+import { legalPages } from "./legal.mjs";
+import { TYPES, headers, settings, shown } from "./site.mjs";
 
 const HELP = `Usage: cloudflare.mjs [--login | --local | --deploy] [--name NAME] [--port N]
 
@@ -55,7 +56,7 @@ function cut(file, size, folder, length) {
 }
 
 /** Writes everything that Cloudflare gets into `target` and returns the names of the parts for R2. */
-export function prepare({ web, data, target, config, name = "lucena", limits = LIMITS }) {
+export function prepare({ web, data, target, config, commit, name = "lucena", limits = LIMITS }) {
   const assets = join(target, "assets");
   const pieces = join(target, "parts");
   rmSync(assets, { recursive: true, force: true });
@@ -75,7 +76,11 @@ export function prepare({ web, data, target, config, name = "lucena", limits = L
   };
   for (const path of list(web)) add(web, path, path);
   for (const path of ["engines.json", ...["networks", "openings", "references"].flatMap((top) => list(data, top))]) add(data, path, `data/${path}`);
-  writeFileSync(join(assets, "config.json"), JSON.stringify(config));
+  writeFileSync(join(assets, "config.json"), JSON.stringify(shown(config)));
+  for (const [path, page] of legalPages(config, commit)) {
+    mkdirSync(dirname(join(assets, path)), { recursive: true });
+    writeFileSync(join(assets, path), page);
+  }
 
   // For friends, not for search engines.
   const fixed = { ...headers(config), "X-Robots-Tag": "noindex" };
@@ -107,6 +112,16 @@ function stop(message) {
   process.exit(1);
 }
 
+/** The commit that the page says its source is. Others can only read it if everything is committed and pushed. */
+function version(strict) {
+  const git = (...args) => spawnSync("git", args, { encoding: "utf8" }).stdout?.trim();
+  const commit = git("rev-parse", "HEAD");
+  if (!strict) return commit;
+  if (!commit || git("status", "--porcelain")) stop("commit everything first: the licences ask for the source of exactly the version that is online");
+  if (!git("branch", "--remotes", "--contains", commit)) stop("push the commit first: the licences ask for the source of exactly the version that is online");
+  return commit;
+}
+
 function main() {
   const { values } = parseArgs({
     options: { login: { type: "boolean" }, local: { type: "boolean" }, deploy: { type: "boolean" }, name: { type: "string", default: "lucena" }, port: { type: "string", default: "8787" }, help: { type: "boolean", short: "h" } },
@@ -133,10 +148,12 @@ function main() {
   if (!existsSync(join(data, "references/index.json"))) stop(`there are no databases in ${data}. Run scripts/setup.sh first`);
 
   const config = settings();
-  const needed = prepare({ web, data, target, config, name: values.name });
+  const commit = config.legal && version(values.deploy);
+  const needed = prepare({ web, data, target, config, commit, name: values.name });
   // Whoever gets the page gets the terms with it.
-  for (const [file, address] of [["LICENSE", "LICENSE.txt"], ["THIRD_PARTY.md", "THIRD_PARTY.txt"]]) copyFileSync(file, join(target, "assets", address));
+  for (const [file, address] of [["LICENSE", "LICENSE.txt"], ["web/src/engines/maia3/LICENSE", "AGPL.txt"], ["THIRD_PARTY.md", "THIRD_PARTY.txt"]]) copyFileSync(file, join(target, "assets", address));
   console.log(`${needed.length} parts for R2 and ${list(join(target, "assets")).length} small files are in ${target}`);
+  console.log(config.legal ? "Legal pages: in legal/" : "Legal pages: none, see docs/development/legal.md");
   console.log(config.supabase ? `Accounts: ${config.supabase.url} (${(config.supabase.providers ?? ["email"]).join(", ")})` : "Accounts: none");
   if (!values.local && !values.deploy) return;
 

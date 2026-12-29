@@ -20,6 +20,8 @@ Do not use the files of the old folder itself, the last changes may be missing i
   start. "Moves played", the tournaments and the atlas show your own games; Lichess Masters is still there
 - Several repertoires can be imported at once, from PGN files or a ZIP, and all of them exported as one ZIP. The exported PGN
   of a repertoire names its colour
+- An installation that is open to others can have a legal notice, a privacy policy, terms of use and a page with licences and the
+  source of its version. They appear once `LUCENA_LEGAL_*` is set, and publishing then asks for a pushed commit
 - A PGN file without moves from the starting position can be imported as an empty repertoire, with a warning instead of an error
 - Several games can be selected in the files at the left as well, to move them to a folder, download, copy or delete them, and
   an arrow above the list downloads all that are listed. Games can be moved to a folder that is created on the spot

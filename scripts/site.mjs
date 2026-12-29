@@ -6,6 +6,7 @@ import { dirname, extname, join } from "node:path";
 import { pipeline } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { parseEnv } from "node:util";
+import { legalPages, operator } from "./legal.mjs";
 
 const project = dirname(dirname(fileURLToPath(import.meta.url)));
 
@@ -28,22 +29,30 @@ export const TYPES = {
 /** Ways to sign in that the page knows. Each but "email" has to be set up in Supabase first. */
 const PROVIDERS = ["email", "google", "apple", "custom:lichess", "custom:chesscom"];
 
-/** The address and public key of Supabase, from the environment or the file `.env` of the project. Both are optional. */
+/**
+ * The address and public key of Supabase, and who runs an installation that is open to others, from the environment or the
+ * file `.env` of the project. All of it is optional.
+ */
 export function settings(environment = process.env) {
   // The program built by Nix is not in the project folder. There the file counts if it is started in that folder.
   const folders = [project, process.cwd()].filter((dir) => existsSync(join(dir, "data/sources.json")));
   const file = folders.map((dir) => join(dir, ".env")).find((path) => existsSync(path));
   const values = { ...(file && parseEnv(readFileSync(file, "utf8"))), ...environment };
   const [url, key] = [values.LUCENA_SUPABASE_URL?.trim(), values.LUCENA_SUPABASE_KEY?.trim()];
-  if (!url && !key) return {};
+  const legal = operator(values);
+  const rest = legal ? { legal } : {};
+  if (!url && !key) return rest;
   if (!url || !key) throw new Error("LUCENA_SUPABASE_URL and LUCENA_SUPABASE_KEY belong together, one of them is missing");
   if (!["http:", "https:"].includes(URL.parse(url)?.protocol)) throw new Error("LUCENA_SUPABASE_URL is not a web address");
   if (secret(key)) throw new Error("LUCENA_SUPABASE_KEY is a secret key. The page needs the public one (anon or publishable)");
   const providers = (values.LUCENA_SUPABASE_PROVIDERS ?? "").split(",").map((name) => name.trim()).filter(Boolean);
   const unknown = providers.find((name) => !PROVIDERS.includes(name));
   if (unknown) throw new Error(`LUCENA_SUPABASE_PROVIDERS: ${unknown} is not one of ${PROVIDERS.join(", ")}`);
-  return { supabase: { url, key, ...(providers.length && { providers }) } };
+  return { supabase: { url, key, ...(providers.length && { providers }) }, ...rest };
 }
+
+/** What the page gets to know in /config.json. The details of the operator are only in the legal pages. */
+export const shown = ({ legal, ...config }) => ({ ...config, ...(legal && { legal: true }) });
 
 /** Everybody who opens the page can read the key, so one that opens the whole database must never get there. */
 function secret(key) {
@@ -121,7 +130,8 @@ function range(header, size) {
 export function answer(request, response, { web, data, config, fixed }) {
   const names = parts(request.url ?? "");
   const [top] = names ?? [];
-  const own = top === "data" || (top === "config.json" && names.length === 1);
+  const legal = top === "legal" && config.legal ? legalPages(config).find(([path]) => path === names.join("/")) : undefined;
+  const own = top === "data" || !!legal || (top === "config.json" && names.length === 1);
   if (!web && !own) return false;
 
   for (const [name, value] of Object.entries(fixed)) response.setHeader(name, value);
@@ -138,7 +148,8 @@ export function answer(request, response, { web, data, config, fixed }) {
     return text(405, "only files are here");
   }
   if (!names) return text(404, "not found");
-  if (own && top === "config.json") return text(200, JSON.stringify(config), TYPES[".json"]);
+  if (own && top === "config.json") return text(200, JSON.stringify(shown(config)), TYPES[".json"]);
+  if (legal) return text(200, legal[1], TYPES[".html"]);
 
   let found;
   if (top === "data") found = data && look(data, ...names.slice(1));

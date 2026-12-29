@@ -3,6 +3,8 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 
 export interface Config {
   supabase?: { url: string; key: string; providers?: string[] };
+  /** Who runs an installation that is open to others. */
+  legal?: { name: string; address: string; email: string; source: string; phone?: string; vat?: string };
 }
 export interface Options {
   web?: string;

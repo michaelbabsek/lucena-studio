@@ -13,6 +13,7 @@ import { Input } from "@/ui/field";
 import { Menu, MenuItem } from "@/ui/menu";
 import { exportRepertoires } from "@/workspace/commands";
 import { openPanel, openTable } from "@/workspace/dock";
+import { LegalLinks } from "@/workspace/legal";
 import { filesView } from "@/workspace/files-view";
 import { hintOf, showPlayers } from "@/workspace/shortcuts";
 import { ManageBook } from "./book-manage";
@@ -243,6 +244,7 @@ export default function LibraryPanel({ params, update }: PanelProps) {
         </>
       )}
       <Jobs />
+      <LegalLinks className={cn("shrink-0 border-t border-border px-3 py-1.5", !listed && "mt-auto")} />
     </Panel>
   );
 }

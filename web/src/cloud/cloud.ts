@@ -2,6 +2,7 @@
 // is there.
 import type { Key } from "@/lib/i18n";
 import { api } from "@/lib/api";
+import { siteConfig } from "@/lib/site-config";
 import { openDialog, state } from "@/lib/state";
 import { createStore } from "@/lib/store";
 import { session } from "@/workspace/session";
@@ -171,9 +172,7 @@ function watch() {
 // ---- Start ----
 
 async function read(): Promise<Config | undefined> {
-  const response = await fetch("/config.json");
-  if (!response.ok) return undefined;
-  const { supabase } = (await response.json()) as { supabase?: Config };
+  const { supabase } = await siteConfig();
   return supabase?.url && supabase.key ? supabase : undefined;
 }
 

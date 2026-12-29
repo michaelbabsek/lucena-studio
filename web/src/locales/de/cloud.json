@@ -11,6 +11,7 @@
   "cloud.show": "Passwort anzeigen",
   "cloud.hide": "Passwort verbergen",
   "cloud.optional": "Ein Konto ist freiwillig. Deine Daten werden online gespeichert, andere Nutzer können sie nicht sehen.",
+  "cloud.agree": "Mit der Anmeldung akzeptierst du die Nutzungsbedingungen. Was mit deinen Daten geschieht, steht unter Datenschutz.",
   "cloud.where": "Deine Daten werden online gespeichert. Andere Nutzer können sie nicht sehen.",
   "cloud.with": "Weiter mit {name}",
   "cloud.email": "E-Mail-Adresse",

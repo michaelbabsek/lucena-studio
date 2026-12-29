@@ -26,6 +26,7 @@ stdenvNoCC.mkDerivation (final: {
   # vite.config.ts shares its answers with the local host.
   postPatch = ''
     install -D ${../scripts/site.mjs} ../scripts/site.mjs
+    install -D ${../scripts/legal.mjs} ../scripts/legal.mjs
     install -D ${../scripts/site.d.mts} ../scripts/site.d.mts
   '';
   preBuild = ''

@@ -6,7 +6,8 @@ import { createServer, request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
-import { headers, host, settings } from "./site.mjs";
+import { legalPages } from "./legal.mjs";
+import { headers, host, settings, shown } from "./site.mjs";
 
 const dir = mkdtempSync(join(tmpdir(), "lucena-site-"));
 const [web, data] = [join(dir, "web"), join(dir, "data")];
@@ -99,14 +100,17 @@ test("parts, known versions and HEAD", async () => {
   assert.equal((await ask(path, { headers: { "if-none-match": etag } })).status, 200);
 });
 
+// What the developer has in .env must not matter here.
+const NOBODY = Object.fromEntries(["NAME", "ADDRESS", "EMAIL", "SOURCE", "PHONE", "VAT"].map((name) => [`LUCENA_LEGAL_${name}`, ""]));
+
 test("the settings for Supabase", async () => {
   assert.deepEqual(JSON.parse((await ask("/config.json")).body), config);
   assert.match(headers(config)["Content-Security-Policy"], /connect-src [^;]* https:\/\/abc\.supabase\.co wss:\/\/abc\.supabase\.co;/);
   assert.doesNotMatch(headers({})["Content-Security-Policy"], /supabase|script-src[^;]*unsafe-inline/);
-  const read = (url, key) => settings({ LUCENA_SUPABASE_URL: url, LUCENA_SUPABASE_KEY: key, LUCENA_SUPABASE_PROVIDERS: "" });
+  const read = (url, key) => settings({ ...NOBODY, LUCENA_SUPABASE_URL: url, LUCENA_SUPABASE_KEY: key, LUCENA_SUPABASE_PROVIDERS: "" });
   assert.deepEqual(read("", ""), {});
   assert.deepEqual(read(config.supabase.url, config.supabase.key), config);
-  const more = (names) => settings({ LUCENA_SUPABASE_URL: config.supabase.url, LUCENA_SUPABASE_KEY: "k", LUCENA_SUPABASE_PROVIDERS: names }).supabase.providers;
+  const more = (names) => settings({ ...NOBODY, LUCENA_SUPABASE_URL: config.supabase.url, LUCENA_SUPABASE_KEY: "k", LUCENA_SUPABASE_PROVIDERS: names }).supabase.providers;
   assert.deepEqual(more("google, custom:lichess"), ["google", "custom:lichess"]);
   assert.deepEqual(more("email,google"), ["email", "google"]);
   assert.equal(more(""), undefined);
@@ -121,7 +125,7 @@ test("the settings for Supabase", async () => {
 test("a second start names the running one", async () => {
   const start = (port) =>
     new Promise((resolve) => {
-      const env = { ...process.env, LUCENA_WEB_DIR: web, LUCENA_SITE_DATA: data, LUCENA_SUPABASE_URL: "", LUCENA_SUPABASE_KEY: "", LUCENA_SUPABASE_PROVIDERS: "" };
+      const env = { ...process.env, LUCENA_WEB_DIR: web, LUCENA_SITE_DATA: data, ...NOBODY, LUCENA_SUPABASE_URL: "", LUCENA_SUPABASE_KEY: "", LUCENA_SUPABASE_PROVIDERS: "" };
       const program = spawn(process.execPath, [join(import.meta.dirname, "serve.mjs"), "--port", String(port)], { env });
       let out = "";
       const hear = (chunk) => {
@@ -139,4 +143,21 @@ test("a second start names the running one", async () => {
   await new Promise((resolve) => other.listen(0, "127.0.0.1", resolve));
   assert.match((await start(other.address().port)).out, /used by another program/);
   other.close();
+});
+
+test("legal pages only with an operator, whose details are not in config.json", async () => {
+  const who = { LUCENA_LEGAL_NAME: "Falk <Brenner>", LUCENA_LEGAL_ADDRESS: "Musterweg 1, 12345 Musterstadt", LUCENA_LEGAL_EMAIL: "falk@example.org", LUCENA_LEGAL_SOURCE: "https://example.org/lucena" };
+  const none = { ...NOBODY, LUCENA_SUPABASE_URL: "", LUCENA_SUPABASE_KEY: "" };
+  const config = settings({ ...none, ...who });
+  assert.deepEqual(shown(config), { legal: true });
+  assert.deepEqual(legalPages({}), []);
+  assert.throws(() => settings({ ...none, ...who, LUCENA_LEGAL_EMAIL: "" }), /also need LUCENA_LEGAL_EMAIL/);
+  assert.throws(() => settings({ ...none, ...who, LUCENA_LEGAL_SOURCE: "http://x" }), /https/);
+  const pages = new Map(legalPages(config, "abc123"));
+  assert.equal(pages.size, 8);
+  assert.match(pages.get("legal/de/imprint.html"), /Falk &lt;Brenner&gt;<br>Musterweg 1<br>12345 Musterstadt/);
+  assert.match(pages.get("legal/en/licences.html"), /https:\/\/example\.org\/lucena\/tree\/abc123/);
+  assert.doesNotMatch(pages.get("legal/de/privacy.html"), /Supabase/);
+  assert.match(new Map(legalPages({ ...config, supabase: {} })).get("legal/de/privacy.html"), /Supabase/);
+  for (const page of pages.values()) assert.doesNotMatch(page, /undefined|\[object|>false</);
 });

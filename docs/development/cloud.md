@@ -124,7 +124,7 @@ All other browser tests run without accounts, whatever `.env` says.
    key) for the server of the page. It writes them to `/config.json` and allows the address in the content security
    policy.
 
-Whoever offers this to others is responsible for their personal data: a privacy notice, and a limit for new accounts.
+Whoever offers this to others is responsible for their personal data: see [legal.md](legal.md), and set a limit for new accounts.
 
 ## More ways to sign in
 

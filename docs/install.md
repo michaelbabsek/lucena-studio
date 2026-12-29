@@ -9,7 +9,7 @@ The two ways in short are in the [README](../README.md#get-it).
 | `experimental Nix feature 'nix-command' is disabled` | Flakes are off. Add `experimental-features = nix-command flakes` to `~/.config/nix/nix.conf` |
 | `error: 429` for a file of `database.lichess.org` | Lichess allows five connections per address at a time. Since the version after 0.2.0 the files are fetched one after the other. Update the source (`git pull`), wait a minute and start again; finished downloads are kept |
 | `hash mismatch in fixed-output derivation` for a Lichess file | Lichess has regenerated that month. Update the source, or take over the new hash as in [recipes.md](development/recipes.md) |
-| `HTTP error 404` for `github:chrisbabsek/lucena-trainer` | The repository is private. Clone it, or use `nix run git+ssh://git@github.com/chrisbabsek/lucena-trainer` with an SSH key that has access |
+| `HTTP error 404` for `github:chrisbabsek/lucena-trainer` | The repository may be private. Clone it, or use `nix run git+ssh://git@github.com/chrisbabsek/lucena-trainer` with an SSH key that has access |
 | `path '…' does not exist` for a file you have just added | Nix only sees files that git knows: `git add` it |
 | `port 7327 is used by another program` | `nix run . -- --port 7328` takes another one. The browser keeps games separately for each port, so stay with it |
 | `Lucena Studio is already running` | It runs in another terminal. With `--open` the start opens that one in the browser |

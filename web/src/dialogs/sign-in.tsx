@@ -8,6 +8,7 @@ import { type Key, useI18n } from "@/lib/i18n";
 import { notify, openDialog } from "@/lib/state";
 import { Button } from "@/ui/button";
 import { Input } from "@/ui/field";
+import { LegalLinks, useLegal } from "@/workspace/legal";
 import { Problem, useWork } from "./account-work";
 
 const close = () => openDialog(null);
@@ -90,6 +91,7 @@ const ACTION: Record<Mode, Key> = { in: "cloud.signIn", up: "cloud.signUp", forg
 
 export function SignIn() {
   const { t } = useI18n();
+  const legal = useLegal();
   const { providers, email: byEmail } = cloud.use((s) => s);
   // A link from an e-mail may not have worked.
   const before = cloud.use((s) => s.error);
@@ -182,7 +184,8 @@ export function SignIn() {
             <Link className="text-card-foreground" onClick={() => go(mode === "in" ? "up" : "in")}>{t(mode === "in" ? "cloud.toSignUp" : "cloud.toSignIn")}</Link>
           </p>
         ))}
-        {mode !== "forgotten" && <p className="border-t border-border pt-4 text-center text-xs text-balance text-muted-foreground">{t("cloud.optional")}</p>}
+        {mode !== "forgotten" && <p className="border-t border-border pt-4 text-center text-xs text-balance text-muted-foreground">{t("cloud.optional")}{legal && ` ${t("cloud.agree")}`}</p>}
+        <LegalLinks className="-mt-2 justify-center" />
       </div>
     </Frame>
   );

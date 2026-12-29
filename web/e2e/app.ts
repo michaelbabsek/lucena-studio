@@ -3,7 +3,7 @@ import { type ChildProcess, spawn } from "node:child_process";
 import { type Page, test as base, expect } from "@playwright/test";
 
 /** Without accounts, whatever `.env` or the shell say: a test must never reach a real Supabase project. */
-const NO_CLOUD = { LUCENA_SUPABASE_URL: "", LUCENA_SUPABASE_KEY: "", LUCENA_SUPABASE_PROVIDERS: "" };
+const NO_CLOUD = { LUCENA_SUPABASE_URL: "", LUCENA_SUPABASE_KEY: "", LUCENA_SUPABASE_PROVIDERS: "", ...Object.fromEntries(["NAME", "ADDRESS", "EMAIL", "SOURCE", "PHONE", "VAT"].map((name) => [`LUCENA_LEGAL_${name}`, ""])) };
 
 /** Starts the local host of the page on a free port. What a test stores is in its own browser profile. */
 export async function start(cloud: typeof NO_CLOUD = NO_CLOUD): Promise<{ url: string; stop: () => Promise<void> }> {

@@ -11,6 +11,7 @@
   "cloud.show": "Show password",
   "cloud.hide": "Hide password",
   "cloud.optional": "An account is optional. Your data is stored online, and other users cannot see it.",
+  "cloud.agree": "By signing in you accept the terms of use. What happens with your data is described under Privacy.",
   "cloud.where": "Your data is stored online. Other users cannot see it.",
   "cloud.with": "Continue with {name}",
   "cloud.email": "E-mail address",

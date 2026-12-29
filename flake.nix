@@ -31,7 +31,7 @@
               mainProgram = name;
             };
           };
-          host = lib.fileset.toSource { root = ./scripts; fileset = lib.fileset.unions [ ./scripts/serve.mjs ./scripts/site.mjs ]; };
+          host = lib.fileset.toSource { root = ./scripts; fileset = lib.fileset.unions [ ./scripts/serve.mjs ./scripts/site.mjs ./scripts/legal.mjs ]; };
         in
         {
           # The program of the page: storage, explorer and searches.
