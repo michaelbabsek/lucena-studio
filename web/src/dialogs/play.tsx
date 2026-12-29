@@ -42,7 +42,7 @@ function readFen(value: string): { fen: string } | { problem: Key } {
 const problemIn = (value: string) => "problem" in readFen(value);
 
 /** Everything about a new game against the computer. With `line` it goes on from there, otherwise from the usual start. */
-export default function PlayDialog({ line: asked, side }: { line?: Line; side?: Side }) {
+export default function PlayDialog({ line: asked, side, watch: watching }: { line?: Line; side?: Side; watch?: boolean }) {
   const { t, num } = useI18n();
   const engines = useEngines();
   const setup = matches.use((s) => s.setup);
@@ -70,7 +70,7 @@ export default function PlayDialog({ line: asked, side }: { line?: Line; side?: 
     const elo = engine.elo && model ? atStrength(model, choice.elo ?? DEFAULT_ELO).elo : undefined;
     return { engine, elo, name: nameWith(engine, elo) };
   };
-  const [watch, setWatch] = useState(false);
+  const [watch, setWatch] = useState(!!watching);
   const against = find(setup);
   const [white, black] = [find(setup.white ?? { engine: "stockfish" }), find(setup.black ?? { engine: "lc0" })];
   const colour = color ?? setup.color ?? "random";

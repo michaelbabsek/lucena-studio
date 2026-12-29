@@ -4,7 +4,7 @@ import { START_FEN, emptyTree, fenAt, isLegalFen, nodeAt, parseGame, toPgn } fro
 import { boardOf, boards, state } from "@/lib/state";
 import { ENDGAMES } from "./play-endgames";
 import { type Session, ending, flagged, goalFrom, isMating, look, pickHuman, pickLine, spoiled, thinkingTime } from "./play-rules";
-import { type Start, begin, checkFlag, drop, finish, followBoard, goOn, loadMatches, markSlip, matches, occupied, onlyLine, pauseClock, reply, resign, restore, runClock, sessionOf, takeBack, timeLeft } from "./play-session";
+import { type Start, begin, checkFlag, drop, finish, followBoard, goOn, loadMatches, markSlip, matches, occupied, onlyLine, pauseClock, reply, resign, restore, runClock, sessionOf, setupOf, takeBack, timeLeft } from "./play-session";
 
 const start = (extra: Partial<Start> = {}): Start => ({ kind: "game", side: "white", engine: "maia3-79m", headers: { White: "You", Black: "Maia" }, line: { tree: emptyTree(), path: [] }, ...extra });
 const fenOn = (board: number) => fenAt(boardOf(board).tree, boardOf(board).path);
@@ -261,5 +261,16 @@ describe("the choice of a move", () => {
     const usual = { legal: 30, recapture: false, ply: 30 };
     expect(thinkingTime({ ...usual, recapture: true }, 0.5)).toBeLessThan(thinkingTime(usual, 0.5));
     expect(thinkingTime({ ...usual, remaining: 3000 }, 1)).toBeLessThan(400);
+  });
+});
+
+describe("a rematch", () => {
+  const clock = { white: 12_000, black: 900, increment: 3000 };
+  it("has the time of the start, not what is left of it", () => {
+    expect(setupOf({ engine: "maia", elo: 1700, clock, headers: { TimeControl: "300+3" } })).toEqual({ engine: "maia", elo: 1700, time: "5+3" });
+    expect(setupOf({ engine: "stockfish", clock, headers: { TimeControl: "30+0" } })).toEqual({ engine: "stockfish", time: "0.5+0" });
+  });
+  it("knows both engines and a game without a clock", () => {
+    expect(setupOf({ engine: "lc0", rival: { engine: "maia", elo: 900 }, headers: {} })).toEqual({ white: { engine: "maia", elo: 900 }, black: { engine: "lc0" }, time: "" });
   });
 });

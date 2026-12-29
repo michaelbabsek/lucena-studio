@@ -87,6 +87,16 @@ function save(key: "play" | "endgames" | "play-setup") {
   }, 400);
 }
 
+/** The choices that lead to such a game again, apart from the colour. */
+export function setupOf({ engine, elo, rival, clock, headers }: Pick<Session, "engine" | "elo" | "rival" | "clock" | "headers">): Setup {
+  // A strength that does not matter for this engine stays as it was.
+  const choice = (c: { engine: string; elo?: number }): Choice => ({ engine: c.engine, ...(c.elo !== undefined && { elo: c.elo }) });
+  // The clock has run down, but the headers have the time in seconds.
+  const [seconds, increment] = (headers.TimeControl ?? "").split("+").map(Number);
+  const time = clock && seconds ? `${seconds / 60}+${increment ?? 0}` : "";
+  return rival ? { white: choice(rival), black: choice({ engine, elo }), time } : { ...choice({ engine, elo }), time };
+}
+
 export function saveSetup(change: Setup) {
   matches.set((s) => ({ setup: { ...s.setup, ...change } }));
   save("play-setup");

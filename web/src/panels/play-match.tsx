@@ -164,7 +164,7 @@ export interface MatchProps {
   session: Session;
   title: string;
   idea?: string;
-  onAgain: (switchSides: boolean) => void;
+  onAgain: () => void;
   onNext?: () => void;
   onLeave: () => void;
 }
@@ -391,7 +391,7 @@ function Finished({ number, session, names, canTakeBack, onAgain, onNext, onLeav
                 {t("play.next")}
               </Button>
             )}
-            <Button variant={solved ? "outline" : "default"} onClick={() => onAgain(false)}>
+            <Button variant={solved ? "outline" : "default"} onClick={onAgain}>
               <RotateCcw aria-hidden="true" />
               {t("play.again")}
             </Button>
@@ -402,7 +402,7 @@ function Finished({ number, session, names, canTakeBack, onAgain, onNext, onLeav
               {t("play.report")}
             </Button>
             <Button onClick={() => openDialog({ type: "save", board: number })}>{t("common.save")}</Button>
-            <Button onClick={() => onAgain(true)}>{t("play.rematch")}</Button>
+            <Button onClick={onAgain}>{t("play.rematch")}</Button>
           </>
         )}
         {canTakeBack && <Button onClick={() => takeBack(number)}>{t("play.takeBack")}</Button>}

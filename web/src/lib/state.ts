@@ -62,7 +62,7 @@ export type DialogState =
   | { type: "cloud" }
   | { type: "setup"; board: number }
   /** A game against the computer. With `line` that position is chosen already, and `side` is the user's. */
-  | { type: "play"; line?: { tree: Tree; path: Path }; side?: "white" | "black" }
+  | { type: "play"; line?: { tree: Tree; path: Path }; side?: "white" | "black"; watch?: boolean }
   | { type: "save"; board: number }
   | { type: "edit"; id: number }
   | { type: "database" }

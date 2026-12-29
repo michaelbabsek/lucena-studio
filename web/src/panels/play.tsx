@@ -8,10 +8,10 @@ import { Button } from "@/ui/button";
 import { getDock, newId, nextBoard, openPanel, useBoardNumber } from "@/workspace/dock";
 import { ENDGAMES } from "./play-endgames";
 import { Match } from "./play-match";
-import { type Session, type Side, look, normal, other, turnOf } from "./play-rules";
-import { clockOf, headersOf } from "./play-open";
+import { type Session, type Side, look, normal, turnOf } from "./play-rules";
+import { headersOf } from "./play-open";
 import { type Exercise, School, exerciseName } from "./play-school";
-import { type Start, begin, drop, loadMatches, matches, occupied, onlyLine, restore } from "./play-session";
+import { type Start, begin, drop, loadMatches, matches, occupied, onlyLine, restore, saveSetup, setupOf } from "./play-session";
 import { BoardSelect, Message, Panel, Toolbar } from "./shared";
 import type { PanelParams, PanelProps } from "./types";
 
@@ -79,20 +79,19 @@ export default function PlayPanel({ id, params, update }: PanelProps) {
     else if (legal) exercise({ fen: legal, side: side === "white" || side === "black" ? side : turnOf(legal) });
   }, [loaded, params.options]);
 
-  const again = (old: Session, switchSides: boolean) => {
-    const { kind, endgame, goal } = old;
-    const swapped = switchSides && old.rival;
-    // Two engines change places, so that White is still the one that `side` says.
-    const side = switchSides && !swapped ? other(old.side) : old.side;
-    const { engine, elo } = swapped || old;
-    const rival = swapped ? { engine: old.engine, elo: old.elo } : old.rival;
-    let line = { tree: emptyTree(old.start), path: [] as readonly number[] };
+  /** The position in which the game or exercise began, with the moves that led to it. */
+  const beginning = (old: Session) => {
     const view = look(old, boardOf(number));
-    if (view.at !== "gone") line = onlyLine(boardOf(number).tree, view.tip.slice(0, old.from));
-    // The same time as before, which the headers have in seconds.
-    const [seconds, increment] = (old.headers.TimeControl ?? "").split("+");
-    const clock = old.clock && clockOf(`${Number(seconds) / 60}+${increment}`);
-    request({ kind, engine, elo, rival, endgame, goal, side, clock, line, headers: headersOf(side, nameOf(engine, elo), old.headers.Event ?? "", rival && nameOf(rival.engine, rival.elo)) });
+    return view.at === "gone" ? { tree: emptyTree(old.start), path: [] } : onlyLine(boardOf(number).tree, view.tip.slice(0, old.from));
+  };
+  const again = (old: Session) => {
+    const { kind, side, engine, elo, endgame, goal } = old;
+    request({ kind, side, engine, elo, endgame, goal, line: beginning(old), headers: headersOf(side, nameOf(engine, elo), old.headers.Event ?? "") });
+  };
+  /** Asks for a new game with everything as it was in the old one. */
+  const rematch = (old: Session) => {
+    saveSetup(setupOf(old));
+    openDialog({ type: "play", line: beginning(old), side: old.side, watch: !!old.rival });
   };
 
   const school = options.view === "endgames";
@@ -140,7 +139,7 @@ export default function PlayPanel({ id, params, update }: PanelProps) {
         session={session}
         title={known ? exerciseName(known, t) : t("play.position")}
         idea={known && !known.name ? t(`play.eg.${known.id as (typeof ENDGAMES)[number]["id"]}.idea`) : undefined}
-        onAgain={(switchSides) => again(session, switchSides)}
+        onAgain={() => (session.kind === "endgame" ? again : rematch)(session)}
         onNext={index >= 0 && next ? () => exercise(next) : undefined}
         onLeave={() => {
           set({ view: session.kind === "endgame" ? "endgames" : "game" });

@@ -100,7 +100,8 @@ board. The game waits while its window is not on the screen.
 During the game you can **Take back**, ask for a **Hint** (Stockfish's suggestion) or **Resign**. You may look at other
 positions; the game waits until you return. Draws by repetition and by the 50-move rule count without a claim.
 
-At the end choose **Game Review**, **Save** or **Rematch, colours switched**. Saved games go to their own folder,
+At the end choose **Game Review**, **Save** or **Rematch**, which opens the window for a new game with
+opponent, colour, time and starting position as they were. Saved games go to their own folder,
 **Training games**, with the clock times of every move. They give exercises in **Mistakes in my games** and appear in **Moves played**, but do not
 count in your profile or repertoire.
 

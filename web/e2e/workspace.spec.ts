@@ -703,3 +703,35 @@ test("selects several games in the files, moves them to a new folder and exports
   await files(app).press("ControlOrMeta+a");
   await expect(selected).toHaveCount(3);
 });
+
+test("a rematch asks again with everything as it was", async ({ app }) => {
+  await openLayout(app, "Play");
+  const dialog = app.getByRole("dialog");
+  const pressed = (name: string) => expect(dialog.getByRole("button", { name, exact: true })).toHaveAttribute("aria-pressed", "true");
+  /** Plays 1. e4 and gives up. */
+  const resign = async () => {
+    const board = app.locator("cg-board").filter({ visible: true }).first();
+    const box = (await board.boundingBox())!;
+    for (const y of [6.5, 4.5]) await board.click({ position: { x: (4.5 * box.width) / 8, y: (y * box.height) / 8 } });
+    for (let i = 0; i < 2; i++) await app.getByRole("button", { name: "Resign" }).click();
+  };
+  await app.getByRole("button", { name: "New game", exact: true }).click();
+  await dialog.getByRole("combobox", { name: "Opponent" }).selectOption("stockfish");
+  await dialog.getByRole("button", { name: "White", exact: true }).click();
+  await dialog.getByRole("button", { name: "5+3" }).click();
+  await dialog.getByRole("button", { name: "Start game" }).click();
+  await resign();
+  // Twice, so that a colour that changes each time would be noticed.
+  for (let i = 0; i < 2; i++) {
+    await app.getByRole("button", { name: "Rematch", exact: true }).click();
+    await expect(dialog.getByRole("combobox", { name: "Opponent" })).toHaveValue("stockfish");
+    for (const name of ["White", "5+3", "You play", "Starting position"]) await pressed(name);
+    if (i) break;
+    await dialog.getByRole("button", { name: "Start game" }).click();
+    await expect(dialog).toHaveCount(0);
+    await resign();
+  }
+  // Without a new game the old one is still there.
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(app.getByRole("button", { name: "Rematch", exact: true })).toBeVisible();
+});
