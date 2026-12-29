@@ -44,7 +44,7 @@ test("opens games from the file explorer on the current board and keeps unsaved 
   await famous(app);
   await files(app).getByRole("option", { name: /Fischer.*Spassky/ }).click();
   await expect(app.locator("[data-tour=tab]", { hasText: "Fischer – Spassky" })).toBeVisible();
-  await expect(files(app).getByRole("option", { selected: true })).toContainText(/Fischer.*Spassky/);
+  await expect(files(app).locator("[aria-current=true]")).toContainText(/Fischer.*Spassky/);
   // Another click replaces the game, but not one that has been changed.
   await files(app).getByRole("option", { name: /Kasparov.*Topalov/ }).click();
   await expect(app.locator("[data-tour=tab]", { hasText: "Fischer – Spassky" })).toHaveCount(0);
@@ -657,4 +657,49 @@ test("answers only its own page", async ({ request, url }) => {
   expect(page.headers()["content-security-policy"]).toContain("default-src 'self'");
   const rebound = await request.get(url, { headers: { host: "example.org" } });
   expect(rebound.status()).toBe(403);
+});
+
+test("selects several games in the files, moves them to a new folder and exports them", async ({ app }) => {
+  await famous(app);
+  const rows = files(app).getByRole("option");
+  const selected = files(app).getByRole("option", { selected: true });
+  await expect(rows).toHaveCount(12);
+  await rows.nth(1).hover();
+  await rows.nth(1).locator("input").click();
+  await rows.nth(3).click({ modifiers: ["Shift"] });
+  await expect(selected).toHaveCount(3);
+  const names = await selected.allInnerTexts();
+  // Selecting opens nothing.
+  await expect(app.locator("[data-tour=tab]", { hasText: "Kasparov – Topalov" })).toBeVisible();
+
+  const panel = app.getByRole("complementary", { name: "Files" });
+  await panel.getByRole("button", { name: "Move", exact: true }).click();
+  await panel.getByRole("combobox", { name: "Move 3 games to" }).selectOption({ label: "New folder…" });
+  await panel.getByRole("textbox", { name: "Name of the folder" }).fill("Lessons");
+  await panel.getByRole("button", { name: "Move", exact: true }).first().click();
+  await expect(app.getByText("3 games moved to Lessons.")).toBeVisible();
+  await expect(selected).toHaveCount(0);
+  await panel.getByRole("button", { name: /^Lessons/ }).first().click();
+  await expect(rows).toHaveCount(3);
+  expect((await rows.allInnerTexts()).sort()).toEqual(names.sort());
+
+  const saved = async (button: import("@playwright/test").Locator) => {
+    const download = app.waitForEvent("download");
+    await button.click();
+    return (await readFile(await (await download).path(), "utf8")).match(/^\[Event /gm)?.length;
+  };
+  expect(await saved(panel.getByRole("button", { name: "Export all 3" }))).toBe(3);
+  await panel.getByRole("checkbox", { name: "Select all 3" }).check();
+  await expect(selected).toHaveCount(3);
+  await rows.first().locator("input").click();
+  expect(await saved(panel.getByRole("button", { name: "Download" }))).toBe(2);
+
+  // The keys do the same.
+  await rows.first().click();
+  await files(app).press("Escape");
+  await expect(selected).toHaveCount(0);
+  await files(app).press("Shift+ArrowDown");
+  await expect(selected).toHaveCount(2);
+  await files(app).press("ControlOrMeta+a");
+  await expect(selected).toHaveCount(3);
 });

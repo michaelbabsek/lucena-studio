@@ -22,6 +22,11 @@ marked blunder.
 Use the search field for a player, and the arrows beside it for the order. The last icon shows the same games in the
 [game table](#the-game-table).
 
+**Several at once:** point at a game and tick its box, Shift-click another one for everything between, or tick **Select all**
+above the list. Below it you can then move the games to a folder, also a new one, download them as one PGN file, copy or delete
+them. Selected games can also be dragged onto a folder. The arrow above the list downloads all games of the chosen entry.
+The keys are [those of the table](#select-and-act), but here the arrows open the games as well.
+
 ![The bar at the left with the user's games, repertoires and the list of games](../images/files.png)
 
 ## Folders
@@ -103,7 +108,7 @@ Click opens a game. Point at a row and tick its box, ⌘-click or Shift-click to
 
 - **Export selection** writes a PGN file. The arrow at the top right exports the whole list.
 - **Copy as PGN** puts up to 200 games in the clipboard.
-- **Move to a folder…** moves your own games. In a public database it is **Copy to my games…**.
+- **Move to a folder…** moves your own games, also to a new folder. In a public database it is **Copy to my games…**.
 - **Edit game details…** appears when one of your own games is selected.
 - **Delete games…** removes your own games, after asking.
 

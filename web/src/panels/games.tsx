@@ -1,37 +1,35 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { ArrowDown, ArrowUp, Copy, Download, FolderInput, ListChecks, MessageSquareText, Pencil, SquarePlus, Trash2, X } from "lucide-react";
-import { type CSSProperties, type ComponentProps, type KeyboardEvent, type MouseEvent, type ReactNode, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { copy, fail, openGame } from "@/lib/actions";
+import { ArrowDown, ArrowUp, Download, ListChecks, MessageSquareText, SquarePlus } from "lucide-react";
+import { type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { openGame } from "@/lib/actions";
 import type { ListedGame, Sort } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { useCollections, useSources } from "@/lib/data";
 import { type Key, useI18n } from "@/lib/i18n";
-import { boardOf, boards, notify, openDialog, state } from "@/lib/state";
+import { boardOf, boards, openDialog, state } from "@/lib/state";
 import { useWidth } from "@/lib/width";
-import { Button } from "@/ui/button";
 import { Checkbox, Select } from "@/ui/field";
 import { FilterBar } from "./filter-bar";
 import { type Translate, speedName } from "./filter-names";
+import { QUIET, SelectionBar, Tool, useGameActions, useSelection } from "./games-actions";
 import { EditButton, editGame } from "./games-edit";
-import { fileName, filterWords, saveFilter, setScope } from "./games-filters";
+import { saveFilter, setScope } from "./games-filters";
 import { PlayerRecord } from "./games-record";
 import { useGameRows, useRevision } from "./games-rows";
 import { type GamesScope, useGamesScope } from "./games-scope";
-import { ALL, NONE, countSelected, isSelected, mark, toggle } from "./games-selection";
-import { type Batch, allMine, batchIds, batchRefs, endDrag, exportBatch, exportRefs, startDrag, transfer } from "./games-transfer";
+import { ALL, NONE, isSelected, mark } from "./games-selection";
+import { type Batch, endDrag, startDrag } from "./games-transfer";
 import { ResultMark, SideMark, sidedView } from "./games-view";
 import { buildTree, flatten } from "./library-tree";
 import { savePlayerWho } from "./player-filter-store";
 import { PlayerButton } from "./player-link";
 import { realName } from "./player-lookup";
 import { PersonMenu } from "./player-menu";
-import { Footer, Message, Panel, Toolbar } from "./shared";
+import { Message, Panel, Toolbar } from "./shared";
 import type { PanelProps } from "./types";
 
 const ROW = 26;
 const HEAD = 26;
-/** Copying more games than this as text is a job for the export. */
-const MAX_COPY = 200;
 
 interface Column {
   id: string;
@@ -119,18 +117,14 @@ export default function GamesPanel(props: PanelProps) {
   const [first, last] = [items[0]?.index ?? 0, items.at(-1)?.index ?? 0];
   useEffect(() => setRange([first, last]), [first, last]);
 
-  const [selection, setSelection] = useState(NONE);
   const [cursor, setCursor] = useState<number | null>(null);
-  const anchor = useRef(0);
   const collections = useCollections().data;
   const tree = useMemo(() => flatten(buildTree(collections ?? [])), [collections]);
-  const [target, setTarget] = useState(false);
-  const [busy, setBusy] = useState<Key | null>(null);
 
   // Another order keeps the selected games, another filter does not: unseen games would stay selected.
   // Changed games drop it as well, they may be gone.
   const filterKey = `${JSON.stringify([scope.of, scope.fixed])} ${useRevision(query)}`;
-  useEffect(() => setSelection(NONE), [filterKey]);
+  const { selection, setSelection, anchor, extend, toggleRow, tick } = useSelection(rows, filterKey);
   useLayoutEffect(() => {
     list.current?.scrollTo({ top: 0 });
     setCursor(null);
@@ -140,13 +134,10 @@ export default function GamesPanel(props: PanelProps) {
   const columns = (scope.opponents ? PLAYER_COLUMNS : COLUMNS).filter((c) => width >= (c.from ?? 0) && width < (c.until ?? Infinity));
   const grid: CSSProperties = { gridTemplateColumns: `14px ${columns.map((c) => c.width).join(" ")}` };
 
-  const count = countSelected(selection, total);
-  useEffect(() => {
-    if (!count) setTarget(false);
-  }, [count]);
   const current = cursor === null ? undefined : rows.row(cursor);
   const batch: Batch = { query, selection, total };
-  const mine = allMine(batch);
+  const actions = useGameActions(batch, { current, place, filter });
+  const { busy, count, mine, copyGames } = actions;
   /** The only selected game. */
   const one = count === 1 ? (selection.all ? rows.row(0) : [...selection.games.values()][0]) : undefined;
   const all = total === 1 ? t("games.oneGame") : t("common.total", { count: total });
@@ -156,45 +147,9 @@ export default function GamesPanel(props: PanelProps) {
     const game = index === null ? undefined : rows.row(index);
     if (game) void openRow(game, !!who, newBoard);
   };
-  const run = async (label: Key, work: () => Promise<unknown>) => {
-    setBusy(label);
-    try {
-      await work();
-    } catch (e) {
-      fail(e);
-    } finally {
-      setBusy(null);
-    }
-  };
-  const exportGames = (what: Batch) => {
-    const chosen = countSelected(what.selection, total);
-    const single = chosen === 1 && current && isSelected(what.selection, current) ? current : undefined;
-    const name = single ? fileName(single.white.split(",")[0], single.black.split(",")[0], single.date) : fileName(place, ...filterWords(filter), what.selection.all ? undefined : `${chosen} ${t("common.games")}`);
-    void run("games.exporting", () => exportBatch(what, name));
-  };
-  const remove = () => void run("games.collecting", async () => openDialog({ type: "deleteGames", ids: await batchIds(batch) }));
-  const copyGames = () =>
-    void run("games.collecting", async () => {
-      const games = count ? await batchRefs({ ...batch, total: selection.all ? Math.min(total, MAX_COPY + selection.games.size + 1) : total }) : current ? [current] : [];
-      if (games.length > MAX_COPY) return notify(t("games.copyLimit", { count: MAX_COPY }), true);
-      if (games.length) await copy(await (await exportRefs(games)).text());
-    });
-
-  /** Gives all rows between the last chosen one and `index` the same state. */
-  const extend = async (index: number, on: boolean) => {
-    const [a, b] = [Math.min(anchor.current, index), Math.max(anchor.current, index)];
-    try {
-      const games = await rows.refs(a, b + 1);
-      setSelection((s) => mark(s, games, on));
-    } catch (e) {
-      fail(e);
-    }
-  };
   const choose = (index: number, how: "toggle" | "extend") => {
-    const game = rows.row(index);
     if (how === "extend") void extend(index, true);
-    else if (game) setSelection((s) => toggle(s, game));
-    if (how === "toggle") anchor.current = index;
+    else toggleRow(index);
     setCursor(index);
   };
   const click = (e: MouseEvent, index: number) => {
@@ -228,7 +183,7 @@ export default function GamesPanel(props: PanelProps) {
     } else if (e.key === "a" && command) setSelection(ALL);
     else if (e.key === "c" && command && (count || current)) copyGames();
     else if (e.key === "Escape" && count) setSelection(NONE);
-    else if ((e.key === "Delete" || e.key === "Backspace") && mine && count) remove();
+    else if ((e.key === "Delete" || e.key === "Backspace") && mine && count) actions.remove();
     else return;
     // The board listens to Home and End as well.
     e.preventDefault();
@@ -262,7 +217,7 @@ export default function GamesPanel(props: PanelProps) {
           <Tool label={t("games.selectAll", { count: total })} className="@max-sm:hidden" disabled={!total || count === total} onClick={() => setSelection(ALL)}>
             <ListChecks />
           </Tool>
-          <Tool label={t("games.exportAll", { count: total })} disabled={!total || !!busy} onClick={() => exportGames({ ...batch, selection: ALL })}>
+          <Tool label={t("games.exportAll", { count: total })} disabled={!total || !!busy} onClick={actions.exportAll}>
             <Download />
           </Tool>
           <p role="status" title={summary} className={cn("ml-1.5 font-semibold transition-opacity delay-100", stale && "opacity-40")}>
@@ -362,10 +317,8 @@ export default function GamesPanel(props: PanelProps) {
                       onDoubleClick={(e) => e.stopPropagation()}
                       onClick={(e) => {
                         e.stopPropagation();
-                        if (e.shiftKey) {
-                          void extend(index, !selected);
-                          setCursor(index);
-                        } else choose(index, "toggle");
+                        tick(index, e.shiftKey);
+                        setCursor(index);
                       }}
                     />
                     {columns.map((c) => {
@@ -398,48 +351,9 @@ export default function GamesPanel(props: PanelProps) {
         </div>
       )}
 
-      {target && <Target mine={mine} tree={tree.filter((c) => c.id !== filter.collection || !mine)} count={count} onClose={() => setTarget(false)} onChoose={(id, name) => transfer(batch, id, name)} onDone={() => setSelection(NONE)} />}
-      {count > 0 && (
-        <Footer className="gap-1 py-1">
-          <span role="status" className="mr-1 whitespace-nowrap">
-            <b className="font-semibold text-foreground">{num(count)}</b> {t("games.selected")}
-          </span>
-          <Tool label={t("games.selectNone")} onClick={() => setSelection(NONE)}>
-            <X />
-          </Tool>
-          <Tool label={t(mine ? "games.move" : "games.copy")} aria-expanded={target} onClick={() => setTarget(!target)}>
-            <FolderInput />
-          </Tool>
-          {one?.source === "mine" && (
-            <Tool label={t("games.edit")} onClick={() => editGame(one)}>
-              <Pencil />
-            </Tool>
-          )}
-          {count <= MAX_COPY && (
-            <Tool label={t("games.copyPgn")} disabled={!!busy} onClick={copyGames}>
-              <Copy />
-            </Tool>
-          )}
-          {mine && (
-            <Tool label={t("games.delete")} disabled={!!busy} onClick={remove}>
-              <Trash2 />
-            </Tool>
-          )}
-          <Button className="ml-auto min-w-0 shrink" disabled={!!busy} onClick={() => exportGames(batch)}>
-            <Download />
-            <span className="truncate">{t(busy ?? "games.exportSelection")}</span>
-          </Button>
-        </Footer>
-      )}
+      {count > 0 && <SelectionBar batch={batch} actions={actions} one={one} folder={filter.collection} onClear={() => setSelection(NONE)} />}
     </Panel>
   );
-}
-
-/** Hidden until the row is pointed at, chosen or reached with the keys. Fingers cannot point, so they always see it. */
-const QUIET = "opacity-0 focus-visible:opacity-100 pointer-coarse:opacity-100";
-
-function Tool({ label, ...props }: ComponentProps<typeof Button> & { label: string }) {
-  return <Button variant="ghost" size="icon" aria-label={label} title={label} {...props} />;
 }
 
 function Place({ scope, tree }: { scope: GamesScope; tree: ReturnType<typeof flatten> }) {
@@ -472,52 +386,5 @@ function Place({ scope, tree }: { scope: GamesScope; tree: ReturnType<typeof fla
         ))}
       </optgroup>
     </Select>
-  );
-}
-
-interface TargetProps {
-  mine: boolean;
-  tree: ReturnType<typeof flatten>;
-  count: number;
-  onChoose: (id: number, name: string) => Promise<boolean>;
-  onDone: () => void;
-  onClose: () => void;
-}
-
-/** Asks for the database that the games go to. */
-function Target({ mine, tree, count, onChoose, onDone, onClose }: TargetProps) {
-  const { t } = useI18n();
-  const [chosen, setChosen] = useState<number>();
-  const [running, setRunning] = useState(false);
-  const target = tree.find((c) => c.id === chosen) ?? (tree.length === 1 ? tree[0] : undefined);
-  const go = async () => {
-    if (!target) return;
-    setRunning(true);
-    const done = await onChoose(target.id, target.name);
-    setRunning(false);
-    if (!done) return;
-    onDone();
-    onClose();
-  };
-  return (
-    <div className="flex shrink-0 flex-wrap items-center gap-2 border-t border-border bg-muted/60 px-2.5 py-2">
-      <label className="flex min-w-0 flex-1 items-center gap-2">
-        <span className="whitespace-nowrap">{t(mine ? "games.moveTo" : "games.copyTo", { count })}</span>
-        <Select autoFocus className="max-w-60 min-w-24 flex-1" value={target?.id ?? ""} onChange={(e) => setChosen(Number(e.target.value))}>
-          {!target && <option value="">{t("games.chooseFolder")}</option>}
-          {tree.map((c) => (
-            <option key={c.id} value={c.id}>
-              {"\u2003".repeat(c.depth) + c.name}
-            </option>
-          ))}
-        </Select>
-      </label>
-      <Button variant="default" disabled={running || !target} onClick={() => void go()}>
-        {t(mine ? "games.moveNow" : "games.copyNow")}
-      </Button>
-      <Button variant="ghost" onClick={onClose}>
-        {t("common.cancel")}
-      </Button>
-    </div>
   );
 }
