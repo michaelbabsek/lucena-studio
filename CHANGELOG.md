@@ -19,7 +19,8 @@ Do not use the files of the old folder itself, the last changes may be missing i
 - The public databases are loaded into the browser at the first start, in the background; the bar at the top shows how far it
   is
 - An account, if you set up a Supabase project for it: the same games, repertoires, training and settings on all your devices.
-  Without it nothing changes, and nothing is sent anywhere
+  Without it nothing changes, and nothing is sent anywhere. Besides e-mail, signing in can go through Google, Apple, Lichess
+  or Chess.com, if you set that up
 - Lc0 and Maia need a browser with WebGPU, for example a current Chrome or Edge. Without it they do not run, and neither do
   "Moves by level" and "Pitfalls"; Stockfish always works. Private windows are not supported
 - The option `--data` is gone, and so are engine lists of your own and the variables `LUCENA_DATA_DIR`, `LUCENA_ENGINES`,

@@ -12,6 +12,9 @@ a person at the right end of the bar at the top.
 2. Enter your e-mail address and a password with at least 8 characters.
 3. If you are asked to, open the link in the e-mail that you get, **in the same browser**.
 
+If your installation offers it, **Continue with Google**, Apple, Lichess or Chess.com works without a password. Always use the
+same way: another one can be another account.
+
 On your other devices, click the person and sign in. What is there already is added to your account. Folders with the
 same name become one, and games that both devices have are not doubled.
 
@@ -57,5 +60,5 @@ Until then nothing is transferred.
 
 ## Who can read the data
 
-The account window shows where the data is stored. Other users cannot read it. Whoever runs that server can, because the
+The data is stored at the Supabase project of your installation. Other users cannot read it. Whoever runs that project can, because the
 data is not encrypted with your password.

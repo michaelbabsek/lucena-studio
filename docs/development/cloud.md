@@ -84,6 +84,17 @@ docker exec -i supabase_db_lucena-studio psql -U postgres -qAt < supabase/tests/
 
 `supabase test db` runs the last one as well where Docker may read the project folder.
 
+[`web/e2e/cloud.spec.ts`](../../web/e2e/cloud.spec.ts) goes through the interface with two browser profiles as two devices:
+creating an account, changes on both, signing out, another account, a new password by e-mail, deleting the account. It
+is skipped unless these are set, and refuses any Supabase that is not on this computer:
+
+```bash
+export LUCENA_TEST_SUPABASE_URL=http://127.0.0.1:54321 LUCENA_TEST_SUPABASE_KEY=<publishable key>
+nix run .#e2e -- cloud
+```
+
+All other browser tests run without accounts, whatever `.env` says.
+
 ## A project at Supabase
 
 1. Create a project at supabase.com and choose a region near the users.
@@ -97,6 +108,29 @@ docker exec -i supabase_db_lucena-studio psql -U postgres -qAt < supabase/tests/
    policy.
 
 Whoever offers this to others is responsible for their personal data: a privacy notice, and a limit for new accounts.
+
+## More ways to sign in
+
+`LUCENA_SUPABASE_PROVIDERS` names those that get a button. Each has to be set up in Supabase under **Authentication →
+Providers** first. The callback address is always `https://<ref>.supabase.co/auth/v1/callback`.
+
+| Name | What it needs |
+| ---- | ------------- |
+| `google` | An OAuth client of the type "Web application" in the Google Cloud console with the callback address |
+| `apple` | A paid Apple developer account, a Services ID and a key. The secret made from it has to be renewed every 6 months |
+| `custom:lichess` | No registration. A custom OAuth2 provider, see below |
+| `custom:chesscom` | Access that Chess.com grants [on application](https://www.chess.com/club/chess-com-developer-community) |
+
+Lichess calls the id of a user `id`, Supabase reads only `sub`. So
+[`lichess-userinfo`](../../supabase/functions/lichess-userinfo/index.ts) stands between them:
+
+1. `supabase functions deploy lichess-userinfo --use-api`
+2. A new provider with manual configuration: identifier `custom:lichess`, any client ID and secret, authorization URL
+   `https://lichess.org/oauth`, token URL `https://lichess.org/api/token`, user info URL
+   `https://<ref>.supabase.co/functions/v1/lichess-userinfo`, no scopes, PKCE on, e-mail optional.
+
+An account from Lichess has no e-mail address; the interface shows the name of the player. Supabase joins accounts only
+by a confirmed address, so whoever signs in with Lichess once and with Google once has two.
 
 ## Limits
 

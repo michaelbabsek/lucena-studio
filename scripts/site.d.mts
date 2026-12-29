@@ -2,7 +2,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 
 export interface Config {
-  supabase?: { url: string; key: string };
+  supabase?: { url: string; key: string; providers?: string[] };
 }
 export interface Options {
   web?: string;

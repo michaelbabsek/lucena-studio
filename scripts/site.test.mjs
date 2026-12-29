@@ -103,9 +103,13 @@ test("the settings for Supabase", async () => {
   assert.deepEqual(JSON.parse((await ask("/config.json")).body), config);
   assert.match(headers(config)["Content-Security-Policy"], /connect-src [^;]* https:\/\/abc\.supabase\.co wss:\/\/abc\.supabase\.co;/);
   assert.doesNotMatch(headers({})["Content-Security-Policy"], /supabase|script-src[^;]*unsafe-inline/);
-  const read = (url, key) => settings({ LUCENA_SUPABASE_URL: url, LUCENA_SUPABASE_KEY: key });
+  const read = (url, key) => settings({ LUCENA_SUPABASE_URL: url, LUCENA_SUPABASE_KEY: key, LUCENA_SUPABASE_PROVIDERS: "" });
   assert.deepEqual(read("", ""), {});
   assert.deepEqual(read(config.supabase.url, config.supabase.key), config);
+  const more = (names) => settings({ LUCENA_SUPABASE_URL: config.supabase.url, LUCENA_SUPABASE_KEY: "k", LUCENA_SUPABASE_PROVIDERS: names }).supabase.providers;
+  assert.deepEqual(more("google, custom:lichess"), ["google", "custom:lichess"]);
+  assert.equal(more(""), undefined);
+  assert.throws(() => more("google,github"), /github is not one of/);
   assert.throws(() => read("https://abc.supabase.co", ""), /belong together/);
   assert.throws(() => read("abc", "key"), /web address/);
   assert.throws(() => read("https://abc.supabase.co", "sb_secret_1"), /secret key/);
@@ -116,7 +120,7 @@ test("the settings for Supabase", async () => {
 test("a second start names the running one", async () => {
   const start = (port) =>
     new Promise((resolve) => {
-      const env = { ...process.env, LUCENA_WEB_DIR: web, LUCENA_SITE_DATA: data, LUCENA_SUPABASE_URL: "", LUCENA_SUPABASE_KEY: "" };
+      const env = { ...process.env, LUCENA_WEB_DIR: web, LUCENA_SITE_DATA: data, LUCENA_SUPABASE_URL: "", LUCENA_SUPABASE_KEY: "", LUCENA_SUPABASE_PROVIDERS: "" };
       const program = spawn(process.execPath, [join(import.meta.dirname, "serve.mjs"), "--port", String(port)], { env });
       let out = "";
       const hear = (chunk) => {

@@ -8,12 +8,14 @@ import { session } from "@/workspace/session";
 import { arrived } from "./arrived";
 import * as device from "./local";
 import { CloudError, STORAGE } from "./error";
-import type { Config, Connected, User } from "./remote";
+import type { Config, Connected, Provider, User } from "./remote";
 import { type Outcome, synchronise } from "./sync";
 
 interface Cloud {
   /** Where the data goes; missing if this installation has no accounts. */
   host?: string;
+  /** Ways to sign in besides e-mail. */
+  providers: Provider[];
   user: User | null;
   running: boolean;
   /** Items of the running round, for a sign of life. */
@@ -28,7 +30,7 @@ interface Cloud {
   /** Games and repertoires that exist twice since the start, because they were changed on two devices. */
   copies: number;
 }
-export const cloud = createStore<Cloud>({ user: null, running: false, moved: 0, last: null, error: null, other: null, recovering: false, copies: 0 });
+export const cloud = createStore<Cloud>({ providers: [], user: null, running: false, moved: 0, last: null, error: null, other: null, recovering: false, copies: 0 });
 
 const SOON = 2_500;
 /** How often the database is asked for changes, and the cloud. */
@@ -58,7 +60,8 @@ async function client(): Promise<Connected> {
       openDialog({ type: "cloud" });
     }
     if (user && user.id !== before?.id) soon(0);
-    if (!user) cloud.set({ error: null, other: null });
+    // Also comes at the start with nobody signed in. What went wrong with a link has to stay then.
+    if (!user && before) cloud.set({ error: null, other: null });
   });
   return connected;
 }
@@ -162,7 +165,7 @@ export async function startCloud() {
   started = true;
   config = await read().catch(() => undefined);
   if (!config) return;
-  cloud.set({ host: new URL(config.url).host, last: Number(localStorage.getItem(LAST)) || null });
+  cloud.set({ host: new URL(config.url).host, providers: config.providers ?? [], last: Number(localStorage.getItem(LAST)) || null });
   channel = new BroadcastChannel("lucena-cloud");
   channel.onmessage = ({ data }: MessageEvent<Message>) => {
     if (data.type === "outcome") void arrived(data.outcome).catch(() => undefined);
@@ -171,16 +174,20 @@ export async function startCloud() {
     else location.reload();
   };
   watch();
-  // A link in an e-mail leads back here with a code or with the reason why there is none.
+  // A link in an e-mail or another way to sign in leads back here with a code or with the reason why there is none.
   const { searchParams, hash } = new URL(location.href);
-  const mail = ["code", "error_code"].some((name) => searchParams.has(name) || new URLSearchParams(hash.slice(1)).has(name));
-  if (!mail && !localStorage.getItem(STORAGE)) return;
+  const answer = (name: string) => searchParams.get(name) ?? new URLSearchParams(hash.slice(1)).get(name);
+  const back = ["code", "error", "error_code"].some((name) => answer(name) !== null);
+  // An expired link is "access_denied" as well, but has a code of its own.
+  const cancelled = answer("error") === "access_denied" && [null, "access_denied"].includes(answer("error_code"));
+  if (!back && !localStorage.getItem(STORAGE)) return;
   try {
     await (await client()).ready();
   } catch (e) {
     cloud.set({ error: words(e) });
   }
-  if (!mail) return;
+  if (!back) return;
+  if (cancelled) cloud.set({ error: "cloud.error.cancelled" });
   history.replaceState(null, "", location.pathname);
   if (cloud.get().error || cloud.get().user) openDialog({ type: "cloud" });
 }
@@ -191,6 +198,10 @@ export const signIn = async (email: string, password: string) => {
   cloud.set({ error: null });
   await (await client()).signIn(email, password);
 };
+export async function signInWith(provider: Provider) {
+  cloud.set({ error: null });
+  await (await client()).signInWith(provider);
+}
 export const signUp = async (email: string, password: string) => (await client()).signUp(email, password);
 export const forgotten = async (email: string) => (await client()).forgotten(email);
 export async function setPassword(password: string) {

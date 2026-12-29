@@ -53,3 +53,7 @@ enabled = false
 
 [analytics]
 enabled = false
+
+# Asked by Supabase itself with a token of Lichess, not with one of ours.
+[functions.lichess-userinfo]
+verify_jwt = false

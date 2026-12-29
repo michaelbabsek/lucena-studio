@@ -7,9 +7,13 @@ import type { Page, Remote } from "./sync";
 export interface Config {
   url: string;
   key: string;
+  /** Ways to sign in besides e-mail, as Supabase names them. */
+  providers?: Provider[];
 }
+export type Provider = "google" | "apple" | "custom:lichess" | "custom:chesscom";
 export interface User {
   id: string;
+  /** The address, or the name for an account without one, for example from Lichess. */
   email: string;
 }
 
@@ -41,13 +45,26 @@ export function reason(error: { code?: string; message: string }, status?: numbe
   return new CloudError("cloud.error.other");
 }
 
-function done(error: ({ code?: string; message: string; status?: number }) | null) {
-  if (error) throw reason(error, error.status);
+/** What the interface calls an account. */
+export function label({ email, user_metadata: about }: { email?: string; user_metadata?: Record<string, unknown> }): string {
+  const name = email || about?.preferred_username || about?.name;
+  return typeof name === "string" ? name : "";
+}
+
+/** What came back in the address has its code in the details. */
+interface Refusal {
+  code?: string;
+  details?: { code?: string } | null;
+  message: string;
+  status?: number;
+}
+export function done(error: Refusal | null) {
+  if (error) throw reason(Object.assign(error, { code: error.code ?? error.details?.code }), error.status);
 }
 
 export function connect({ url, key }: Config, listen: (event: AuthChangeEvent, user: User | null) => void) {
   const client = createClient(url, key, { auth: { flowType: "pkce", storageKey: STORAGE } });
-  const user = (session: Session | null): User | null => session && { id: session.user.id, email: session.user.email ?? "" };
+  const user = (session: Session | null): User | null => session && { id: session.user.id, email: label(session.user) };
   client.auth.onAuthStateChange((event, session) => listen(event, user(session)));
   const back = () => ({ redirectTo: location.origin });
   const call = async <T>(name: string, values?: object): Promise<T> => {
@@ -61,6 +78,8 @@ export function connect({ url, key }: Config, listen: (event: AuthChangeEvent, u
     /** Also takes the code out of the address after a click in an e-mail. */
     ready: async () => done((await client.auth.initialize()).error),
     signIn: async (email: string, password: string) => done((await client.auth.signInWithPassword({ email, password })).error),
+    /** Leaves the page; the provider leads back to it with a code. */
+    signInWith: async (provider: Provider) => done((await client.auth.signInWithOAuth({ provider, options: back() })).error),
     /** Returns whether the address has to be confirmed first. */
     async signUp(email: string, password: string): Promise<boolean> {
       const { data, error } = await client.auth.signUp({ email, password, options: { emailRedirectTo: location.origin } });

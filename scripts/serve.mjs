@@ -25,6 +25,8 @@ Environment:
   LUCENA_SITE_DATA     folder with engines.json, networks, openings and references
   LUCENA_SUPABASE_URL  address and public key of a Supabase project for the
   LUCENA_SUPABASE_KEY  synchronisation; also read from .env in the project folder
+  LUCENA_SUPABASE_PROVIDERS  more ways to sign in: google, apple, custom:lichess,
+                       custom:chesscom, with commas between them
 `;
 
 function stop(message) {

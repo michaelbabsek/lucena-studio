@@ -1,7 +1,9 @@
 {
   "cloud.title": "Konto",
   "cloud.about": "Mit einem Konto findest du deine Partien, Ordner, Repertoires, dein Training und deine Einstellungen auf allen deinen Geräten. Es ist freiwillig: Ohne Konto funktioniert alles und bleibt auf diesem Gerät.",
-  "cloud.where": "Die Daten liegen bei {host}. Dort kannst nur du sie lesen, abgesehen vom Betreiber dieses Servers.",
+  "cloud.where": "Deine Daten werden online gespeichert. Andere Nutzer können sie nicht sehen.",
+  "cloud.with": "Weiter mit {name}",
+  "cloud.orEmail": "oder mit deiner E-Mail-Adresse",
   "cloud.email": "E-Mail-Adresse",
   "cloud.password": "Passwort",
   "cloud.newPassword": "Neues Passwort",
@@ -60,5 +62,6 @@
   "cloud.error.closed": "Hier können zurzeit keine neuen Konten angelegt werden.",
   "cloud.error.often": "Zu viele Versuche. Warte ein paar Minuten.",
   "cloud.error.link": "Dieser Link ist abgelaufen oder wurde in einem anderen Browser geöffnet. Fordere eine neue E-Mail an oder melde dich an.",
+  "cloud.error.cancelled": "Du hast die Anmeldung abgebrochen.",
   "cloud.error.other": "Das hat nicht geklappt. Deine Daten auf diesem Gerät sind sicher. Versuche es später noch einmal."
 }

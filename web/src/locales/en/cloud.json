@@ -1,7 +1,9 @@
 {
   "cloud.title": "Account",
   "cloud.about": "With an account you find your games, folders, repertoires, training and settings on all your devices. It is optional: without one, everything works and stays on this device.",
-  "cloud.where": "The data is stored at {host}. Only you can read it there, apart from whoever runs this server.",
+  "cloud.where": "Your data is stored online. Other users cannot see it.",
+  "cloud.with": "Continue with {name}",
+  "cloud.orEmail": "or with your e-mail address",
   "cloud.email": "E-mail address",
   "cloud.password": "Password",
   "cloud.newPassword": "New password",
@@ -60,5 +62,6 @@
   "cloud.error.closed": "New accounts cannot be created here at the moment.",
   "cloud.error.often": "Too many attempts. Wait a few minutes.",
   "cloud.error.link": "This link has expired or was opened in another browser. Ask for a new e-mail, or sign in.",
+  "cloud.error.cancelled": "You have cancelled signing in.",
   "cloud.error.other": "That did not work. Your data on this device is safe. Try again later."
 }

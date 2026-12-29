@@ -25,6 +25,9 @@ const TYPES = {
   ".woff2": "font/woff2",
 };
 
+/** Ways to sign in besides e-mail that the page has a button for. Each has to be set up in Supabase first. */
+const PROVIDERS = ["google", "apple", "custom:lichess", "custom:chesscom"];
+
 /** The address and public key of Supabase, from the environment or the file `.env` of the project. Both are optional. */
 export function settings(environment = process.env) {
   // The program built by Nix is not in the project folder. There the file counts if it is started in that folder.
@@ -36,7 +39,10 @@ export function settings(environment = process.env) {
   if (!url || !key) throw new Error("LUCENA_SUPABASE_URL and LUCENA_SUPABASE_KEY belong together, one of them is missing");
   if (!["http:", "https:"].includes(URL.parse(url)?.protocol)) throw new Error("LUCENA_SUPABASE_URL is not a web address");
   if (secret(key)) throw new Error("LUCENA_SUPABASE_KEY is a secret key. The page needs the public one (anon or publishable)");
-  return { supabase: { url, key } };
+  const providers = (values.LUCENA_SUPABASE_PROVIDERS ?? "").split(",").map((name) => name.trim()).filter(Boolean);
+  const unknown = providers.find((name) => !PROVIDERS.includes(name));
+  if (unknown) throw new Error(`LUCENA_SUPABASE_PROVIDERS: ${unknown} is not one of ${PROVIDERS.join(", ")}`);
+  return { supabase: { url, key, ...(providers.length && { providers }) } };
 }
 
 /** Everybody who opens the page can read the key, so one that opens the whole database must never get there. */

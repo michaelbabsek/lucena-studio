@@ -1,6 +1,7 @@
 import { type FormEvent, type ReactNode, useEffect, useState } from "react";
-import { cloud, decide, deleteAccount, forgotten, pending, round, setPassword, signIn, signOut, signUp } from "@/cloud/cloud";
+import { cloud, decide, deleteAccount, forgotten, pending, round, setPassword, signIn, signInWith, signOut, signUp } from "@/cloud/cloud";
 import { CloudError } from "@/cloud/error";
+import type { Provider } from "@/cloud/remote";
 import { type Key, useI18n } from "@/lib/i18n";
 import { notify, openDialog } from "@/lib/state";
 import { Button } from "@/ui/button";
@@ -35,11 +36,13 @@ function Problem({ error }: { error: Key | null }) {
   return error && <p role="alert" className="text-destructive">{t(error)}</p>;
 }
 
+const NAMES: Record<Provider, string> = { google: "Google", apple: "Apple", "custom:lichess": "Lichess", "custom:chesscom": "Chess.com" };
+
 type Mode = "in" | "up" | "forgotten";
 
 function SignIn() {
   const { t } = useI18n();
-  const host = cloud.use((s) => s.host) ?? "";
+  const providers = cloud.use((s) => s.providers);
   // A link from an e-mail may not have worked.
   const before = cloud.use((s) => s.error);
   const [mode, setMode] = useState<Mode>("in");
@@ -82,6 +85,14 @@ function SignIn() {
         </>
       }
     >
+      {mode !== "forgotten" && providers.length > 0 && (
+        <div className="grid gap-2">
+          {providers.map((provider) => (
+            <Button key={provider} disabled={busy} onClick={() => void run(() => signInWith(provider))}>{t("cloud.with", { name: NAMES[provider] })}</Button>
+          ))}
+          <p className="text-center text-muted-foreground">{t("cloud.orEmail")}</p>
+        </div>
+      )}
       <form id="cloud" className="grid gap-3" onSubmit={submit}>
         <Field label={t("cloud.email")} hint={mode === "forgotten" ? t("cloud.forgottenHint") : undefined}>
           <Input autoFocus type="email" name="email" autoComplete="username" maxLength={250} value={email} onChange={(e) => setEmail(e.target.value)} />
@@ -97,7 +108,7 @@ function SignIn() {
           <Button onClick={() => go(mode === "in" ? "up" : "in")}>{t(mode === "in" ? "cloud.toSignUp" : "cloud.toSignIn")}</Button>
           {mode === "in" && <Button variant="ghost" onClick={() => go("forgotten")}>{t("cloud.toForgotten")}</Button>}
         </div>
-        <p className="text-muted-foreground">{t("cloud.where", { host })}</p>
+        <p className="text-muted-foreground">{t("cloud.where")}</p>
       </form>
     </Dialog>
   );
@@ -234,7 +245,7 @@ function Other({ user, email, pending: waiting }: { user: string; email: string;
 
 function Signed({ email }: { email: string }) {
   const { t, language } = useI18n();
-  const { host = "", running, moved, last, error, copies } = cloud.use((s) => s);
+  const { running, moved, last, error, copies } = cloud.use((s) => s);
   const [asking, setAsking] = useState<"leave" | "delete" | null>(null);
   const back = () => setAsking(null);
   if (asking === "leave") return <Leave onBack={back} />;
@@ -256,7 +267,7 @@ function Signed({ email }: { email: string }) {
       <p role="status" className="font-medium">{running ? (moved ? t("cloud.runningItems", { count: moved }) : t("cloud.running")) : time ? t("cloud.last", { time }) : t("cloud.never")}</p>
       {!running && <Problem error={error} />}
       {copies > 0 && <p>{t("cloud.copies", { count: copies })}</p>}
-      <p className="text-muted-foreground">{t("cloud.syncs")} {t("cloud.where", { host })}</p>
+      <p className="text-muted-foreground">{t("cloud.syncs")} {t("cloud.where")}</p>
     </Dialog>
   );
 }

@@ -1,11 +1,14 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { type Page, test as base, expect } from "@playwright/test";
 
+/** Without accounts, whatever `.env` or the shell say: a test must never reach a real Supabase project. */
+const NO_CLOUD = { LUCENA_SUPABASE_URL: "", LUCENA_SUPABASE_KEY: "", LUCENA_SUPABASE_PROVIDERS: "" };
+
 /** Starts the local host of the page on a free port. What a test stores is in its own browser profile. */
-async function start(): Promise<{ url: string; stop: () => Promise<void> }> {
+export async function start(cloud: typeof NO_CLOUD = NO_CLOUD): Promise<{ url: string; stop: () => Promise<void> }> {
   const bin = process.env.LUCENA_BIN;
   if (!bin) throw new Error("LUCENA_BIN is not set; use `nix run .#e2e`");
-  const child: ChildProcess = spawn(bin, ["--port", "0"], { stdio: ["ignore", "pipe", "inherit"] });
+  const child: ChildProcess = spawn(bin, ["--port", "0"], { env: { ...process.env, ...cloud }, stdio: ["ignore", "pipe", "inherit"] });
   const url = await new Promise<string>((resolve, reject) => {
     let out = "";
     child.stdout?.on("data", (chunk: Buffer) => {
