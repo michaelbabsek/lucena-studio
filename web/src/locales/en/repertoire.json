@@ -32,7 +32,7 @@
   "repertoire.book.unread": "Moves that could not be read: {count}.",
   "repertoire.book.skipped": "Left out because they do not begin in the starting position: {count}.",
   "repertoire.book.unreadable": "The moves could not be read. If the file uses German piece letters, import it under File and then choose the folder here.",
-  "repertoire.book.nothing": "There are no moves from the starting position in it.",
+  "repertoire.book.nothing": "The repertoire is empty.",
   "repertoire.book.selected": "Selected repertoire",
   "repertoire.book.manage": "Rename, export or delete",
   "repertoire.book.deleteSure": "Really delete?",

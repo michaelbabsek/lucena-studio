@@ -20,6 +20,7 @@ Do not use the files of the old folder itself, the last changes may be missing i
   start. "Moves played", the tournaments and the atlas show your own games; Lichess Masters is still there
 - Several repertoires can be imported at once, from PGN files or a ZIP, and all of them exported as one ZIP. The exported PGN
   of a repertoire names its colour
+- A PGN file without moves from the starting position can be imported as an empty repertoire, with a warning instead of an error
 - Several games can be selected in the files at the left as well, to move them to a folder, download, copy or delete them, and
   an arrow above the list downloads all that are listed. Games can be moved to a folder that is created on the spot
 - An account has room for 25 MB, and the account window shows how much is used. In a full account, what no longer fits stays

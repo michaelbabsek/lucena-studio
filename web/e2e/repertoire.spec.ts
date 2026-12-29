@@ -218,10 +218,10 @@ test("imports several repertoires at once and exports all of them", async ({ app
   const file = (name: string, text: string) => ({ name, mimeType: "application/x-chess-pgn", buffer: Buffer.from(text) });
   await expect(panel.getByRole("button", { name: "Export all repertoires" })).toHaveCount(0);
   await choose([file("Italian.pgn", "1. e4 e5 (1... c5 2. Nf3) 2. Nf3 Nc6 3. Bc4 *"), file("Black against d4.pgn", "1. d4 Nf6 2. c4 e6 *"), file("notes.pgn", "Dear diary"), file("Course.pgn", COURSE)]);
-  // The colour is guessed and can be changed, and a file without moves cannot be chosen.
+  // The colour is guessed and can be changed, and a file that is no PGN cannot be chosen.
   await expect(dialog.getByRole("combobox", { name: "You play in Italian.pgn" })).toHaveValue("white");
   await expect(dialog.getByRole("combobox", { name: "You play in Black against d4.pgn" })).toHaveValue("black");
-  await expect(dialog.getByRole("checkbox", { name: "Import “notes”" })).toBeDisabled();
+  await expect(dialog.getByRole("checkbox", { name: "Import “notes.pgn”" })).toBeDisabled();
   await dialog.getByRole("textbox", { name: "Name for Italian.pgn" }).fill("Giuoco Piano");
   await dialog.getByRole("checkbox", { name: "Import “Course”" }).uncheck();
   await dialog.getByRole("button", { name: "Create 2 repertoires" }).click();
@@ -250,4 +250,25 @@ test("imports several repertoires at once and exports all of them", async ({ app
   await dialog.getByRole("textbox", { name: "Name" }).fill("Everything");
   await dialog.getByRole("button", { name: "Create repertoire" }).click();
   await expect(app.getByText("Repertoire created, moves: 11.")).toBeVisible();
+});
+
+test("imports a repertoire without moves and says that it is empty", async ({ app }) => {
+  const dialog = app.getByRole("dialog");
+  const choose = async (files: Record<string, string>) => {
+    await app.getByRole("complementary", { name: "Files" }).getByRole("button", { name: "New repertoire" }).click();
+    await dialog.locator('input[type="file"]').setInputFiles(Object.entries(files).map(([name, text]) => ({ name, mimeType: "text/plain", buffer: Buffer.from(text) })));
+  };
+  const books = async () => (await api.get(app, "/books")).map((b: { name: string; side: string }) => `${b.name} ${b.side}`);
+  const endgame = '[Event "Bridge"]\n[SetUp "1"]\n[FEN "1K1k4/1P6/8/8/8/8/r7/2R5 w - - 0 1"]\n\n1. Rd1+ Ke7 *';
+  await choose({ "Plans.pgn": '[Event "Plans"]\n[Orientation "black"]\n\n*' });
+  await expect(dialog.getByText("The repertoire is empty.")).toBeVisible();
+  await dialog.getByRole("button", { name: "Create repertoire" }).click();
+  await expect.poll(books).toEqual(["Plans black"]);
+
+  await choose({ "Endgames.pgn": endgame, "Lines.pgn": "1. e4 e5 *", "German.pgn": "1. Te1 Te8 *", "notes.pgn": "Dear diary" });
+  await expect(dialog.getByText("The repertoire is empty. Left out because they do not begin in the starting position: 1.")).toBeVisible();
+  await expect(dialog.getByRole("checkbox", { name: "Import “Endgames”" })).toBeChecked();
+  for (const name of ["German", "notes"]) await expect(dialog.getByRole("checkbox", { name: `Import “${name}` })).toBeDisabled();
+  await dialog.getByRole("button", { name: "Create 2 repertoires" }).click();
+  await expect.poll(async () => (await books()).sort()).toEqual(["Endgames white", "Lines white", "Plans black"]);
 });

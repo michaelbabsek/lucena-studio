@@ -12,7 +12,7 @@ import { useI18n } from "@/lib/i18n";
 import { notify } from "@/lib/state";
 import { Button } from "@/ui/button";
 import { Field, Input, Select } from "@/ui/field";
-import { FileRows, type Item, isKnown, readFiles } from "./book-create-files";
+import { FileNote, FileRows, type Item, isKnown, readFiles, usable } from "./book-create-files";
 
 type From = "empty" | "file" | "folder";
 
@@ -77,10 +77,11 @@ export function CreateBook({ first, bare, onDone, onCreated }: { first: boolean;
         return;
       }
       const { tree, skipped, unread } = await content();
-      if (from !== "empty" && !tree.children.length) throw new Error(t(unread ? "repertoire.book.unreadable" : "repertoire.book.nothing"));
+      const moves = countMoves(tree.children);
+      if (!moves && unread) throw new Error(t("repertoire.book.unreadable"));
       await createBook(name.trim(), side, tree);
       const lost = [unread && t("repertoire.book.unread", { count: unread }), skipped && t("repertoire.book.skipped", { count: skipped })].filter(Boolean).join(" ");
-      notify(`${t("repertoire.book.created", { count: countMoves(tree.children) })} ${lost}`.trim(), !!lost);
+      notify(`${t("repertoire.book.created", { count: moves })} ${lost}`.trim(), !!lost);
       onDone();
       onCreated?.();
     } catch (e) {
@@ -89,7 +90,7 @@ export function CreateBook({ first, bare, onDone, onCreated }: { first: boolean;
       setBusy(false);
     }
   };
-  const ready = !busy && (many ? wanted.length > 0 : !!name.trim()) && (from !== "file" || !!items?.length) && (from !== "folder" || !!chosen);
+  const ready = !busy && (many ? wanted.length > 0 : !!name.trim()) && (from !== "file" || !!items?.some(usable)) && (from !== "folder" || !!chosen);
 
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
@@ -147,6 +148,7 @@ export function CreateBook({ first, bare, onDone, onCreated }: { first: boolean;
           </Field>
         )}
         {many && <FileRows items={items} known={list} onChange={(key, change) => setItems((all) => all?.map((item) => (item.key === key ? { ...item, ...change } : item)))} />}
+        {from === "file" && items?.length === 1 && <FileNote item={items[0]!} className="-mt-2" />}
         {from === "folder" && (
           <Field label={t("repertoire.book.folder")}>
             <Select className="h-8 w-full min-w-0" value={chosen} onChange={(e) => setFolder(e.target.value)}>

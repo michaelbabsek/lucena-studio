@@ -32,7 +32,7 @@
   "repertoire.book.unread": "Nicht lesbare Züge: {count}.",
   "repertoire.book.skipped": "Ausgelassen, weil sie nicht in der Grundstellung beginnen: {count}.",
   "repertoire.book.unreadable": "Die Züge sind nicht lesbar. Falls die Datei deutsche Figurenbuchstaben verwendet, importiere sie unter „Datei“ und wähle dann hier den Ordner.",
-  "repertoire.book.nothing": "Darin sind keine Züge ab der Grundstellung.",
+  "repertoire.book.nothing": "Das Repertoire ist leer.",
   "repertoire.book.selected": "Ausgewähltes Repertoire",
   "repertoire.book.manage": "Umbenennen, exportieren oder löschen",
   "repertoire.book.deleteSure": "Wirklich löschen?",

@@ -27,6 +27,9 @@
   --destructive: light-dark(#a3231b, #ef8f80);
   --destructive-foreground: light-dark(#ffffff, #1b1d20);
   --good: light-dark(#1d6b4f, #7fcfa9);
+  /* A hint that stops nobody: writing and what is behind it, at least 6.5:1 in every look. */
+  --warning: light-dark(#6f4a00, #ffd866);
+  --warning-soft: light-dark(#ffe9a3, #463a12);
   --ring: light-dark(#23282e, #eceef0);
   --selected: color-mix(in srgb, var(--primary) 13%, var(--card));
   --active: light-dark(#5d86ad, #8fb3d4);
@@ -122,6 +125,8 @@
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
   --color-good: var(--good);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
   --color-ring: var(--ring);
   --color-selected: var(--selected);
   --color-active: var(--active);

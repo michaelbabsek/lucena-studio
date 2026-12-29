@@ -58,6 +58,8 @@ moves come from:
 
 Give it a name and say which colour you play. Games that do not begin in the starting position are left out.
 
+A file without such moves becomes an empty repertoire, and the form says so in yellow before you create it.
+
 **Several at once:** choose several PGN files or a ZIP, and each file becomes a repertoire of its own. The list shows the
 name and the colour, which Lucena guesses; correct both where needed, and untick what you do not want. One with the same
 name and colour as a repertoire you have is not ticked. Under **Several files** you can put them all into one repertoire instead.
