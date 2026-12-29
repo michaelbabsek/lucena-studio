@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { type Item, type Local, type Outcome, type Page, type Remote, synchronise } from "./sync";
+import { FullError, type Item, type Local, type Outcome, type Page, type Remote, synchronise } from "./sync";
 
 const item = (id: string): Item => ({ id, kind: "game", data: { pgn: id }, deleted: false, changed: 1 });
 
@@ -8,6 +8,8 @@ class Table implements Remote {
   items: Item[] = [];
   version = 0;
   pushes = 0;
+  /** How many items that are not deleted there is room for. */
+  room = Infinity;
   /** Something that happens right before a push arrives. */
   before?: () => void;
   async pull(seen: number): Promise<Page> {
@@ -18,7 +20,14 @@ class Table implements Remote {
     this.pushes++;
     this.before?.();
     this.before = undefined;
-    return seen === this.version ? this.add(...items) : null;
+    if (seen !== this.version) return null;
+    const live = () => new Set(this.items.filter((i) => !i.deleted).map((i) => i.id)).size;
+    for (const i of items) {
+      if (!i.deleted && live() >= this.room) break;
+      this.items = this.items.filter((old) => old.id !== i.id);
+      this.add(i);
+    }
+    return this.version;
   }
   add(...items: Item[]) {
     for (const i of items) this.items.push({ ...i, version: ++this.version });
@@ -33,8 +42,10 @@ class Device implements Local {
   lasts: boolean[] = [];
   resets = 0;
   seen = async () => this.at;
-  changes = async () => this.waiting.slice(0, 3);
-  pushed = async (ids: string[], last: number) => {
+  refused: string[] = [];
+  changes = async (gone: boolean) => this.waiting.filter((i) => !gone || i.deleted).slice(0, 3);
+  pushed = async (ids: string[], last: number, refused: string[]) => {
+    this.refused = refused;
     this.waiting = this.waiting.filter((i) => !ids.includes(i.id));
     this.at = last;
   };
@@ -93,4 +104,33 @@ it("starts over when the cloud was set back", async () => {
   await synchronise(device, table, () => {});
   expect(device.resets).toBe(1);
   expect([...device.known]).toEqual(["old"]);
+});
+
+const gone = (id: string): Item => ({ ...item(id), data: null, deleted: true });
+
+it("fills a full account and keeps the rest", async () => {
+  const [table, device] = [new Table(), new Device()];
+  table.room = 2;
+  device.waiting = ["1", "2", "3", "4"].map(item);
+  await expect(synchronise(device, table, () => {})).rejects.toThrow(FullError);
+  expect(table.items.map((i) => i.id)).toEqual(["1", "2"]);
+  expect([device.waiting.map((i) => i.id), device.refused, device.at, table.pushes]).toEqual([["3", "4"], ["3"], 2, 1]);
+  // Shortly after that nothing is sent in vain, but the news of others still arrive.
+  await expect(synchronise(device, table, () => {}, () => {}, true)).rejects.toThrow(FullError);
+  expect(table.pushes).toBe(1);
+});
+
+it("sends deletions first when the account is full", async () => {
+  for (const known of [false, true]) {
+    const [table, device] = [new Table(), new Device()];
+    table.add(item("a"), item("b"));
+    table.room = 2;
+    device.waiting = [item("1"), item("2"), item("3"), gone("a"), gone("b")];
+    await expect(synchronise(device, table, () => {}, () => {}, known)).rejects.toThrow(FullError);
+    expect(table.items.filter((i) => !i.deleted).map((i) => i.id)).toEqual(["1", "2"]);
+    expect(device.waiting.map((i) => i.id)).toEqual(["3"]);
+    device.waiting = [gone("1"), item("3")];
+    await synchronise(device, table, () => {}, () => {}, true);
+    expect(device.waiting).toEqual([]);
+  }
 });

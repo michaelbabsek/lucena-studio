@@ -34,6 +34,7 @@
   "cloud.runningItems": "Synchronising… {count} entries so far",
   "cloud.last": "Last synchronised: {time}",
   "cloud.never": "Not synchronised yet",
+  "cloud.room": "{used} of {max} MB used",
   "cloud.now": "Synchronise now",
   "cloud.syncs": "Your changes are synchronised by themselves, also after a time without internet. Open boards, running games and evaluations stay on this device. Layouts of other devices appear at the next start.",
   "cloud.copies": "Changed on two devices, so both versions were kept: {count}. The version of this device is an additional game or repertoire.",
@@ -72,5 +73,6 @@
   "cloud.error.often": "Too many attempts. Wait a few minutes.",
   "cloud.error.link": "This link has expired or was opened in another browser. Ask for a new e-mail, or sign in.",
   "cloud.error.cancelled": "You have cancelled signing in.",
+  "cloud.error.full": "Your account is full. What no longer fits is safe on this device but does not reach your others. Delete games or repertoires you no longer need, and it goes on by itself.",
   "cloud.error.other": "That did not work. Your data on this device is safe. Try again later."
 }

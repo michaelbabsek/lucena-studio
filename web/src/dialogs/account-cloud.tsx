@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect, useState } from "react";
-import { cloud, decide, deleteAccount, pending, round, signOut } from "@/cloud/cloud";
+import { cloud, decide, deleteAccount, measure, pending, round, signOut } from "@/cloud/cloud";
+import type { Usage } from "@/cloud/remote";
 import { useI18n } from "@/lib/i18n";
 import { notify, openDialog } from "@/lib/state";
 import { Button } from "@/ui/button";
@@ -104,9 +105,25 @@ function Other({ user, email, pending: waiting }: { user: string; email: string;
   );
 }
 
+/** How much of the account is used. */
+function Room({ bytes, max }: Usage) {
+  const { t, language } = useI18n();
+  const size = (n: number) => (n / 1e6).toLocaleString(language, { maximumFractionDigits: 1 });
+  const text = t("cloud.room", { used: size(bytes), max: size(max) });
+  return (
+    <div className="grid gap-1.5">
+      <p>{text}</p>
+      <div role="meter" aria-label={text} aria-valuemin={0} aria-valuemax={max} aria-valuenow={Math.min(bytes, max)} className="h-1.5 overflow-hidden rounded-full bg-border">
+        <div className="h-full rounded-full bg-primary" style={{ width: `${Math.min(100, (100 * bytes) / max)}%` }} />
+      </div>
+    </div>
+  );
+}
+
 function Signed({ email }: { email: string }) {
   const { t, language } = useI18n();
-  const { running, moved, last, error, copies } = cloud.use((s) => s);
+  const { running, moved, last, error, copies, usage } = cloud.use((s) => s);
+  useEffect(() => void measure(), []);
   const [asking, setAsking] = useState<"leave" | "delete" | null>(null);
   const back = () => setAsking(null);
   if (asking === "leave") return <Leave onBack={back} />;
@@ -121,12 +138,13 @@ function Signed({ email }: { email: string }) {
         <>
           <Button variant="ghost" className="mr-auto" onClick={() => setAsking("delete")}>{t("cloud.delete")}</Button>
           <Button onClick={() => setAsking("leave")}>{t("cloud.signOut")}</Button>
-          <Button variant="default" disabled={running} onClick={() => void round()}>{t("cloud.now")}</Button>
+          <Button variant="default" disabled={running} onClick={() => void round(true)}>{t("cloud.now")}</Button>
         </>
       }
     >
       <p role="status" className="font-medium">{running ? (moved ? t("cloud.runningItems", { count: moved }) : t("cloud.running")) : time ? t("cloud.last", { time }) : t("cloud.never")}</p>
       {!running && <Problem error={error} />}
+      {usage && <Room {...usage} />}
       {copies > 0 && <p>{t("cloud.copies", { count: copies })}</p>}
       <p className="text-muted-foreground">{t("cloud.syncs")} {t("cloud.where")}</p>
     </Dialog>

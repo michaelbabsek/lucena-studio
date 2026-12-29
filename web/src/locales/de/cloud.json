@@ -34,6 +34,7 @@
   "cloud.runningItems": "Wird abgeglichen … bisher {count} Einträge",
   "cloud.last": "Zuletzt abgeglichen: {time}",
   "cloud.never": "Noch nicht abgeglichen",
+  "cloud.room": "{used} von {max} MB belegt",
   "cloud.now": "Jetzt abgleichen",
   "cloud.syncs": "Deine Änderungen werden von selbst abgeglichen, auch nach einer Zeit ohne Internet. Offene Bretter, laufende Partien und Bewertungen bleiben auf diesem Gerät. Anordnungen anderer Geräte erscheinen beim nächsten Start.",
   "cloud.copies": "Auf zwei Geräten geändert, deshalb blieben beide Fassungen erhalten: {count}. Die Fassung dieses Geräts ist eine zusätzliche Partie oder ein zusätzliches Repertoire.",
@@ -72,5 +73,6 @@
   "cloud.error.often": "Zu viele Versuche. Warte ein paar Minuten.",
   "cloud.error.link": "Dieser Link ist abgelaufen oder wurde in einem anderen Browser geöffnet. Fordere eine neue E-Mail an oder melde dich an.",
   "cloud.error.cancelled": "Du hast die Anmeldung abgebrochen.",
+  "cloud.error.full": "Dein Konto ist voll. Was nicht mehr hineinpasst, bleibt sicher auf diesem Gerät, kommt aber nicht auf deine anderen. Lösche Partien oder Repertoires, die du nicht mehr brauchst, dann geht es von selbst weiter.",
   "cloud.error.other": "Das hat nicht geklappt. Deine Daten auf diesem Gerät sind sicher. Versuche es später noch einmal."
 }

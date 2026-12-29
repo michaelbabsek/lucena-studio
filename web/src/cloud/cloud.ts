@@ -8,8 +8,8 @@ import { session } from "@/workspace/session";
 import { arrived } from "./arrived";
 import * as device from "./local";
 import { CloudError, STORAGE } from "./error";
-import type { Config, Connected, Provider, User } from "./remote";
-import { type Outcome, synchronise } from "./sync";
+import type { Config, Connected, Provider, Usage, User } from "./remote";
+import { FullError, type Outcome, synchronise } from "./sync";
 
 interface Cloud {
   /** Where the data goes; missing if this installation has no accounts. */
@@ -30,8 +30,10 @@ interface Cloud {
   recovering: boolean;
   /** Games and repertoires that exist twice since the start, because they were changed on two devices. */
   copies: number;
+  /** How full the account is. */
+  usage: Usage | null;
 }
-export const cloud = createStore<Cloud>({ email: true, providers: [], user: null, running: false, moved: 0, last: null, error: null, other: null, recovering: false, copies: 0 });
+export const cloud = createStore<Cloud>({ email: true, providers: [], user: null, running: false, moved: 0, last: null, error: null, other: null, recovering: false, copies: 0, usage: null });
 
 const SOON = 2_500;
 /** How often the database is asked for changes, and the cloud. */
@@ -62,13 +64,15 @@ async function client(): Promise<Connected> {
     }
     if (user && user.id !== before?.id) soon(0);
     // Also comes at the start with nobody signed in. What went wrong with a link has to stay then.
-    if (!user && before) cloud.set({ error: null, other: null });
+    if (user?.id !== before?.id) refused = 0;
+    if (!user && before) cloud.set({ error: null, other: null, usage: null });
   });
   return connected;
 }
 
 const words = (e: unknown): Key => {
   if (e instanceof CloudError) return e.key;
+  if (e instanceof FullError) return "cloud.error.full";
   console.error(e);
   return "cloud.error.other";
 };
@@ -83,10 +87,14 @@ export function soon(delay = SOON) {
   timer = setTimeout(() => void round(), delay);
 }
 
+/** When the account had no room for a batch the last time. Until some time has passed, batches are not sent in vain. */
+let refused = 0;
+
 let current: Promise<void> | undefined;
-/** Synchronises now. Of several tabs one works at a time. */
-export function round(): Promise<void> {
+/** Synchronises now. Of several tabs one works at a time. `anew` also tries what did not fit a moment ago. */
+export function round(anew = false): Promise<void> {
   clearTimeout(timer);
+  if (anew) refused = 0;
   return (current ??= navigator.locks.request("lucena-sync", work).finally(() => (current = undefined)));
 }
 
@@ -110,13 +118,23 @@ async function work() {
         await arrived(outcome);
       }
     };
-    await synchronise(device.local(user.id), remote, report, (n) => cloud.set((s) => ({ moved: s.moved + n })));
+    await synchronise(device.local(user.id), remote, report, (n) => cloud.set((s) => ({ moved: s.moved + n })), Date.now() - refused < PULL);
+    refused = 0;
     done(Date.now(), null);
   } catch (e) {
+    if (e instanceof FullError && Date.now() - refused >= PULL) refused = Date.now();
     done(cloud.get().last, words(e));
   } finally {
     cloud.set({ running: false });
   }
+  await measure();
+}
+
+/** Asks how full the account is. Without an answer the interface says nothing about it. */
+export async function measure() {
+  if (!cloud.get().user || cloud.get().other) return;
+  const usage = await client().then((c) => c.usage()).catch(() => undefined);
+  if (usage !== undefined && cloud.get().user) cloud.set({ usage });
 }
 
 function done(last: number | null, error: Key | null) {

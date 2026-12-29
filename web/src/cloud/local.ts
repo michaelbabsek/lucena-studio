@@ -27,8 +27,8 @@ export const clear = () => ask("clear", {});
 
 export const local = (user: string): Local => ({
   seen: async () => (await status()).seen,
-  changes: async () => (await (await ask("changes", { user })).json()) as Item[],
-  pushed: async (ids, last) => void (await ask("pushed", { user, ids, last })),
+  changes: async (gone) => (await (await ask("changes", { user, gone })).json()) as Item[],
+  pushed: async (ids, last, refused) => void (await ask("pushed", { user, ids, last, refused })),
   apply: async (page) => (await (await ask("apply", { user, ...page })).json()) as Outcome,
   reset: async () => void (await ask("reset", {})),
 });

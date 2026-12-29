@@ -408,8 +408,8 @@ belongs to another one. Bodies may have up to 256 MB.
 | `POST /sync/link` | `{user, email?, merge?}` | The same state. Ties the data to an account; 409 if it belongs to another one and `merge` is not set |
 | `POST /sync/unlink` | | 204; the data belongs to no account any more and stays |
 | `POST /sync/reset` | | 204; everything counts as new again and is merged in the next round |
-| `POST /sync/changes` | `{user}` | The next batch for the cloud: `[{id, kind, data, deleted, changed, version}]`, empty if there is none |
-| `POST /sync/pushed` | `{user, ids, last}` | 204; the cloud has this batch, with the versions up to `last` |
+| `POST /sync/changes` | `{user, gone}` | The next batch for the cloud: `[{id, kind, data, deleted, changed, version}]`, empty if there is none; with `gone` only what was deleted |
+| `POST /sync/pushed` | `{user, ids, last, refused}` | 204; the cloud has `ids`, with the versions up to `last`, and had no room for `refused` |
 | `POST /sync/apply` | `{user, items, next, last}` | `{changed, games, removed, books, settings, copies, unreadable}`; puts in one page of changes. `last` marks the last page |
 | `POST /sync/clear` | | 204; deletes games, folders, repertoires, training and settings on this device |
 

@@ -17,14 +17,31 @@ database in the browser stays the working copy; the cloud holds a copy of what t
 
 `item` has one row per folder, game, repertoire, exercise and setting: `id` (UUID), `kind`, `data` (JSON), `deleted`,
 `changed` and `version`. `account` has the last version of each user. Row level security shows everybody only their own
-rows; without a login there is no access at all.
+rows; without a login there is no access at all. Nobody writes to the tables directly, only through `push`.
 
 - `pull(seen)` returns the rows after version `seen` in pages, and all newer folders with every page, so that a game
   never arrives before its folder.
 - `push(seen, items)` writes only if `seen` is still the last version, otherwise it returns null and the device reads
   first. The row in `account` is locked meanwhile. So versions have no holes, and no device can miss a change.
+  With `partial` a full account stores the items up to the first one that does not fit and returns the version of the last
+  one stored; without it, as earlier versions of the program ask, the batch is refused.
 - `delete_account()` deletes the user, and with them all rows.
 - A deleted row stays as a mark without data, for devices that have not seen it yet.
+
+### The limit
+
+`account.bytes` counts the content of all rows as text, 200 bytes more for each row and 100 for the mark of a deleted one.
+`account.max_bytes` is the limit, 25 MB unless changed. What needs no more room than before is always stored, so
+deleting works in a full account too. In the SQL editor:
+
+```sql
+update public.account set max_bytes = 50000000 where user_id = '<id from Authentication → Users>';  -- one user
+alter table public.account alter column max_bytes set default 50000000;                             -- new accounts
+update public.account set max_bytes = 50000000;                                                     -- all that exist
+```
+
+When a batch does not fit completely, the device sends its deletions first and then tries the rest once more. What is left
+waits in `sync_row`. For five minutes only deletions are sent, unless the user chooses **Synchronise now**.
 
 ## On the device
 
@@ -136,5 +153,5 @@ by a confirmed address, so whoever signs in with Lichess once and with Google on
 ## Limits
 
 - The link in an e-mail works only in the browser that asked for it (PKCE).
-- There is no limit per user for storage.
+- 25 MB per account, see below. The number of accounts has no limit here; new ones can be switched off in Supabase.
 - The data is not encrypted end to end.

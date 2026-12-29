@@ -2,7 +2,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set search_path = public, extensions;
-select plan(29);
+select plan(42);
 
 insert into auth.users (id, email) values
   ('11111111-1111-1111-1111-111111111111', 'anna@example.org'),
@@ -44,8 +44,9 @@ select throws_ok($$insert into account (user_id, version) values ('22222222-2222
 select trial.become('22222222-2222-2222-2222-222222222222');
 select is((select count(*) from item) + (select count(*) from account), 0::bigint, 'sees nothing of Anna');
 select is(pull(0) -> 'items', '[]', 'gets nothing of Anna');
-update item set data = '{"stolen":true}' where user_id = '11111111-1111-1111-1111-111111111111';
-update account set version = 99;
+select throws_ok($$update item set data = '{"stolen":true}'$$, '42501', null, 'rows change only through the function');
+select throws_ok($$update account set version = 99$$, '42501', null, 'and so does the counter');
+select throws_ok($$update account set max_bytes = 1e12$$, '42501', null, 'nobody sets their own limit');
 select is(push(0, jsonb_build_array(trial.item('aaaaaaaa-0000-0000-0000-000000000001', 'folder', '{"name":"Berta"}'))), 1::bigint, 'the same id is a row of her own');
 select is((select count(*) from item), 1::bigint, 'and only that');
 
@@ -63,6 +64,31 @@ select push(1, (select jsonb_agg(trial.item(gen_random_uuid()::text, 'game', '{}
 select push(701, jsonb_build_array(trial.item(gen_random_uuid()::text, 'folder', '{"name":"Late"}')));
 select is(jsonb_array_length(pull(1) -> 'items'), 501, 'a page and the folders that are newer');
 select is((pull(1) ->> 'next')::bigint, 501::bigint, 'which do not move the page on');
+
+-- A full account
+reset role;
+create function trial.true_size(who uuid) returns bigint language sql security definer as $$ select sum(size)::bigint from public.item where user_id = who $$;
+select is((select bytes from account where user_id = '22222222-2222-2222-2222-222222222222'), trial.true_size('22222222-2222-2222-2222-222222222222'), 'the count is right');
+select is((select bytes from account where user_id = '11111111-1111-1111-1111-111111111111'), trial.true_size('11111111-1111-1111-1111-111111111111'), 'also after changes and deletions');
+update account set max_bytes = bytes + 1000 where user_id = '22222222-2222-2222-2222-222222222222';
+select trial.become('22222222-2222-2222-2222-222222222222');
+create temporary table batch as select jsonb_build_array(
+  trial.item('bbbbbbbb-0000-0000-0000-000000000001', 'game', jsonb_build_object('pgn', repeat('a', 500))),
+  trial.item('bbbbbbbb-0000-0000-0000-000000000002', 'game', jsonb_build_object('pgn', repeat('b', 500))),
+  trial.item('bbbbbbbb-0000-0000-0000-000000000003', 'game', '{}')) as items;
+select throws_ok('select push(702, (select items from batch))', 'PT413', null, 'a program that cannot store a part is refused');
+select is((pull(702) ->> 'version')::bigint, 702::bigint, 'and nothing is stored');
+select is(push(702, (select items from batch), true), 703::bigint, 'only what fits is stored');
+select is(jsonb_path_query_array(pull(702), '$.items[*].id'), '["bbbbbbbb-0000-0000-0000-000000000001"]', 'up to the first that does not');
+select is(push(703, jsonb_build_array((select items -> 1 from batch)), true), 703::bigint, 'nothing fits');
+select is(push(703, jsonb_build_array(trial.item('bbbbbbbb-0000-0000-0000-000000000001', 'game', null), (select items -> 1 from batch)), true), 705::bigint, 'a deletion makes room');
+reset role;
+update account set max_bytes = 0 where user_id = '22222222-2222-2222-2222-222222222222';
+select trial.become('22222222-2222-2222-2222-222222222222');
+select is(push(705, jsonb_build_array(trial.item('bbbbbbbb-0000-0000-0000-000000000002', 'game', '{"pgn":"short"}'))), 706::bigint, 'what gets smaller is stored even far above the limit');
+reset role;
+select is((select bytes from account where user_id = '22222222-2222-2222-2222-222222222222'), trial.true_size('22222222-2222-2222-2222-222222222222'), 'the count is still right');
+select trial.become('22222222-2222-2222-2222-222222222222');
 
 -- Deleting an account
 select delete_account();

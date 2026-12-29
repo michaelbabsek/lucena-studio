@@ -18,6 +18,8 @@ Do not use the files of the old folder itself, the last changes may be missing i
 - Several tabs can be open at the same time. They share the same games
 - "Broadcasts 2026" and "Lichess 2013" are left out for the time being, and browsers that have them delete them at the next
   start. "Moves played", the tournaments and the atlas show your own games; Lichess Masters is still there
+- An account has room for 25 MB, and the account window shows how much is used. In a full account, what no longer fits stays
+  on the device. Whoever runs a Supabase project has to apply the new migration before the new page goes online
 - Lucena no longer comes with the folder "Classics". A new installation starts with an empty board, and an existing folder
   is deleted at the next start, unless you have changed something in it
 - Public databases, where an installation offers them, are loaded into the browser at the first start, in the background; the bar at the top shows how far it

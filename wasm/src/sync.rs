@@ -401,17 +401,19 @@ impl Item {
 }
 
 /// The next batch, or nothing if the cloud has everything. Folders come before what is in them and are deleted last.
-fn export(store: &Store) -> Result<Vec<Item>> {
+/// `gone` has only what was deleted, to make room in a full account. Folders wait: a game may have moved out of one, and
+/// the cloud does not know that yet.
+fn export(store: &Store, gone: bool) -> Result<Vec<Item>> {
     prepare(store)?;
     let mut items = Vec::new();
     let mut bytes = 0;
     while items.is_empty() {
         let waiting: Vec<(Row, String)> = store.read(|c| {
             let mut q = c.prepare_cached(&format!(
-                "SELECT {ROW}, uuid FROM sync_row WHERE dirty > 0
+                "SELECT {ROW}, uuid FROM sync_row WHERE dirty > 0 AND (NOT ?1 OR gone AND kind <> 'folder')
                  ORDER BY CASE WHEN kind = 'folder' THEN gone * 3 WHEN kind = 'setting' THEN 2 ELSE 1 END, kind, local LIMIT {BATCH}"
             ))?;
-            let rows = q.query_map([], |r| Ok((to_row(r)?, r.get(9)?)))?;
+            let rows = q.query_map([gone], |r| Ok((to_row(r)?, r.get(9)?)))?;
             Ok(rows.collect::<rusqlite::Result<_>>()?)
         })?;
         if waiting.is_empty() {
@@ -481,6 +483,17 @@ fn confirm(store: &Store, ids: &[String], last: i64) -> Result<()> {
         }
         c.execute("DELETE FROM sync_row WHERE gone AND dirty = 0", [])?;
         set_meta(c, "seen", &last.to_string())
+    })
+}
+
+/// The cloud had no room for these. They wait as if they had never been sent, so one that is deleted now needs no mark there.
+fn release(store: &Store, ids: &[String]) -> Result<()> {
+    store.write(|c| {
+        let mut q = c.prepare_cached("UPDATE sync_row SET sent = NULL WHERE uuid = ?")?;
+        for id in ids {
+            q.execute([id])?;
+        }
+        Ok(())
     })
 }
 
@@ -819,15 +832,18 @@ async fn clear(State(app): State<App>) -> Reply<StatusCode> {
 }
 
 #[derive(Deserialize)]
-struct ForUser {
+struct Wanted {
     user: String,
+    /// Only what was deleted.
+    #[serde(default)]
+    gone: bool,
 }
 
-async fn changes(State(app): State<App>, Json(body): Json<ForUser>) -> Reply<Json<Vec<Item>>> {
+async fn changes(State(app): State<App>, Json(body): Json<Wanted>) -> Reply<Json<Vec<Item>>> {
     let store = app.inner.mine.clone();
     let work = move || {
         store.read(|c| check(c, &body.user))?;
-        export(&store)
+        export(&store, body.gone)
     };
     Ok(Json(blocking(work).await?))
 }
@@ -837,12 +853,16 @@ struct Pushed {
     user: String,
     ids: Vec<String>,
     last: i64,
+    /// Items of the batch that did not fit into the account.
+    #[serde(default)]
+    refused: Vec<String>,
 }
 
 async fn pushed(State(app): State<App>, Json(body): Json<Pushed>) -> Reply<StatusCode> {
     let store = app.inner.mine.clone();
     let work = move || {
         store.read(|c| check(c, &body.user))?;
+        release(&store, &body.refused)?;
         confirm(&store, &body.ids, body.last)
     };
     blocking(work).await?;

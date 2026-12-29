@@ -93,7 +93,7 @@ impl Device {
     fn sync(&self, cloud: &mut Cloud) -> Outcome {
         let out = self.pull(cloud);
         loop {
-            let items = export(&self.0).unwrap();
+            let items = export(&self.0, false).unwrap();
             if items.is_empty() {
                 assert_eq!(status(&self.0).unwrap().pending, 0);
                 return out;
@@ -414,7 +414,7 @@ fn lost_answers_and_repeated_pages_change_nothing() {
     let id = a.add("My games", &game("Anna", "1. e4 e5"));
     a.pull(&cloud);
     // The cloud has stored the batch, but the answer is lost, and the game is changed meanwhile.
-    let items = export(&a.0).unwrap();
+    let items = export(&a.0, false).unwrap();
     assert!(cloud.push(0, &items).is_some());
     a.write(id, &game("Anna", "1. e4 { later } e5"));
     assert!(cloud.push(0, &items).is_none(), "a device that does not know everything cannot write");
@@ -425,7 +425,7 @@ fn lost_answers_and_repeated_pages_change_nothing() {
     // A deleted game does not return either.
     a.write(gone, &game("Gone", "1. a4 a5"));
     let seen = status(&a.0).unwrap().seen;
-    cloud.push(seen, &export(&a.0).unwrap()).unwrap();
+    cloud.push(seen, &export(&a.0, false).unwrap()).unwrap();
     a.0.delete_games(&[gone]).unwrap();
     settle(&mut cloud, &a, &b);
     assert_eq!(b.games().len(), 1);
@@ -433,14 +433,14 @@ fn lost_answers_and_repeated_pages_change_nothing() {
     let before = b.games();
     let out = import(&b.0, all, next, true).unwrap();
     assert!(!out.changed && out.copies == 0);
-    assert_eq!((b.games(), export(&b.0).unwrap().len()), (before, 0));
+    assert_eq!((b.games(), export(&b.0, false).unwrap().len()), (before, 0));
 }
 
 #[test]
 fn changes_during_a_transfer_are_sent_later() {
     let (mut cloud, a) = (Cloud::new(), Device::bare());
     let id = a.add("My games", &game("Anna", "1. e4 e5"));
-    let items = export(&a.0).unwrap();
+    let items = export(&a.0, false).unwrap();
     let last = cloud.push(0, &items).unwrap();
     a.write(id, &game("Anna", "1. e4 e5 2. Nc3"));
     confirm(&a.0, &items.iter().map(|i| i.id.clone()).collect::<Vec<_>>(), last).unwrap();
@@ -762,4 +762,31 @@ fn any_order_of_changes_ends_in_the_same_state() {
             assert_eq!(cloud.live("game"), games.len());
         }
     }
+}
+
+#[test]
+fn a_full_account_takes_deletions_first_and_keeps_the_rest_waiting() {
+    let (mut cloud, a) = (Cloud::new(), Device::bare());
+    let old = a.add("My games", &game("Old", "1. e4"));
+    a.0.create_collection("Empty", None).unwrap();
+    a.sync(&mut cloud);
+    let new = [a.add("My games", &game("One", "1. d4")), a.add("My games", &game("Two", "1. c4"))];
+
+    // The cloud takes only the first of two.
+    let items = export(&a.0, false).unwrap();
+    assert_eq!(items.len(), 2);
+    let last = cloud.push(status(&a.0).unwrap().seen, &items[..1]).unwrap();
+    release(&a.0, &[items[1].id.clone()]).unwrap();
+    confirm(&a.0, &[items[0].id.clone()], last).unwrap();
+    assert_eq!(status(&a.0).unwrap().pending, 1);
+    assert_eq!(export(&a.0, false).unwrap()[0].id, items[1].id, "it is sent again");
+    release(&a.0, &[items[1].id.clone()]).unwrap();
+
+    // One that never got there leaves nothing to delete there.
+    a.0.delete_games(&[old, new[1]]).unwrap();
+    a.0.delete_collection(a.folder("Empty")).unwrap();
+    let gone = export(&a.0, true).unwrap();
+    assert_eq!(gone.iter().map(|i| (i.kind.as_str(), i.deleted)).collect::<Vec<_>>(), [("game", true)]);
+    a.sync(&mut cloud);
+    assert_eq!((cloud.live("game"), status(&a.0).unwrap().pending), (1, 0));
 }

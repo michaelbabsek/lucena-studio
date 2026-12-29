@@ -32,6 +32,12 @@ Changes are transferred by themselves after a few seconds. Without internet you 
 later. Click the person to see when that was the last time, or choose **Synchronise now**. Layouts of another device
 appear at the next start, so that nothing jumps while you work.
 
+## How much fits
+
+An account has room for 25 MB, roughly 12,000 games without long comments; the account window shows how much is used. When it is full, nothing is lost: what
+no longer fits stays on this device, but does not reach your others. Delete games or repertoires you no longer need, and
+it goes on by itself.
+
 ## Changed on two devices
 
 - **Games and repertoires:** if you change the moves or comments of the same one on two devices before they are

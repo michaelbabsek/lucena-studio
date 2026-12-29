@@ -17,6 +17,11 @@ export interface User {
   email: string;
 }
 
+export interface Usage {
+  bytes: number;
+  max: number;
+}
+
 const REASONS: Record<string, Key> = {
   invalid_credentials: "cloud.error.credentials",
   email_not_confirmed: "cloud.error.unconfirmed",
@@ -72,9 +77,15 @@ export function connect({ url, key }: Config, listen: (event: AuthChangeEvent, u
     if (error) throw reason(error, status);
     return data as T;
   };
-  const remote: Remote = { pull: (seen) => call<Page>("pull", { seen }), push: (seen, items) => call<number | null>("push", { seen, items }) };
+  const remote: Remote = { pull: (seen) => call<Page>("pull", { seen }), push: (seen, items) => call<number | null>("push", { seen, items, partial: true }) };
   return {
     remote,
+    /** How full the account is, in bytes; nothing before the first synchronisation. */
+    async usage(): Promise<Usage | null> {
+      const { data, error, status } = await client.from("account").select("bytes, max: max_bytes").maybeSingle<Usage>();
+      if (error) throw reason(error, status);
+      return data;
+    },
     /** Also takes the code out of the address after a click in an e-mail. */
     ready: async () => done((await client.auth.initialize()).error),
     signIn: async (email: string, password: string) => done((await client.auth.signInWithPassword({ email, password })).error),
