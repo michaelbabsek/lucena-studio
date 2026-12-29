@@ -47,8 +47,7 @@ Nothing of this is built. It has to be there before the first sale to consumers 
 - information about the right of withdrawal with the model form, and a function "Vertrag widerrufen" in the page (section 356a BGB);
 - a button "Verträge hier kündigen" that also works without signing in (section 312k BGB);
 - the payment service in the privacy policy and an agreement with it;
-- permission of the club for its wordmark, of all authors for whatever is not to be under the GPL, and an answer of Lichess and
-  Chess.com on commercial use of their interfaces.
+- an answer of Lichess and Chess.com on commercial use of their interfaces.
 
 The GPL allows charging, but everybody who has the page may change and share it. So only what a server provides, such as more
 storage, can really be kept for those who pay. A function that runs in the browser cannot.

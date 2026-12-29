@@ -18,7 +18,7 @@ the [README](../../README.md#2-without-nix) and use the scripts; both ways are k
 ## 2. Clone and start
 
 ```sh
-git clone git@github.com:chrisbabsek/lucena-trainer.git
+git clone git@github.com:michaelbabsek/lucena-trainer.git
 cd lucena-trainer
 nix run . -- --open
 ```

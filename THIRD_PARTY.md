@@ -48,8 +48,8 @@ The Lichess mark in `web/src/brand/providers.tsx` is from [Simple Icons](https:/
 (CC0-1.0), the G of Google follows its [brand rules](https://developers.google.com/identity/branding-guidelines). Both are trademarks
 of their owners and stand only on the buttons to sign in there.
 
-The wordmark in `web/src/brand/logo.tsx` is traced from the club's own artwork. It is not an open-source asset
-taken from elsewhere, and no terms for reusing it are stated here.
+The wordmark in `web/src/brand/logo.tsx` is traced from artwork made by the maintainer of this project, who owns it. It is
+not taken from elsewhere, and no terms for reusing it are stated here.
 
 ## npm packages
 
