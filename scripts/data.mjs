@@ -112,5 +112,8 @@ console.log(`  engines: ${engines.map((e) => e.name).join(", ")}`);
 
 const references = join(resources, "references");
 await mkdir(references, { recursive: true });
-if (!minimal) for (const entry of sources.references) await reference(entry);
+for (const entry of sources.references) {
+  if (!entry.offered) await rm(join(references, `${entry.id}.sqlite`), { force: true });
+  else if (!minimal) await reference(entry);
+}
 await writeIndex(references);

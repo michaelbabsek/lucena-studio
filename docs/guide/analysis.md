@@ -144,6 +144,9 @@ first lines come from a quick look, so wait until the ≈ is gone and let the se
 **Moves played** lists what was played in the position on the board, with the number of games, their share, the results
 and the average rating. Click a move to play it. Choose the source at the top:
 
+> "Broadcasts 2026" and "Lichess 2013" are left out for the time being. Where this guide names them, use Lichess Masters or your own
+> games.
+
 - **My games**;
 - **Broadcasts 2026**: tournament games with both players rated 2000 or higher, indexed for the first 20 moves;
 - **Lichess 2013**: rated games on Lichess from January 2013, indexed for the first 15 moves;

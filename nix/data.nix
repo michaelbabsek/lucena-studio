@@ -23,7 +23,7 @@ let
 
   games = fetchInTurn (lib.concatMap (r: r.files) sources.references);
 
-  reference = { id, name, files, minElo, maxPly }: runCommand "lucena-reference-${id}" {
+  reference = { id, name, files, minElo, maxPly, ... }: runCommand "lucena-reference-${id}" {
     nativeBuildInputs = [ zstd indexer ];
   } ''
     mkdir -p $out
@@ -32,6 +32,9 @@ let
   '';
 
   references = lib.listToAttrs (map (r: lib.nameValuePair r.id (reference r)) sources.references);
+
+  # Those that the page gets. The others stay pinned and can be built.
+  offered = map (r: references.${r.id}) (lib.filter (r: r.offered) sources.references);
 
   networks = folder "lucena-networks" sources.networks;
   openings = folder "lucena-openings" sources.openings;
@@ -60,5 +63,5 @@ let
   '';
 in
 {
-  inherit networks games references openings engines siteData;
+  inherit networks games references offered openings engines siteData;
 }

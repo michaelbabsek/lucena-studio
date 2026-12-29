@@ -48,7 +48,7 @@ are still right are kept. To remove everything, delete `.data`, `wasm/target`, `
 | --- | --- | --- |
 | Download | about 680 MB, plus packages | a few MB, plus packages |
 | Engines | Stockfish, Lc0, Maia 3 | Stockfish |
-| Reference databases | both | none; the explorer shows your games and Lichess Masters |
+| Reference databases | those that are [offered](configuration.md#data-in-the-package), at the moment none | none; the explorer shows your games and Lichess Masters |
 
 One difference to Nix: JetBrains Mono, used for small headings, is left out, so your system's monospaced
 font takes its place.

@@ -75,7 +75,7 @@ Stockfish is the only engine. You can run the full setup later.
 
 The program is at `http://127.0.0.1:7327` as long as it runs; stop it with Ctrl-C. `--port N` chooses another port,
 `--open` opens the browser. More is in [docs/configuration.md](docs/configuration.md). At the first start the browser
-gets the reference databases in the background, about 250 MB from your own computer. The bar at the top shows how far it is.
+gets the reference databases in the background, if any are offered; at the moment there are none. The bar at the top shows how far it is.
 
 **Your games are in the browser**, with your settings and layouts. Each browser has its own, and so has each address and
 port. **If you clear the site data of the browser, they are gone.** So make a backup now and then: **File → Save a backup of

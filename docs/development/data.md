@@ -173,6 +173,10 @@ native tests get; the files in the browser have none and use a rollback journal.
 
 ## Reference databases
 
+Only those with `"offered": true` in [`sources.json`](../../data/sources.json) come with the page; **at the moment that is none**.
+The others stay pinned, and `nix build .#broadcasts` still builds one. After a change `nix run .#cloudflare -- --deploy`
+brings it online. A browser deletes a database that is no longer in the list at its next start.
+
 `lucena-index --name NAME --out FILE [--min-elo N] [--max-ply N]` reads PGN from standard input
 ([source](../../wasm/core/src/bin/lucena-index.rs)).
 

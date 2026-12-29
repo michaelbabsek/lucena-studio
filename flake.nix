@@ -63,7 +63,7 @@
           inherit (data) engines openings;
 
           # The folder /data/ of the page.
-          site-data = data.siteData [ own.broadcasts own.lichess ];
+          site-data = data.siteData data.offered;
 
           default = app { name = "lucena-studio"; siteData = own.site-data; };
 

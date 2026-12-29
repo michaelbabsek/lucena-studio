@@ -10,7 +10,7 @@ A slim bar sits at the left of every layout. Its icons unfold the files, and the
   [repertoires](openings.md#your-repertoire) with their colour, and your saved filters. A click on a repertoire opens it;
   the plus sign beside the heading creates one.
 - **Look up** (the books) has the [search for players](players-and-tournaments.md#look-up-a-player), the public databases
-  **Broadcasts 2026** and **Lichess 2013**, **Lichess masters** (live), and the folder **Classics** with a few annotated
+  **Broadcasts 2026** and **Lichess 2013** (left out for the time being), **Lichess masters** (live), and the folder **Classics** with a few annotated
   games that come with the program.
 
 ⌘B (Ctrl+B) or the icon at the bottom of the bar shows or hides the files, and you can drag their edge to make them wider.

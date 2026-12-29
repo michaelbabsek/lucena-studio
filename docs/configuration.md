@@ -62,6 +62,7 @@ them.
 | Maia 3 networks 79M, 23M and 5M                         | 428 MB   |
 | Opening names and the Inter Tight font                   | small    |
 
+**Both databases are left out at the moment** (`"offered": false` in `data/sources.json`), so they are neither downloaded nor built.
 "Broadcasts 2026" holds games in which both players are rated 2000 or higher and indexes the first 40 half-moves;
 "Lichess 2013" indexes the first 30. How the databases are built is in [development/data.md](development/data.md).
 
@@ -69,7 +70,7 @@ The browser gets from this only what it needs, and keeps it:
 
 | What | When | Size |
 | ---- | ---- | ---- |
-| Reference databases | at the first start, in the background | about 250 MB |
+| Reference databases | at the first start, in the background | about 250 MB, at the moment none |
 | Stockfish | when it is first used | about 100 MB |
 | A network of Maia | when it is first used | that of the network |
 

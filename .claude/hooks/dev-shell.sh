@@ -20,7 +20,7 @@ nix=(nix --extra-experimental-features "nix-command flakes" --no-warn-dirty)
 
 # The full shell only if its data is there already. Building it takes minutes and must not hold up the first session.
 shell=default
-"${nix[@]}" path-info .#broadcasts .#lichess .#engines .#openings .#fonts >/dev/null 2>&1 || shell=tools
+"${nix[@]}" path-info .#engines .#openings .#fonts >/dev/null 2>&1 || shell=tools
 
 # Only variables that the shell adds or changes, without those that belong to this one process. The environment before
 # comes through the pipe, because it can hold secrets of the user that should not end up in a file.

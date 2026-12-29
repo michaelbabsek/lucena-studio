@@ -16,7 +16,9 @@ Do not use the files of the old folder itself, the last changes may be missing i
 - "Save a backup of everything" and "Restore a backup…" in the menu "File": your games, repertoires, training, settings and
   layouts in one file, games of other players in a second, to keep or to take to another browser or computer. Restoring replaces everything that is there
 - Several tabs can be open at the same time. They share the same games
-- The public databases are loaded into the browser at the first start, in the background; the bar at the top shows how far it
+- "Broadcasts 2026" and "Lichess 2013" are left out for the time being, and browsers that have them delete them at the next
+  start. "Moves played", the tournaments and the atlas show your own games; Lichess Masters is still there
+- Public databases, where an installation offers them, are loaded into the browser at the first start, in the background; the bar at the top shows how far it
   is
 - An account, if you set up a Supabase project for it: the same games, repertoires, training and settings on all your devices.
   Without it nothing changes, and nothing is sent anywhere. Besides e-mail, signing in can go through Google, Apple, Lichess
