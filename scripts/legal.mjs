@@ -54,7 +54,7 @@ ${contact(legal, { email: "E-Mail", phone: "Telefon" })}
 <p>Die Seite wird von Cloudflare ausgeliefert (Cloudflare, Inc., 101 Townsend St, San Francisco, CA 94107, USA). Dabei verarbeitet Cloudflare technisch notwendige Daten: IP-Adresse, Zeitpunkt, aufgerufene Datei, Browser und Betriebssystem. Das ist nötig, um die Seite auszuliefern und Angriffe abzuwehren. Rechtsgrundlage ist unser berechtigtes Interesse an einem sicheren und funktionierenden Angebot (Art. 6 Abs. 1 Buchst. f DSGVO). Wir selbst führen keine Zugriffsprotokolle.</p>
 <h2>Speicher in deinem Browser</h2>
 <p>Lucena legt Partien, Repertoires, Training, Einstellungen, Anordnungen und heruntergeladene Engine-Dateien im Speicher deines Browsers ab${accounts ? ", außerdem deine Anmeldung, falls du ein Konto benutzt" : ""}. Ohne diesen Speicher funktioniert das Programm nicht, deshalb ist dafür keine Einwilligung nötig (§ 25 Abs. 2 Nr. 2 TDDDG). Cookies zur Wiedererkennung oder für Werbung gibt es nicht. Du löschst alles, indem du in deinem Browser die Websitedaten für diese Adresse löschst.</p>
-${accounts ? `<h2>Konto und Abgleich</h2>
+${accounts ? `<h2>Konto und Synchronisierung</h2>
 <p>Ein Konto ist freiwillig. Wenn du eines anlegst, speichern wir:</p>
 ${list("<b>Für die Anmeldung:</b> bei Google deine E-Mail-Adresse, deinen Namen und die Adresse deines Profilbilds; bei Lichess deinen Benutzernamen und deine Kennung dort; bei Anmeldung per E-Mail, falls angeboten, deine Adresse und dein Passwort in verschlüsselter Form. Dazu eine Kennung des Kontos, die Zeitpunkte der Anmeldung sowie IP-Adresse und Browser deiner Sitzungen.",
   "<b>Deine Inhalte:</b> Partien mit Kommentaren, Ordner, Repertoires, Training, Einstellungen und Anordnungen.")}
@@ -89,7 +89,7 @@ ${list("Ein Konto ist freiwillig. Du musst mindestens 16 Jahre alt sein oder die
   "Der Speicherplatz ist begrenzt. Wie viel du hast, steht im Fenster „Konto“. Ist er voll, bleiben neue Daten nur auf deinem Gerät.",
   "Du kannst das Konto jederzeit ohne Frist im Programm löschen. Wir können es mit einer Frist von vier Wochen kündigen. Bei schweren Verstößen gegen diese Bedingungen können wir es sofort sperren.")}` : "<h2>3. Deine Daten</h2><p>Deine Daten liegen nur in deinem Browser.</p>"}
 <h2>4. Deine Inhalte</h2>
-<p>Deine Partien, Repertoires und Kommentare bleiben deine.${accounts ? " Du erlaubst uns nur, sie zu speichern und auf deine Geräte zu übertragen, soweit der Abgleich das braucht." : ""} Speichere nur Inhalte, die du benutzen darfst, zum Beispiel keine gekauften Kurse zur Weitergabe an andere.</p>
+<p>Deine Partien, Repertoires und Kommentare bleiben deine.${accounts ? " Du erlaubst uns nur, sie zu speichern und auf deine Geräte zu übertragen, soweit die Synchronisierung das braucht." : ""} Speichere nur Inhalte, die du benutzen darfst, zum Beispiel keine gekauften Kurse zur Weitergabe an andere.</p>
 <h2>5. Was nicht erlaubt ist</h2>
 ${list("den Dienst stören, überlasten oder Schutzmaßnahmen umgehen,", accounts && "auf Daten anderer Nutzer zugreifen oder es versuchen,", "rechtswidrige Inhalte speichern,", "Engines in laufenden Partien benutzen, in denen das verboten ist. Dafür bist du selbst verantwortlich.")}
 <h2>6. Verfügbarkeit und Sicherungen</h2>
