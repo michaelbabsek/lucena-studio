@@ -34,7 +34,7 @@ const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const PATIENCE = 30;
 
 let line: Promise<unknown> = Promise.resolve();
-/** Sends PGN to the server and follows it until it is stored. Imports run one after the other. */
+/** Sends PGN to the backend and follows it until it is stored. Imports run one after the other. */
 export function importPgn(collection: number, keepDuplicates: boolean, data: Blob | string, onState: (s: JobState) => void, target: Target = "mine"): Promise<JobState> {
   const run = async () => {
     const { job } = await api.startImport(collection, keepDuplicates, data, target);

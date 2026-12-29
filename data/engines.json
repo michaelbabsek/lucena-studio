@@ -1,7 +1,7 @@
 [
-  {"id": "stockfish", "name": "{stockfishName}", "family": "stockfish", "kind": "search", "command": "{stockfish}"},
-  {"id": "maia3-79m", "name": "Maia 3 79M", "family": "maia", "kind": "policy", "elo": [600, 2600], "command": "{maia3}", "args": ["{networks}/maia3-79m.pt"]},
-  {"id": "maia3-23m", "name": "Maia 3 23M", "family": "maia", "kind": "policy", "elo": [600, 2600], "command": "{maia3}", "args": ["{networks}/maia3-23m.pt"]},
-  {"id": "maia3-5m", "name": "Maia 3 5M", "family": "maia", "kind": "policy", "elo": [600, 2600], "command": "{maia3}", "args": ["{networks}/maia3-5m.pt"]},
-  {"id": "lc0", "name": "{lc0Name}", "family": "lc0", "kind": "search", "command": "{lc0}", "args": ["--weights={networks}/t1-256x10-distilled-swa-2432500.pb.gz"]}
+  {"id": "stockfish", "name": "Stockfish 19", "family": "stockfish", "kind": "search"},
+  {"id": "maia3-79m", "name": "Maia 3 79M", "family": "maia", "kind": "policy", "elo": [600, 2600], "network": "maia3-79m.pt"},
+  {"id": "maia3-23m", "name": "Maia 3 23M", "family": "maia", "kind": "policy", "elo": [600, 2600], "network": "maia3-23m.pt"},
+  {"id": "maia3-5m", "name": "Maia 3 5M", "family": "maia", "kind": "policy", "elo": [600, 2600], "network": "maia3-5m.pt"},
+  {"id": "lc0", "name": "Lc0 0.32.1", "family": "lc0", "kind": "search", "network": "t1-256x10-distilled-swa-2432500.pb.gz"}
 ]

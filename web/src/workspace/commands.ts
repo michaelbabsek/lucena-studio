@@ -1,5 +1,5 @@
 // What the menus and the command palette offer, defined once.
-import { AppWindow, BookPlus, ClipboardPaste, CloudDownload, Copy, DatabaseZap, FilePlus2, FlipVertical2, Import, Keyboard, Languages, LayoutPanelLeft, type LucideIcon, Moon, Palette, PanelLeft, Pencil, Plus, Save, Sun, SunMoon, Undo2, UserRoundSearch, Waypoints } from "lucide-react";
+import { AppWindow, BookPlus, ClipboardPaste, CloudDownload, Copy, DatabaseZap, FilePlus2, FlipVertical2, HardDriveDownload, HardDriveUpload, Import, Keyboard, Languages, LayoutPanelLeft, type LucideIcon, Moon, Palette, PanelLeft, Pencil, Plus, Save, Sun, SunMoon, Undo2, UserRoundSearch, Waypoints } from "lucide-react";
 import { copyFen, copyPgn, download, fail, newGame, editBoard } from "@/lib/actions";
 import { type EngineInfo, api } from "@/lib/api";
 import { type Key, currentLanguage, languages, text, translate } from "@/lib/i18n";
@@ -35,6 +35,18 @@ export async function exportMine() {
   try {
     download("my-games.pgn", await api.exportGames({ source: "mine", filter: {} }));
     notify(text("workspace.exportedMine"));
+  } catch (e) {
+    fail(e);
+  }
+}
+
+export async function backUp() {
+  try {
+    const day = new Date().toISOString().slice(0, 10);
+    download(`lucena-${day}.sqlite`, await api.backup());
+    // The games of other players are in a file of their own; `restore` knows it by the name.
+    if ((await api.collections("online")).length) download(`online-${day}.sqlite`, await api.backup("online"));
+    notify(text("workspace.backedUp"));
   } catch (e) {
     fail(e);
   }
@@ -81,6 +93,8 @@ export function commands(engines: EngineInfo[]): Command[] {
     action("database", "workspace.newDatabase", DatabaseZap, () => openDialog({ type: "database" })),
     action("book", "workspace.newBook", BookPlus, () => openDialog({ type: "book" })),
     action("export", "workspace.exportMine", FilePlus2, () => void exportMine()),
+    action("backup", "workspace.backup", HardDriveDownload, () => void backUp()),
+    action("restore", "workspace.restoreBackup", HardDriveUpload, () => openDialog({ type: "restore" })),
     ...(edited ? [action("saveLayout", "workspace.saveLayout", LayoutPanelLeft, saveLayout), action("resetLayout", "workspace.resetLayout", Undo2, resetLayout)] : []),
     ...themes.map(([id, key, icon]) => action(`theme:${id}`, key, icon, () => setTheme(id), { label: `${text("workspace.appearance")}: ${text(key)}`, extra: `${english(key) ?? ""} theme` })),
     ...Object.entries(languages).map(([code, texts]) => action(`language:${code}`, "workspace.languages", Languages, () => changeLanguage(code), { label: `${text("workspace.languages")}: ${texts["common.language"]}`, extra: "language" })),

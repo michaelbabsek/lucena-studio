@@ -3,10 +3,10 @@ import { expect, test } from "vitest";
 import { Game } from "./position";
 
 const game = (start?: string, moves = "") => Game.parse(start, moves.split(" ").filter(Boolean)) as Game;
-const index = (g: Game, uci: string) => g.moves().find((m) => m.uci === uci)?.index;
+const index = (g: Game, uci: string) => g.moves.find((m) => m.uci === uci)?.index;
 
 test("games are checked", () => {
-  expect(game(undefined, "e2e4 e7e5").moves()).toHaveLength(29);
+  expect(game(undefined, "e2e4 e7e5").moves).toHaveLength(29);
   expect(game("8/P6k/8/8/8/8/8/K7 w - - 0 1", "a7a8q")).not.toBeNull();
   for (const [start, moves] of [[undefined, "e2e5"], [undefined, "x"], ["nonsense", ""], ["8/8/8/8/8/8/8/8 w - - 0 1", ""]] as const) expect(game(start, moves)).toBeNull();
 });
@@ -33,15 +33,13 @@ test("only the last eight positions count, a short history begins with its oldes
 
 test("castling is the king's own move", () => {
   const g = game("r3k2r/8/8/8/8/8/8/R3K2R b KQkq - 0 1");
-  expect(g.moves().filter((m) => m.san.startsWith("O-O")).map((m) => [m.uci, m.san, m.index]).sort()).toEqual([["e8c8", "O-O-O", 4 * 64 + 2], ["e8g8", "O-O", 4 * 64 + 6]]);
+  expect(g.moves.filter((m) => m.san.startsWith("O-O")).map((m) => [m.uci, m.san, m.index]).sort()).toEqual([["e8c8", "O-O-O", 4 * 64 + 2], ["e8g8", "O-O", 4 * 64 + 6]]);
   expect(game("r3k2r/8/8/8/8/8/8/R3K2R b KQkq - 0 1", "e8g8 e1c1")).not.toBeNull();
 });
 
 test("shares of the legal moves, most likely first", () => {
   const g = game("7k/8/8/8/8/8/8/K7 w - - 0 1");
-  const scores = new Float32Array(64 * 64 + 256).fill(50);
-  for (const [uci, score] of [["a1a2", 0], ["a1b1", Math.log(3)], ["a1b2", 0]] as const) scores[index(g, uci) as number] = score;
-  const chances = g.chances(scores);
+  const chances = g.chances(Float32Array.from(g.moves, ({ uci }) => (uci === "a1b1" ? Math.log(3) : 0)));
   expect(chances.map((c) => c.san)).toEqual(["Kb1", "Ka2", "Kb2"]);
   expect(chances[0]?.percent).toBeCloseTo(60);
 });

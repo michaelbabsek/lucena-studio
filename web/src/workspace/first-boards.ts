@@ -8,7 +8,7 @@ const board = (tree: Tree, ply: number, stored?: number): Board => ({ tree, path
 /** A game that comes with the program; an empty board if it is not there. */
 async function classic(player: string, ply: number): Promise<Board> {
   try {
-    // Sample games do not count as the user's own, so the server lists them only when asked for their folder.
+    // Sample games do not count as the user's own, so the backend lists them only when asked for their folder.
     const folder = (await api.collections()).find((c) => c.sample);
     if (!folder) return board(emptyTree(), 0);
     const { games } = await api.games({ source: "mine", filter: { player, collection: folder.id }, sort: "date", descending: true, limit: 1, offset: 0 });

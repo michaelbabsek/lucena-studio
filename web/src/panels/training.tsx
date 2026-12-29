@@ -62,7 +62,7 @@ function Mistakes({ params, update, deck }: PanelProps & { deck: Deck }) {
   const [answered, setAnswered] = useState(0);
   const query: DeckQuery = { deck, threshold };
   const overview = useRemote(`${deck} ${threshold} ${revision} ${finished} ${answered}`, (signal) => training.overview(query, signal));
-  // With no threshold the server counts every mistake it has stored.
+  // With no threshold the backend counts every mistake it has stored.
   const all = useRemote(done || view === "overview" ? `${deck} ${revision} ${finished} ${answered}` : null, (signal) => training.overview({ deck, threshold: 0 }, signal));
   useEffect(() => void watchSearch().catch(fail), []);
 

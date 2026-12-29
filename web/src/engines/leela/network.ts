@@ -1,4 +1,4 @@
-import { gpuName } from "../gpu";
+import { findAdapter, gpuName } from "../gpu";
 import { moveCodes, POLICY_SIZE, reaches } from "./policy";
 import type { Evaluated, Evaluator, Input } from "./types";
 import { type Activation, type Dense, download, type Net, type Norm, parseNet } from "./weights";
@@ -54,8 +54,7 @@ export class Network implements Evaluator {
 
   /** `half` may forbid 16 bit numbers, which are used wherever the device has them. */
   static async load(url: string, onProgress: (share: number) => void, half = true): Promise<Network> {
-    const adapter = await navigator.gpu?.requestAdapter({ powerPreference: "high-performance" });
-    if (!adapter) throw new Error("This browser cannot calculate on the graphics processor");
+    const adapter = await findAdapter();
     const net = parseNet(await download(url, onProgress));
     const short = half && adapter.features.has("shader-f16");
     const gpu = await adapter.requestDevice({ requiredFeatures: short ? ["shader-f16"] : [] });

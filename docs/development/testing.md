@@ -13,11 +13,13 @@ and downloads much more, and a busy machine can take several times as long.
 
 | Check                     | Where         | Command                                                 | Takes about     |
 | ------------------------- | ------------- | ------------------------------------------------------- | --------------- |
-| Rust tests                | `server/`     | `cargo test --workspace`                                | 10 to 20 s      |
-| Clippy                    | `server/`     | `cargo clippy --workspace --all-targets -- -D warnings` | half a minute   |
-| Formatting                | `server/`     | `cargo fmt --all`                                       | seconds         |
+| Rust tests                | `wasm/`       | `cargo test --workspace`                                | 10 to 20 s      |
+| Clippy                    | `wasm/`       | `cargo clippy --workspace --all-targets -- -D warnings` | half a minute   |
+| Formatting                | `wasm/`       | `cargo fmt --all`                                       | seconds         |
+| Build of the WebAssembly  | project       | `wasm/build.sh`                                         | a few minutes   |
 | Type check                | `web/`        | `pnpm typecheck`                                        | 10 s            |
 | Unit tests                | `web/`        | `pnpm test`                                             | 10 s            |
+| Scripts                   | project       | `node --test scripts/*.test.mjs`                        | seconds         |
 | All build checks          | project       | `nix flake check`                                       | 2 minutes       |
 | Browser tests             | project       | `nix run .#e2e`                                         | 30 s, built     |
 | Advisories and licences   | project       | `nix run .#audit`                                       | seconds, online |
@@ -30,31 +32,34 @@ worker to respond". Run it again when the machine is quieter.
 
 | Changed                                   | Run                                                                                 |
 | ----------------------------------------- | ----------------------------------------------------------------------------------- |
-| `server/`                                 | fmt, clippy, `cargo test --workspace`                                               |
+| `wasm/`                                   | fmt, clippy, `cargo test --workspace`, then `wasm/build.sh`                         |
 | `web/`                                    | `pnpm typecheck`, `pnpm test`                                                       |
 | Anything visible                          | also `nix run .#e2e`                                                                |
-| `server/core/src/store.rs`, a table       | Rust tests including the [upgrade](recipes.md#change-the-database-schema)           |
+| `wasm/core/src/store.rs`, a table         | Rust tests including the [upgrade](recipes.md#change-the-database-schema)           |
 | Lockfiles, `Cargo.toml`, `package.json`   | `nix run .#audit`, [`pnpmDeps.hash`](recipes.md#update-hashes)                      |
-| Scripts, `nix/`, `data/`                  | `nix flake check`                                                                   |
+| Scripts, `nix/`, `data/`                  | `node --test scripts/*.test.mjs`, `nix flake check`                                 |
+| `supabase/`, `web/src/cloud/`, `wasm/src/sync/` | [the tests of the synchronisation](cloud.md#tests)                            |
 | What the documentation shows              | [the pictures](#pictures-of-the-documentation)                                      |
 | Before every commit                       | `nix flake check` at the end                                                        |
 
 ## Rust tests
 
-The tests sit in `mod tests` at the end of the module they test.
-[`server/tests/program.rs`](../../server/tests/program.rs) starts the real program as a child process. Run one by name:
+The same code runs natively here, not as WebAssembly: that is faster, and the engine is a real Stockfish. What only exists
+in the browser ([`browser.rs`](../../wasm/src/browser.rs), the worker) is covered by the browser tests. The tests sit in
+`mod tests` at the end of the module they test, those of the synchronisation in
+[`sync/tests.rs`](../../wasm/src/sync/tests.rs). Run one by name:
 
 ```sh
-cargo test -p lucena-core transpositions     # crates: lucena, lucena-core, maia3-uci
+cargo test -p lucena-core transpositions     # crates: lucena, lucena-core
 ```
 
-Some tests need something from outside and **pass without doing anything** if it is missing:
+After a change to code with `cfg(target_arch = "wasm32")` also check it for the browser, as `nix flake check` does:
+`cargo clippy -p lucena --lib --target wasm32-unknown-unknown -- -D warnings`.
 
-- `LUCENA_TEST_STOCKFISH`, the path of Stockfish. `nix develop` sets it.
-- `LUCENA_TEST_MAIA3`, the folder with the Maia 3 networks, compares results with the published code. Only the Nix
-  build of `maia3` sets it.
+Some tests need Stockfish and **pass without doing anything** if `LUCENA_TEST_STOCKFISH`, its path, is not set.
+`nix develop` sets it.
 
-A test in [`server/core/src/chess.rs`](../../server/core/src/chess.rs):
+A test in [`wasm/core/src/chess.rs`](../../wasm/core/src/chess.rs):
 
 ```rust
 #[test]
@@ -72,8 +77,8 @@ fn transpositions_share_a_key() {
 }
 ```
 
-Useful helpers: `temp_dir` for a database of your own (in `server/core` behind the `test-util` feature) and `client()`
-in the tests of [`api.rs`](../../server/src/api.rs), which sends requests through the real router.
+Useful helpers: `temp_dir` for a database of your own (in `wasm/core` behind the `test-util` feature) and `client()`
+in the tests of [`api.rs`](../../wasm/src/api.rs), which sends requests through the real router.
 
 ## Unit tests of the web app
 
@@ -102,7 +107,7 @@ it("removes a hint without touching the others", () => {
 ```
 
 Stores are global and keep their content between the tests of one file. For a component, see
-[`panels/engine.test.tsx`](../../web/src/panels/engine.test.tsx), which replaces `WebSocket` and `fetch`.
+[`panels/engine.test.tsx`](../../web/src/panels/engine.test.tsx), which replaces the engine and the storage.
 
 [`lib/i18n.test.ts`](../../web/src/lib/i18n.test.ts) checks that all languages are complete.
 
@@ -117,20 +122,23 @@ It builds these checks of [`flake.nix`](../../flake.nix), for the system you are
 
 | Check             | What it does                                                                                    |
 | ----------------- | ----------------------------------------------------------------------------------------------- |
-| `server`          | Builds the server and runs `cargo test --workspace` with Stockfish                              |
-| `maia3`           | Builds `maia3-uci` and tests it against the real networks                                       |
+| `wasm`            | Builds the WebAssembly of the page                                                              |
+| `tests`           | `cargo test --workspace` with Stockfish                                                         |
 | `web`             | Type check, production build and unit tests                                                     |
-| `lint`            | `cargo fmt --check` and clippy with warnings as errors                                          |
-| `scripts`         | shellcheck for the shell scripts, a syntax check of `data.mjs`                                  |
-| `versions`        | Server, core, maia3 and web have the same version                                               |
+| `lint`            | `cargo fmt --check` and clippy with warnings as errors, natively and for the browser            |
+| `scripts`         | shellcheck, a syntax check of the `.mjs` files and the tests of the file host                   |
+| `versions`        | `lucena`, `lucena-core` and `web` have the same version                                         |
 
 It does **not** run the browser tests or the audit.
 
 ## Browser tests
 
 [`web/e2e/`](../../web/e2e) drives the real program with Playwright and Chromium, outside the build sandbox. Every test
-starts its own program on a free port with an empty data folder ([`app.ts`](../../web/e2e/app.ts)), so your games are
-not touched. The program is `.#slim`, without reference databases. A test fails on any error in the browser console. An answer 404 that a test expects is named with the option `missing`.
+starts the file host on a free port ([`app.ts`](../../web/e2e/app.ts)) with a fresh browser profile, so your games are not
+touched. The program is `.#slim`, without reference databases. A test fails on any error in the browser console.
+
+Lc0 and Maia run on a graphics processor that Chromium imitates (`swiftshader`), which is slow. For their real speed and for
+other graphics processors look at them in a browser of your own.
 
 ```sh
 nix run .#e2e
@@ -142,20 +150,21 @@ Arguments after `--` go to `playwright test`. The tests run in a temporary folde
 without `--output` the traces are gone.
 
 `LUCENA_BIN` names another program to test; its environment variables are passed on. `nix run .#e2e` still builds
-`.#slim` first, even then. For a quick round while you write a test, build with cargo and Vite and call Playwright
-yourself. In the `nix develop` shell, from the project folder:
+`.#slim` first, even then. For a quick round while you write a test, build the page yourself and let the slim program
+serve it. In the `nix develop` shell, from the project folder:
 
 ```sh
-(cd web && pnpm install --frozen-lockfile && pnpm build) && (cd server && cargo build)
-cd web
-LUCENA_BIN=$PWD/../server/target/debug/lucena LUCENA_WEB_DIR=$PWD/dist LUCENA_REFERENCES= pnpm e2e
-LUCENA_BIN=$PWD/../server/target/debug/lucena LUCENA_WEB_DIR=$PWD/dist LUCENA_REFERENCES= pnpm e2e --grep "own page"
+slim=$(nix build --no-link --print-out-paths .#slim)/bin/lucena-studio-slim      # once
+wasm/build.sh --dev                                                              # after changes in wasm/
+cd web && pnpm install --frozen-lockfile && pnpm build
+env -u LUCENA_SITE_DATA LUCENA_BIN="$slim" LUCENA_WEB_DIR="$PWD/dist" pnpm e2e
+env -u LUCENA_SITE_DATA LUCENA_BIN="$slim" LUCENA_WEB_DIR="$PWD/dist" pnpm e2e --grep "own page"
 ```
 
-The full shell provides engines and opening names, the empty `LUCENA_REFERENCES` leaves out the databases, as `.#slim`
-does. Traces of failures stay in `web/test-results/`.
+`LUCENA_SITE_DATA` has to go, because the shell sets it to the data with the reference databases, and every test would
+download them. Traces of failures stay in `web/test-results/`.
 
-In a test, `app` is a page on a fresh program, with the tour of the first start already closed; `url` is its address.
+In a test, `app` is a page on a fresh program, with the tour of the first start already closed; `url` is its address. `api` asks the storage of a page directly.
 Find things by role and name, as a user does. From
 [`workspace.spec.ts`](../../web/e2e/workspace.spec.ts):
 
@@ -172,9 +181,14 @@ test("moves a window into its own browser window and back", async ({ app, contex
 });
 ```
 
-`test`, `expect` and `openLayout` come from `./app`. Use invented names or well-known players, never real private data.
+`test`, `expect`, `api` and `openLayout` come from `./app`. Use invented names or well-known players, never real private data.
 
 `@playwright/test` must match `playwright-driver` of the pinned nixpkgs.
+
+### Other browsers
+
+The tests run in Chromium only. Storage, several tabs and backup have also been tried in the Firefox and WebKit of
+Playwright, Lc0 and Maia have not. After a change to `web/src/backend/` try these three by hand in Firefox and Safari too.
 
 ## Pictures of the documentation
 
@@ -196,5 +210,5 @@ changes. Look at the pictures before you commit them.
 nix run .#audit
 ```
 
-`cargo deny check` (advisories, licences, sources, see [`deny.toml`](../../server/deny.toml)) and `pnpm audit`. It needs
+`cargo deny check` (advisories, licences, sources, see [`deny.toml`](../../wasm/deny.toml)) and `pnpm audit`. It needs
 the network. A new finding can appear without any change to the project.

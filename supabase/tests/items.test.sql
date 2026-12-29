@@ -1,0 +1,75 @@
+-- Everybody reads and writes only their own rows. How to run it is in docs/development/cloud.md.
+begin;
+create extension if not exists pgtap with schema extensions;
+set search_path = public, extensions;
+select plan(29);
+
+insert into auth.users (id, email) values
+  ('11111111-1111-1111-1111-111111111111', 'anna@example.org'),
+  ('22222222-2222-2222-2222-222222222222', 'berta@example.org');
+
+create schema trial;
+create function trial.become(who text) returns void language sql as $$
+  select set_config('role', case when who is null then 'anon' else 'authenticated' end, true),
+    set_config('request.jwt.claims', case when who is null then '{"role":"anon"}'
+      else json_build_object('sub', who, 'role', 'authenticated')::text end, true);
+$$;
+create function trial.item(id text, kind text, data jsonb) returns jsonb language sql as $$
+  select jsonb_build_object('id', id, 'kind', kind, 'data', data, 'deleted', data is null, 'changed', 5);
+$$;
+grant usage on schema trial to anon, authenticated;
+
+-- Anna
+select trial.become('11111111-1111-1111-1111-111111111111');
+select is(pull(0), '{"version": 0, "next": 0, "items": []}', 'a new account is empty');
+select is(push(0, jsonb_build_array(
+  trial.item('aaaaaaaa-0000-0000-0000-000000000001', 'folder', '{"name":"One"}'),
+  trial.item('aaaaaaaa-0000-0000-0000-000000000002', 'game', '{"pgn":"*"}'))), 2::bigint, 'versions go up by one per item');
+select is(push(0, jsonb_build_array(trial.item('aaaaaaaa-0000-0000-0000-000000000003', 'game', '{}'))), null, 'who does not know everything cannot write');
+select is((select count(*) from item), 2::bigint, 'and nothing was stored');
+select is(push(2, jsonb_build_array(trial.item('aaaaaaaa-0000-0000-0000-000000000001', 'folder', '{"name":"Two"}'))), 3::bigint, 'a change gets a new version');
+select is(jsonb_path_query_array(pull(0), '$.items[*].data.name'), '["Two"]', 'the new content');
+select is(jsonb_path_query_array(pull(1), '$.items[*].version'), '[2, 3]', 'only what is new, in order');
+select is(pull(3) -> 'items', '[]', 'nothing is new');
+select is(push(3, jsonb_build_array(trial.item('aaaaaaaa-0000-0000-0000-000000000002', 'game', null))), 4::bigint, 'a deletion');
+select is((select data from item where id = 'aaaaaaaa-0000-0000-0000-000000000002'), null, 'leaves no data');
+select throws_ok($$select push(4, '[{"id":"aaaaaaaa-0000-0000-0000-000000000009","kind":"game","deleted":false,"changed":1}]')$$, '23514', null, 'content must not be missing');
+select is((pull(0) ->> 'version')::bigint, 4::bigint, 'a refused batch changes no version');
+select throws_ok($$delete from item$$, '42501', null, 'rows are marked, never deleted');
+select throws_ok($$insert into item (user_id, id, kind, data, version) values ('22222222-2222-2222-2222-222222222222', gen_random_uuid(), 'game', '{}', 9)$$, '42501', null, 'no rows for others');
+select throws_ok($$update item set user_id = '22222222-2222-2222-2222-222222222222'$$, '42501', null, 'no rows given away');
+select throws_ok($$insert into account (user_id, version) values ('22222222-2222-2222-2222-222222222222', 9)$$, '42501', null, 'no counter for others');
+
+-- Berta
+select trial.become('22222222-2222-2222-2222-222222222222');
+select is((select count(*) from item) + (select count(*) from account), 0::bigint, 'sees nothing of Anna');
+select is(pull(0) -> 'items', '[]', 'gets nothing of Anna');
+update item set data = '{"stolen":true}' where user_id = '11111111-1111-1111-1111-111111111111';
+update account set version = 99;
+select is(push(0, jsonb_build_array(trial.item('aaaaaaaa-0000-0000-0000-000000000001', 'folder', '{"name":"Berta"}'))), 1::bigint, 'the same id is a row of her own');
+select is((select count(*) from item), 1::bigint, 'and only that');
+
+-- Nobody
+select trial.become(null);
+select throws_ok('select * from item', '42501', null, 'without login no rows');
+select throws_ok('select * from account', '42501', null, 'without login no counters');
+select throws_ok('select pull(0)', '42501', null, 'without login no pull');
+select throws_ok($$select push(0, '[]')$$, '42501', null, 'without login no push');
+select throws_ok('select delete_account()', '42501', null, 'without login no deletion');
+
+-- Many items and large ones
+select trial.become('22222222-2222-2222-2222-222222222222');
+select push(1, (select jsonb_agg(trial.item(gen_random_uuid()::text, 'game', '{}')) from generate_series(1, 700)));
+select push(701, jsonb_build_array(trial.item(gen_random_uuid()::text, 'folder', '{"name":"Late"}')));
+select is(jsonb_array_length(pull(1) -> 'items'), 501, 'a page and the folders that are newer');
+select is((pull(1) ->> 'next')::bigint, 501::bigint, 'which do not move the page on');
+
+-- Deleting an account
+select delete_account();
+reset role;
+select is((select count(*) from item where user_id = '22222222-2222-2222-2222-222222222222')
+  + (select count(*) from auth.users where id = '22222222-2222-2222-2222-222222222222'), 0::bigint, 'everything of Berta is gone');
+select is((select data ->> 'name' from item where user_id = '11111111-1111-1111-1111-111111111111' and kind = 'folder'), 'Two', 'nothing of Anna');
+
+select * from finish();
+rollback;

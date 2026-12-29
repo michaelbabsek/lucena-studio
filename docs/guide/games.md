@@ -48,7 +48,8 @@ Databases of ChessBase or Scid must be exported as PGN first. Chess variants suc
 Under **Add to**, pick a folder or **New folder…**. **Skip duplicates** is on by default. A duplicate is a game with the
 same players, date, result and moves as one that is already stored. Comments do not count.
 
-The import goes on if you close the dialog, but not if you close the page. At the end you see how many
+The import goes on if you close the dialog, but not if you close the page. With several
+tabs of Lucena Studio open, leave all of them open until it is done. At the end you see how many
 games were imported, skipped as duplicates or faulty. **Save error list** writes the faulty ones to a CSV file with the
 reason. **View games** shows the folder.
 
@@ -136,4 +137,5 @@ or paste a game, choose **Game → Paste position or game…**: paste a FEN or P
 ## Export everything
 
 **File → Export all my games** writes all your games to `my-games.pgn`. The Classics are not included. For a full
-backup, including folders, layouts and training, copy the [data folder](faq.md#where-is-my-data) instead.
+backup, including folders, repertoires, layouts and training, choose
+[**File → Save a backup of everything**](faq.md#how-do-i-back-up-or-move-to-another-computer) instead.

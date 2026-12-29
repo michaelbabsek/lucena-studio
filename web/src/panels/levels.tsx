@@ -24,10 +24,10 @@ import type { PanelProps } from "./types";
 const SETTING = "level";
 /** Which network answers. */
 const NETWORK = "levels-network";
-/** Distance of the levels, as in server/src/level.rs. */
+/** Distance of the levels, as in wasm/src/level.rs. */
 const STEP = 200;
 
-/** The best move of a Stockfish window on this board, which usually searches deeper than the server's check. */
+/** The best move of a Stockfish window on this board, which usually searches deeper than the backend's check. */
 function useBestHint(board: number, fen: string): string | undefined {
   return state.use((s) => Object.values(s.hints[board] ?? {}).find((h) => h.family === "stockfish" && h.fen === fen)?.uci);
 }

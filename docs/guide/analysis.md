@@ -43,8 +43,8 @@ change to another one and back at any time. The window keeps its depth, its thre
 
 The engines run in your browser. Stockfish is downloaded once (about 100 MB) and then uses your processor. Lc0 judges
 positions with a neural network on your graphics processor, whose name stands at the bottom of the window. Its depth
-rises slowly, but low depths already mean a lot. This needs a browser with WebGPU; without it the engine of the server
-calculates, and no graphics processor is named.
+rises slowly, but low depths already mean a lot. Lc0 and Maia need a browser with WebGPU, for example a current
+Chrome or Edge; without it they do not run, and the window says so. Stockfish always works.
 
 The bar beside the board shows the evaluation of the current position, when an engine has looked at it. The number in it
 is in pawns, at the end of the side that is better; #3 means mate in three. Results of the Game Review and a game that is
@@ -59,7 +59,7 @@ times. For Lichess games you fetched with an older version, choose **Fetch every
 
 ## Maia: what people play
 
-Maia does not calculate. It has learned from millions of games which moves players of a given rating choose, and it
+Maia does not search for the best move. It has learned from millions of games which moves players of a given rating choose, and it
 says how likely each move is. It does not say whether a move is good.
 
 Set the playing strength with the slider, from 600 to 2600. It means a blitz rating on Lichess. Maia 3 comes with three

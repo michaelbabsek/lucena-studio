@@ -1,4 +1,4 @@
-// The conversation with Stockfish, apart from how it runs. Like `session` in server/src/engine.rs.
+// The conversation with Stockfish, apart from how it runs.
 import { Chess } from "chessops/chess";
 import { INITIAL_FEN, makeFen, parseFen } from "chessops/fen";
 import { parseUci } from "chessops/util";
@@ -115,7 +115,6 @@ export class Conversation {
   /** What Stockfish printed. */
   hear(text: string) {
     if (this.failed) return;
-    if (text.startsWith("Aborted(")) return this.fail(text);
     if (text === "readyok") {
       this.ready = true;
       return this.begin();

@@ -1,5 +1,6 @@
 // The numbers behind the opening atlas: loading, layout and the meaning of colours. No React in here.
 import { ApiError } from "@/lib/api";
+import { backend } from "@/lib/backend";
 import { type MoveNode, emptyTree, nodesAlong, play } from "@/lib/game";
 
 type Results = [white: number, draws: number, black: number];
@@ -45,7 +46,7 @@ export interface AtlasQuery {
 export async function loadAtlas(query: AtlasQuery, signal: AbortSignal): Promise<Atlas> {
   const params = new URLSearchParams();
   for (const [name, value] of Object.entries(query)) if (value !== undefined) params.set(name, String(value));
-  const response = await fetch(`/api/atlas?${params}`, { signal });
+  const response = await backend(`/atlas?${params}`, { signal });
   const body = (await response.json()) as Atlas | { error: string };
   if ("error" in body) throw new ApiError(body.error);
   return body;

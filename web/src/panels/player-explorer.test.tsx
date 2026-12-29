@@ -49,13 +49,13 @@ beforeEach(() => {
   vi.stubGlobal("fetch", vi.fn(async (input: string) => {
     const url = new URL(input, "http://localhost");
     const json = (value: unknown) => new Response(JSON.stringify(value), { headers: { "content-type": "application/json" } });
-    if (url.pathname === "/api/people/explorer") {
+    if (url.pathname === "/people/explorer") {
       const [side, fen] = [url.searchParams.get("side") as Side, url.searchParams.get("fen") ?? ""];
       asked.push(`${side} ${fen}`);
       return json(known(side, fen) ?? { total: tally(0, 0, 0), moves: [], games: [] });
     }
     if (/\/7\/pgn$|pgn/.test(url.pathname)) return new Response('[White "Lind, Eva"]\n[Black "Berg, Anna"]\n[Result "0-1"]\n\n1. Nf3 Nc6 2. e4 e5 3. Bc4 Bc5 0-1');
-    return json(url.pathname === "/api/books" ? [] : null);
+    return json(url.pathname === "/books" ? [] : null);
   }));
   layout(player(), { kind: "board", board: 1 });
 });

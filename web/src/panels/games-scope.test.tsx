@@ -56,7 +56,7 @@ it("shows a player with a filter of its own, whatever is selected elsewhere", ()
   const save = vi.spyOn(store, "savePlayerFilter").mockImplementation(() => undefined);
   const scope = scopeOf({ who: encode(jane), filter: JSON.stringify({ result: "win", player: "x", collection: 4 }) });
   expect(scope.current).toMatchObject({ who: jane, of: { who: jane }, view: "player", place: "Doe, Jane", filter: { result: "win" } });
-  // The server refuses `player` beside a person.
+  // The backend refuses `player` beside a person.
   expect(scope.current.query).toEqual({ who: jane, filter: { result: "win" }, sort: "date", descending: true });
   act(() => scope.current.setFilter({ result: "loss", minElo: 2000 }));
   expect(save).toHaveBeenCalledWith(jane, { result: "loss", minElo: 2000, eloOf: "opponent" });

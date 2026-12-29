@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { expect, test } from "./app";
+import { api, expect, test } from "./app";
 
 const game = (white: string, black: string, date: string, moves: string, result = "1-0", more = "") =>
   `[Event "Club league"]\n[Date "${date}"]\n[White "${white}"]\n[Black "${black}"]\n[Result "${result}"]\n${more}\n${moves} ${result}\n`;
@@ -28,12 +28,10 @@ const notation = (page: Page) => page.locator('button[data-move^="0"]').filter({
 const board = (page: Page) => page.locator("cg-board").filter({ visible: true }).first();
 
 /** Puts the games into the first folder. The search asks the program anew, so the page does not have to be loaded again. */
-async function store(page: Page, url: string) {
-  const headers = { origin: url };
-  const [folder] = (await (await page.request.get(`${url}/api/collections`)).json()) as { id: number }[];
-  const sent = await page.request.post(`${url}/api/import?collection=${folder?.id}`, { data: Buffer.from(GAMES), headers });
-  expect(sent.ok()).toBe(true);
-  await expect.poll(async () => ((await (await page.request.get(`${url}/api/people?q=Quandt`)).json()) as { games: number }[])[0]?.games).toBe(5);
+async function store(page: Page) {
+  const [folder] = (await api.get(page, "/collections")) as { id: number }[];
+  await api.post(page, `/import?collection=${folder?.id}`, GAMES);
+  await expect.poll(async () => ((await api.get(page, "/people?q=Quandt")) as { games: number }[])[0]?.games).toBe(5);
 }
 /** A name and Enter in one go, as somebody who knows what to type. */
 async function lookUp(page: Page, name: string) {
@@ -49,8 +47,8 @@ async function drag(page: Page, from: string, to: string) {
   for (const square of [from, to]) await page.mouse.click(box.x + ((square.charCodeAt(0) - 96.5) * box.width) / 8, box.y + ((8.5 - Number(square[1])) * box.height) / 8);
 }
 
-test("opens the games and the moves of a player with a name and Enter, and the next player beside them", async ({ app, url }) => {
-  await store(app, url);
+test("opens the games and the moves of a player with a name and Enter, and the next player beside them", async ({ app }) => {
+  await store(app);
   await lookUp(app, "quandt");
   await expect(app.getByRole("dialog")).toHaveCount(0);
   await expect(rows(app)).toHaveCount(5);
@@ -69,8 +67,8 @@ test("opens the games and the moves of a player with a name and Enter, and the n
   await expect(rows(app)).toHaveCount(5);
 });
 
-test("filters the games by result, text and headers, and the moves with them", async ({ app, url }) => {
-  await store(app, url);
+test("filters the games by result, text and headers, and the moves with them", async ({ app }) => {
+  await store(app);
   await lookUp(app, "quandt");
   const record = table(app).getByRole("group", { name: "Result" });
   await record.getByRole("button", { name: "Draw: 1" }).click();
@@ -96,8 +94,8 @@ test("filters the games by result, text and headers, and the moves with them", a
   await expect(rows(app).first()).toContainText("Rot, Eva");
 });
 
-test("follows the board with the moves of the player until the position is held", async ({ app, url }) => {
-  await store(app, url);
+test("follows the board with the moves of the player until the position is held", async ({ app }) => {
+  await store(app);
   await app.getByRole("button", { name: "Add window" }).click();
   await app.getByRole("menuitem", { name: "Board", exact: true }).click();
   await expect(tab(app, "Board")).toHaveCount(1);
@@ -125,7 +123,7 @@ test("follows the board with the moves of the player until the position is held"
 });
 
 test.describe("online", () => {
-  test("fetches an online account, keeps it apart from the user's games and removes it", async ({ app, url, context }) => {
+  test("fetches an online account, keeps it apart from the user's games and removes it", async ({ app, context }) => {
     const asked: string[] = [];
     const answer = [
       game("rook-fan", "pawn-pusher", "2026.12.01", "1. d4 d5 2. c4 e6 3. Nc3", "1-0", '[Site "https://lichess.org/abcdefgh"]\n'),
@@ -136,7 +134,7 @@ test.describe("online", () => {
       return route.fulfill({ body: answer, contentType: "application/x-chess-pgn", headers: { "access-control-allow-origin": "*" } });
     });
     const counts = async () =>
-      Object.fromEntries(((await (await app.request.get(`${url}/api/sources`)).json()) as { id: string; games: number }[]).map((s) => [s.id, s.games]));
+      Object.fromEntries(((await api.get(app, "/sources")) as { id: string; games: number }[]).map((s) => [s.id, s.games]));
     const before = await counts();
     await expect(board(app)).toBeVisible();
     await app.keyboard.press("p");
@@ -182,8 +180,8 @@ const tooWide = (where: Locator) =>
       .map((e) => `${e.tagName} ${e.className}: ${e.scrollWidth} in ${e.clientWidth}`),
   );
 
-test("fits into narrow windows in both languages", async ({ app, url }) => {
-  await store(app, url);
+test("fits into narrow windows in both languages", async ({ app }) => {
+  await store(app);
   await lookUp(app, "quandt");
   for (const language of ["en", "de"] as const) {
     if (language === "de") {

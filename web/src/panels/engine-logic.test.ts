@@ -1,5 +1,7 @@
 import { expect, it } from "vitest";
 import { START_FEN, emptyTree, play } from "@/lib/game";
+import { NO_GPU } from "@/engines/gpu";
+import { NO_THREADS } from "@/engines/session";
 import { countMoves, curve, errorKind, fenAfter, lastMove, outcomeOf, placePreview, threatFen } from "./engine-logic";
 
 it("knows finished games", () => {
@@ -49,5 +51,5 @@ it("draws the curve with zero always visible", () => {
 });
 
 it("sorts errors", () => {
-  expect(["too many engines are running", "engine stopped unexpectedly", "engine failed: no file", "illegal move x"].map(errorKind)).toEqual(["busy", "crashed", "start", "other"]);
+  expect(["too many engines are running", "engine stopped unexpectedly", "engine failed: no file", "illegal move x", NO_GPU, NO_THREADS].map(errorKind)).toEqual(["busy", "crashed", "start", "other", "graphics", "threads"]);
 });

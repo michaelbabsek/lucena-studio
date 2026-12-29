@@ -14,7 +14,7 @@ games with a public database to see where you differ. To see which moves people 
 [Moves by level](analysis.md#moves-by-level).
 
 To see what one player chooses,
-[look the player up](players-and-tournaments.md#step-through-the-games-move-by-move).
+[look the player up](players-and-tournaments.md#the-moves-of-a-player).
 
 To jump straight to an opening, search its name with ⌘K (Ctrl+K).
 

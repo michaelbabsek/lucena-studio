@@ -8,11 +8,12 @@ description: Keep README, guide, developer documentation and pictures of Lucena 
 | Change | Page |
 | ------ | ---- |
 | a window, a menu, a behaviour | the page in `docs/guide/`, and the feature list of `README.md` if it is new |
-| an option, an environment variable, the engine list | `docs/configuration.md` |
+| an option, an environment variable, where data lives | `docs/configuration.md` |
 | installation, requirements, sizes | `README.md` and `docs/install.md` |
-| routes, modules, background work | `docs/development/server.md` |
+| routes, modules, background work of `wasm/` | `docs/development/backend.md` |
 | tables, downloads | `docs/development/data.md` |
-| state, docking, translations, colours | `docs/development/web.md` |
+| state, docking, engines, translations, colours | `docs/development/web.md` |
+| account, synchronisation | `docs/guide/account.md`, `docs/development/cloud.md` |
 | a rule everybody has to follow | `AGENTS.md` (short) |
 | anything users notice | `CHANGELOG.md`, "Unreleased" |
 

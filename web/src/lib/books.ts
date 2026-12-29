@@ -1,6 +1,7 @@
 // The user's repertoires. One of them is selected, for the repertoire window and for the training alike.
 import { useEffect } from "react";
 import { ApiError } from "./api";
+import { backend } from "./backend";
 import { LINES, type Side, beyond, containsTree, follow, lineTo, readBook, showsLines, withOwn } from "./book";
 import { type Tree, header, toPgn } from "./game";
 import { type Board, state } from "./state";
@@ -27,7 +28,7 @@ interface Books {
 export const books = createStore<Books>({ selected: null, error: null });
 
 async function request(path: string, method = "GET", value?: unknown): Promise<Response> {
-  const response = await fetch(`/api${path}`, value === undefined ? { method } : { method, headers: { "content-type": "application/json" }, body: JSON.stringify(value) });
+  const response = await backend(path, value === undefined ? { method } : { method, headers: { "content-type": "application/json" }, body: JSON.stringify(value) });
   if (response.ok) return response;
   const body: unknown = await response.json().catch(() => null);
   throw new ApiError(body && typeof body === "object" && "error" in body ? String(body.error) : response.statusText);

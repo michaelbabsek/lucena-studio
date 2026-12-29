@@ -1,5 +1,6 @@
 import { state } from "@/lib/state";
 import AccountDialog from "./account";
+import CloudDialog from "./account-cloud";
 import BookDialog from "./book";
 import DatabaseDialog from "./database";
 import DeleteDatabaseDialog from "./deleteDatabase";
@@ -9,6 +10,7 @@ import ImportDialog from "./import";
 import JobDialog from "./job";
 import PlayDialog from "./play";
 import RenameDialog from "./rename";
+import RestoreDialog from "./restore";
 import SaveDialog from "./save";
 import SetupDialog from "./setup";
 
@@ -22,8 +24,12 @@ export function DialogHost() {
       return <ImportDialog files={dialog.files} />;
     case "account":
       return <AccountDialog />;
+    case "cloud":
+      return <CloudDialog />;
     case "database":
       return <DatabaseDialog />;
+    case "restore":
+      return <RestoreDialog />;
     case "book":
       return <BookDialog />;
     case "setup":

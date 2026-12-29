@@ -27,5 +27,5 @@ attribution lines.
 
 ## Never commit
 
-Real games of private people, databases, account names, keys, or pictures of your own workspace. Tests and pictures use
+Real games of private people, databases and backups, account names, keys, the file `.env`, or pictures of your own workspace. Tests and pictures use
 invented names or well-known players.

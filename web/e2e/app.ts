@@ -1,15 +1,11 @@
 import { type ChildProcess, spawn } from "node:child_process";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { type Page, test as base, expect } from "@playwright/test";
 
-/** Starts the program on a free port with its own empty data folder. */
+/** Starts the local host of the page on a free port. What a test stores is in its own browser profile. */
 async function start(): Promise<{ url: string; stop: () => Promise<void> }> {
   const bin = process.env.LUCENA_BIN;
   if (!bin) throw new Error("LUCENA_BIN is not set; use `nix run .#e2e`");
-  const data = await mkdtemp(join(tmpdir(), "lucena-e2e-"));
-  const child: ChildProcess = spawn(bin, ["--port", "0", "--data", data], { stdio: ["ignore", "pipe", "inherit"] });
+  const child: ChildProcess = spawn(bin, ["--port", "0"], { stdio: ["ignore", "pipe", "inherit"] });
   const url = await new Promise<string>((resolve, reject) => {
     let out = "";
     child.stdout?.on("data", (chunk: Buffer) => {
@@ -25,9 +21,48 @@ async function start(): Promise<{ url: string; stop: () => Promise<void> }> {
       const gone = new Promise((resolve) => child.once("exit", resolve));
       child.kill("SIGINT");
       await gone;
-      await rm(data, { recursive: true, force: true });
     },
   };
+}
+
+interface Reply {
+  status: number;
+  text: string;
+}
+const ask = (page: Page, method: string, path: string, body?: string): Promise<Reply> =>
+  page.evaluate(
+    async ([method, path, body]) => {
+      const response = await window.lucena.backend(path as string, { method, body });
+      return { status: response.status, text: await response.text() };
+    },
+    [method, path, body] as const,
+  );
+const sent = async (page: Page, method: string, path: string, data: unknown): Promise<string> => {
+  const { status, text } = await ask(page, method, path, typeof data === "string" ? data : JSON.stringify(data));
+  if (status >= 400) throw new Error(`${method} ${path}: ${status} ${text}`);
+  return text;
+};
+/** Asks the storage of a page directly. */
+export const api = {
+  get: async (page: Page, path: string): Promise<any> => JSON.parse((await ask(page, "GET", path)).text),
+  text: async (page: Page, path: string) => (await ask(page, "GET", path)).text,
+  /** `data` is JSON, or text as it is. */
+  put: (page: Page, path: string, data: unknown) => sent(page, "PUT", path, data),
+  post: async (page: Page, path: string, data: unknown) => JSON.parse(await sent(page, "POST", path, data)),
+};
+
+/** Opens the page as somebody who knows the tour, which would cover the windows. */
+export async function begin(page: Page, url: string): Promise<void> {
+  await page.goto(url);
+  await api.put(page, "/settings/tour", '"seen"');
+  await page.reload();
+}
+
+/** Starts the page again with another workspace. It has to be at rest, or it would save its own over it. */
+export async function relaunch(page: Page, workspace: unknown): Promise<void> {
+  await page.waitForTimeout(1000);
+  await api.put(page, "/settings/workspace", workspace);
+  await page.reload();
 }
 
 /** `app` is a page on a fresh program; browser errors fail the test. */
@@ -43,9 +78,7 @@ export const test = base.extend<{ app: Page; url: string }>({
     page.on("console", (m) => {
       if (m.type() === "error") errors.push(m.text());
     });
-    // The tour of the first start would cover the windows.
-    await page.request.put(`${url}/api/settings/tour`, { data: '"seen"', headers: { "content-type": "application/json", origin: url } });
-    await page.goto(url);
+    await begin(page, url);
     await use(page);
     expect(errors).toEqual([]);
   },

@@ -10,8 +10,8 @@ Follow `docs/releasing.md` step by step. The user starts this skill, but still c
 
 1. Choose the version by the table in `docs/releasing.md` and explain the choice in one sentence. Compare with the last
    tag: `git log --oneline "$(git describe --tags --abbrev=0)"..HEAD`.
-2. Set it in `server/Cargo.toml`, `server/core/Cargo.toml`, `server/maia3/Cargo.toml` and `web/package.json`, then run
-   `cargo check` in `server/` for the lockfile.
+2. Set it in `wasm/Cargo.toml`, `wasm/core/Cargo.toml` and `web/package.json`, then run
+   `cargo check` in `wasm/` for the lockfile.
 3. Turn "Unreleased" in `CHANGELOG.md` into the version with today's date, written for users.
 4. Run the skill `verify` completely, including `nix run .#e2e` and `nix run .#audit`.
 5. Show the user the diff, the notes and the exact commands for commit, tag, push and `gh release create`. Run them only

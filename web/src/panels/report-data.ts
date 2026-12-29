@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError } from "@/lib/api";
+import { type Connection, backend, connect } from "@/lib/backend";
 import { type Remote, useRemote } from "@/lib/data";
 import { type MoveNode, START_FEN, type Tree, emptyTree, mainlineEnd, nodesAlong, play } from "@/lib/game";
 import type { Evaluation } from "./report-score";
@@ -16,7 +17,7 @@ export interface Book {
 
 async function load<T>(path: string, signal: AbortSignal, body?: unknown): Promise<T> {
   const init = body === undefined ? {} : { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) };
-  const response = await fetch(`/api/report/${path}`, { ...init, signal });
+  const response = await backend(`/report/${path}`, { ...init, signal });
   const value: unknown = await response.json().catch(() => null);
   if (!response.ok) throw new ApiError(value && typeof value === "object" && "error" in value ? String(value.error) : response.statusText);
   return value as T;
@@ -41,7 +42,7 @@ export function useReport({ moves, game, key }: Mainline, start: string, time: n
   const [known, setKnown] = useState(EMPTY);
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const socket = useRef<WebSocket | null>(null);
+  const socket = useRef<Connection | null>(null);
   const fens = useMemo(() => [start, ...moves.map((m) => m.fen)], [start, moves]);
   const latest = useRef({ fens, game });
   latest.current = { fens, game };
@@ -75,8 +76,7 @@ export function useReport({ moves, game, key }: Mainline, start: string, time: n
     setError(null);
     setRunning(true);
     const work = latest.current;
-    const { protocol, host } = window.location;
-    const ws = new WebSocket(`${protocol === "https:" ? "wss" : "ws"}://${host}/api/report/session`);
+    const ws = connect("/report/session");
     socket.current = ws;
     ws.onopen = () => ws.send(JSON.stringify({ ...work.game, time, engine }));
     ws.onmessage = (message) => {

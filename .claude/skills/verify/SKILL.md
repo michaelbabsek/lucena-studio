@@ -10,10 +10,11 @@ New files must be staged (`git add`), otherwise Nix does not see them.
 
 | Changed | Run |
 | ------- | --- |
-| `server/` | in `server/`: `cargo fmt --all`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` |
+| `wasm/` | in `wasm/`: `cargo fmt --all`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`; then `wasm/build.sh` |
+| `scripts/` | `shellcheck -x scripts/*.sh wasm/*.sh`, `node --test scripts/*.test.mjs` |
 | `web/` | in `web/`: `pnpm typecheck`, `pnpm test` |
 | anything visible | the skill `run-app`, then `nix run .#e2e` |
-| `server/core/src/store.rs`, a table | the skill `change-schema` |
+| `wasm/core/src/store.rs`, a table | the skill `change-schema` |
 | `*.lock`, `pnpm-lock.yaml`, `Cargo.toml`, `package.json` | `nix run .#audit`, and `pnpmDeps.hash` as in `docs/development/recipes.md` |
 | a window, a text or a layout shown in the documentation | the skill `update-docs` |
 | **always, at the end** | `nix flake check` |

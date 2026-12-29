@@ -1,20 +1,40 @@
 # Data
 
 Where data lives, what the database looks like and where the downloads come from. The storage code is
-[`store.rs`](../../server/core/src/store.rs).
+[`store.rs`](../../wasm/core/src/store.rs).
 
-## Data folder
+## Files in the browser
 
-The default places are listed in [configuration.md](../configuration.md#where-your-data-lives); `--data` or
-`LUCENA_DATA_DIR` choose another one. The development shells and scripts use `.data/dev` in the project, so that a
-newer schema never locks the installed program out of your own games.
+The databases are SQLite files in the private file system of the page (OPFS). The browser keeps it separately for every
+address, that is host **and** port, and for every browser profile. So a development build on port 5173 never sees the games
+on port 7327.
 
-| Entry | Content |
-| ----- | ------- |
-| `lucena.sqlite` (with `-wal`, `-shm`) | Games, folders, settings and what the features compute |
-| `online.sqlite` (with `-wal`, `-shm`) | Fetched games of other players, one folder per account ([below](#accounts-of-other-players)) |
-| `running.lock` | Lock and address of the running program ([architecture.md](architecture.md#one-program-per-data-folder)) |
-| `tmp/` | Uploads while they are imported (`import-<pid>-<job>.pgn`), removed afterwards |
+The files are in the folder `lucena`, managed by the VFS `sahpool` of
+[sqlite-wasm-vfs](https://crates.io/crates/sqlite-wasm-vfs), which gives them names of its own:
+
+| Database | Content |
+| -------- | ------- |
+| `mine.sqlite` | Games, folders, settings and what the features compute |
+| `online.sqlite` | Fetched games of other players, one folder per account ([below](#accounts-of-other-players)) |
+| `<id>-<version>.sqlite` | A reference database. The version is the beginning of its SHA-256, so a new one is downloaded again and the old one is deleted |
+| `next-mine.sqlite`, `next-online.sqlite` | A restored backup, which takes its place at the next start |
+| `arriving.sqlite` | A copy that is not complete yet |
+
+Beside that the browser keeps Stockfish and the networks of Maia in its Cache API, and for a moment a workspace that could not
+be saved while the page was closing in `localStorage`.
+
+With the first change the page asks the browser to keep all this also when the disk gets full (`navigator.storage.persist`).
+Whether it does is up to the browser. Clearing the site data deletes everything.
+
+### Backup
+
+"Save a backup of everything" writes `mine.sqlite` as one file (`GET /backup`). `online.sqlite` is not in it, because it can
+be fetched again. "Restore a backup…" takes such a file; one whose name begins with `online` replaces `online.sqlite`. An
+older schema is upgraded, a newer one is refused. A database without any folder is refused as well: that is what the
+file of a running program looks like when everything is still in its `-wal` file.
+
+[`scripts/move-data.mjs`](../../scripts/move-data.mjs) makes such files from the data folder of the versions with a server
+program. It reads them through SQLite, so the changes in the `-wal` file are included.
 
 ## Accounts of other players
 
@@ -23,10 +43,10 @@ Games fetched for looking somebody up are in a database of their own, `online.sq
 
 - Each account has one folder, named "Lichess: name" or "Chess.com: name".
 - A game that is there already is skipped only within its folder: two accounts that played each other both keep it.
-- `GET /api/sources` lists the database once it has games. Import and folders take `source=online`.
+- `GET /sources` lists the database once it has games. Import and folders take `source=online`.
 - Which accounts were fetched, how far (`since`) and from when on (`from`) is in the setting `accounts` of
-  `lucena.sqlite`, marked with `source: "online"`; which names are one person is in the setting `people`.
-- Deleting the file loses nothing that cannot be fetched again. The next update makes the folder anew.
+  the user's database, marked with `source: "online"`; which names are one person is in the setting `people`.
+- Deleting it loses nothing that cannot be fetched again. The next update makes the folder anew.
 
 ## Schema
 
@@ -68,7 +88,7 @@ erDiagram
 | ------ | ------- |
 | `id`, `collection` | Key and folder; deleting a folder deletes its games |
 | `white`, `black`, `white_elo`, `black_elo` | Names with one space after commas; ratings or `NULL` |
-| `white_key`, `black_key` | Search and sort keys of the names, several variants separated by line breaks ([`names.rs`](../../server/core/src/names.rs)) |
+| `white_key`, `black_key` | Search and sort keys of the names, several variants separated by line breaks ([`names.rs`](../../wasm/core/src/names.rs)) |
 | `result` | `1-0`, `0-1`, `1/2-1/2` or `*` |
 | `date` | `YYYY`, `YYYY-MM`, `YYYY-MM-DD` or empty |
 | `event`, `site`, `round`, `eco`, `time_control` | As in the PGN; empty if unknown. Games against an engine have `site` = "Lucena Studio", older ones "Lucena Trainer" |
@@ -94,7 +114,7 @@ tables that refer to games.
 ### Positions and moves
 
 - A **move** is 16 bits: 6 bits from, 6 bits to, 3 bits promotion piece. Castling is the king's move (`e1g1`).
-  `moves` is these values in little-endian order ([`chess.rs`](../../server/core/src/chess.rs)).
+  `moves` is these values in little-endian order ([`chess.rs`](../../wasm/core/src/chess.rs)).
 - A **position key** (`hash`) is the Polyglot-compatible Zobrist hash, stored as a signed 64-bit integer.
   Transpositions therefore share a key.
 - `position(hash, game, mv)` has one row for each distinct position of each game, with the move played there, or `NULL`
@@ -110,9 +130,9 @@ There is no foreign key on `position`; the code deletes its rows together with t
 reference databases, for positions that occur in more than 200 games. Without totals, or with a filter, the explorer
 counts from `position` and `game`.
 
-`setting(key, value)` stores small JSON values. The server uses `seeded` and `player` (whose mistakes the training searches). The page
+`setting(key, value)` stores small JSON values. The Rust code uses `seeded` and `player` (whose mistakes the training searches). The page
 stores `player`, `workspace`, `play`, `play-setup`, `endgames`, `filters`, `accounts`, `people`, `level`, `levels-network` and `tour` through
-`/api/settings/{key}`.
+`/settings/{key}`. Which of them go to an account is in [cloud.md](cloud.md).
 
 ## Migrations
 
@@ -133,35 +153,41 @@ them needs its own upgrade code.
 
 | Table | Module | Content |
 | ----- | ------ | ------- |
-| `evaluation` | [`analysis.rs`](../../server/src/analysis.rs) | `hash`, `depth`, `cp`, `mate`, `best`: engine results by position, reused when deep enough |
-| `evaluation_timed` | [`analysis.rs`](../../server/src/analysis.rs) | `engine`, `hash`, `millis`, `depth`, `cp`, `mate`, `best`: results of the Game Review by time, reused for the same time or less |
-| `evaluation_by` | [`analysis.rs`](../../server/src/analysis.rs) | The same with `engine`, for engines other than Stockfish. Holds results from before the Game Review went by time |
-| `book` | [`book.rs`](../../server/src/book.rs) | `id`, `name`, `side`, `pgn` (one game with variations), `revision` |
-| `exercise` | [`training.rs`](../../server/src/training.rs) | One mistake: `game`, `ply`, `fen`, `hash`, `played`, `best`, `loss`, both scores as JSON, `phase`, `theme`, and the schedule (`box`, `due`, `reviews`, `first_day`, `last_day`, `hidden`); unique per `(hash, played)` |
-| `training_scan` | [`training.rs`](../../server/src/training.rs) | `(game, white)` sides that were already searched |
-| `training_review` | [`training.rs`](../../server/src/training.rs) | `exercise`, `day`, `grade`; indexed by `day` |
+| `evaluation` | [`analysis.rs`](../../wasm/src/analysis.rs) | `hash`, `depth`, `cp`, `mate`, `best`: engine results by position, reused when deep enough |
+| `evaluation_timed` | [`analysis.rs`](../../wasm/src/analysis.rs) | `engine`, `hash`, `millis`, `depth`, `cp`, `mate`, `best`: results of the Game Review by time, reused for the same time or less |
+| `evaluation_by` | [`analysis.rs`](../../wasm/src/analysis.rs) | The same with `engine`, for engines other than Stockfish. Holds results from before the Game Review went by time |
+| `book` | [`book.rs`](../../wasm/src/book.rs) | `id`, `name`, `side`, `pgn` (one game with variations), `revision` |
+| `exercise` | [`training.rs`](../../wasm/src/training.rs) | One mistake: `game`, `ply`, `fen`, `hash`, `played`, `best`, `loss`, both scores as JSON, `phase`, `theme`, and the schedule (`box`, `due`, `reviews`, `first_day`, `last_day`, `hidden`); unique per `(hash, played)` |
+| `training_scan` | [`training.rs`](../../wasm/src/training.rs) | `(game, white)` sides that were already searched |
+| `training_review` | [`training.rs`](../../wasm/src/training.rs) | `exercise`, `day`, `grade`; indexed by `day` |
+| `sync_row`, `sync_meta` | [`sync.rs`](../../wasm/src/sync.rs) | What the cloud knows of each row, and the account; made at the first login ([cloud.md](cloud.md#on-the-device)) |
 
 Scores are from White's point of view. Days are day numbers in local time.
 
 ## Connections
 
-[`Store`](../../server/core/src/store.rs) keeps up to eight idle connections and one writer lock. The user's database
-runs with WAL, `synchronous = NORMAL`, foreign keys and a busy timeout of 10 s. Reference databases are opened
-`immutable`, so that no journal files appear next to a file in the Nix store. The ids of the last eight filtered lists
-are kept, so paging does not sort again.
+[`Store`](../../wasm/core/src/store.rs) keeps up to eight idle connections and one writer lock. The user's database runs
+with `synchronous = NORMAL`, foreign keys and a busy timeout of 10 s. It asks for a write-ahead log, which only the
+native tests get; the files in the browser have none and use a rollback journal. Reference databases are opened
+`immutable`. The ids of the last eight filtered lists are kept, so paging does not sort again.
 
 ## Reference databases
 
 `lucena-index --name NAME --out FILE [--min-elo N] [--max-ply N]` reads PGN from standard input
-([source](../../server/core/src/bin/lucena-index.rs)).
+([source](../../wasm/core/src/bin/lucena-index.rs)).
 
 - Kept: both players rated at least `min-elo`, a result, the normal start position, at least ten half-moves.
 - Dropped: annotations and all extra tags except `GameURL`, `WhiteTitle` and `BlackTitle`.
 - Only the first `max-ply` positions of a game are indexed.
+- Pages have 64 KiB, because every page read is a call in the browser.
 - At the end it writes the `explorer` totals, then runs `ANALYZE` and `VACUUM`.
 
 There is one folder (id 1) with an empty creation date, which keeps the build reproducible. The file name without
 extension is the database `id` in the API.
+
+[`references.mjs`](../../scripts/references.mjs) then writes `references/index.json` with `id`, `name`, `games`, `size` and
+`version` of each database. From this list the page knows what to download. Up to its last byte a download goes to a file of
+its own, so the database never has to be in memory; one that breaks off starts from the beginning the next time.
 
 ## `data/sources.json`
 
@@ -189,42 +215,27 @@ retries. The store paths stay those of a plain `fetchurl`. `data.mjs` downloads 
 | --- | --- | --- |
 | Downloads | Nix store | `.data/downloads` |
 | Networks, openings | store paths `lucena-networks`, `lucena-openings` | `.data/resources/{networks,openings}` |
-| Reference databases | `lucena-reference-<id>/<id>.sqlite` | `.data/resources/references/<id>.sqlite` |
-| Engine list | store file from `engineList` | `.data/resources/engines.json` |
+| Reference databases | `lucena-reference-<id>/<id>.sqlite`, linked in `lucena-site-data` | `.data/resources/references/<id>.sqlite` |
+| Engine list | `lucena-engines/engines.json` | `.data/resources/engines.json` |
 | Fonts | [`nix/fonts.nix`](../../nix/fonts.nix), partly from nixpkgs | `web/public/fonts` |
 
-The scripts rebuild a database when its entry or a `.rs` file of `server/core/src` changes; Nix also when
+`.data/resources` and `lucena-site-data` are the folder `/data/` of the page (`LUCENA_SITE_DATA`).
+
+The scripts rebuild a database when its entry or a `.rs` file of `wasm/core/src` changes; Nix also when
 `Cargo.lock` changes.
 
 ## `data/engines.json`
 
-[`engines.json`](../../data/engines.json) is the template of the engine list. Each build replaces the placeholders
-with its own places:
-
-| Placeholder | Nix | Scripts |
-| ----------- | --- | ------- |
-| `{stockfish}`, `{lc0}`, `{maia3}` | store paths | programs found in `PATH`; `maia3-uci` from the Cargo build |
-| `{networks}` | store path | `{dir}/networks` |
-| `{stockfishName}`, `{lc0Name}` | package version | what the engine says on `uci` |
-
-On the Mac [`nix/lc0.nix`](../../nix/lc0.nix) builds Lc0 with its Metal backend, which nixpkgs leaves out.
-[`lc0-metal.patch`](../../nix/lc0-metal.patch) fills batches up to a few fixed sizes, because Metal compiles the network
-again for every new size, and falls back to the processor where there is no graphics processor. Without Nix the Lc0 in the
-`PATH` decides.
-
-`{dir}` is the folder of the list itself and is replaced when the server reads it, so a list can move with its
-engines. The scripts leave out engines whose program is missing and copy only the networks that are used;
-`--minimal` leaves out Lc0 and Maia 3.
-
-Fields of an entry (unknown ones are refused):
+[`engines.json`](../../data/engines.json) is the list of engines, served to the page as `/data/engines.json`. Both build
+ways put the networks it names into `networks/` beside it. `scripts/setup.sh --minimal` leaves out the engines with a
+network, so that only Stockfish is left. Stockfish itself comes from the npm package `stockfish` and is part of the page.
 
 | Field | Meaning |
 | ----- | ------- |
-| `id`, `name` | Identifier in the API, and the label |
-| `family` | `stockfish`, `lc0`, `maia`: colour in the interface; game-wide functions need `stockfish` |
+| `id`, `name` | Identifier in the program, and the label |
+| `family` | `stockfish`, `lc0`, `maia`: colour in the interface; training and pitfalls need `stockfish` |
 | `kind` | `search` (analysis) or `policy` (predicts human moves) |
-| `elo` | `[low, high]` for a network whose strength is set with the UCI option `Elo` |
-| `command`, `args`, `options` | Program, arguments, UCI options |
+| `elo` | `[low, high]` for a network whose strength can be set |
+| `network` | File of the network, from `networks` in `sources.json` |
 
-How users replace the list is in [configuration.md](../configuration.md#your-own-engines). Licences of all data are in
-[THIRD_PARTY.md](../../THIRD_PARTY.md).
+Licences of all data are in [THIRD_PARTY.md](../../THIRD_PARTY.md).

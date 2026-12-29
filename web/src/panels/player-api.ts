@@ -1,5 +1,6 @@
-// What the server tells about a person beyond the lists of games: the search, the moves and where the games come from.
+// What the backend tells about a person beyond the lists of games: the search, the moves and where the games come from.
 import { ApiError, type Filter } from "@/lib/api";
+import { backend } from "@/lib/backend";
 import { useRemote } from "@/lib/data";
 import type { Member, Who } from "@/lib/people";
 import { state } from "@/lib/state";
@@ -50,7 +51,7 @@ type PlayerSource = Member & { games: number };
 async function get<T>(path: string, values: Record<string, unknown>, signal?: AbortSignal): Promise<T> {
   const query = new URLSearchParams();
   for (const [k, v] of Object.entries(values)) if (v !== undefined) query.set(k, typeof v === "object" ? JSON.stringify(v) : String(v));
-  const response = await fetch(`/api/people${path}?${query}`, { signal });
+  const response = await backend(`/people${path}?${query}`, { signal });
   const body = (await response.json().catch(() => null)) as T | { error: string } | null;
   if (!response.ok) throw new ApiError(body && typeof body === "object" && "error" in body ? body.error : response.statusText);
   return body as T;

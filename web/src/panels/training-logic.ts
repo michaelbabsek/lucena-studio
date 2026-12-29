@@ -66,7 +66,7 @@ type Counts = Pick<Overview, "due" | "fresh" | "waiting">;
 /** What is left for today; with `more` all new exercises count, not only the portion of the day. */
 export const todayOf = (data: Counts, more = false) => data.due + (more ? data.waiting : data.fresh);
 
-/** New exercises per day, as on the server. */
+/** New exercises per day, as on the backend. */
 export const PER_DAY = 10;
 /** Why there is less to solve than mistakes were found: some are below the threshold, some wait for another day. */
 export const shortfall = (data: Counts & Pick<Overview, "exercises">, found: number | undefined) => ({
@@ -74,7 +74,7 @@ export const shortfall = (data: Counts & Pick<Overview, "exercises">, found: num
   daily: data.waiting > data.fresh,
 });
 
-/** The server counts local days since 1970. */
+/** The backend counts local days since 1970. */
 export const dayToIso = (day: number) => new Date(day * 86_400_000).toISOString().slice(0, 10);
 
 /** Seconds a search still needs, once there is enough to estimate from. */

@@ -1,7 +1,7 @@
 import { beforeEach, expect, test, vi } from "vitest";
 import { download } from "./download";
 
-const URL_ = "http://localhost/api/networks/maia3-5m";
+const URL_ = "http://localhost/data/networks/maia3-5m.pt";
 const file = (length: number, value: number) => new Uint8Array(length).fill(value);
 
 /** A server with one file, and the storage of a browser. */

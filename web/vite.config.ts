@@ -1,23 +1,35 @@
 import { fileURLToPath } from "node:url";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
+import type { Plugin } from "vite";
 import { defineConfig } from "vitest/config";
+import { answer, headers, host, settings } from "../scripts/site.mjs";
 
-const backend = process.env.LUCENA_BACKEND ?? "http://127.0.0.1:7327";
+const path = (name: string) => fileURLToPath(new URL(name, import.meta.url));
+const port = Number(process.env.LUCENA_DEV_PORT ?? 5173);
+const config = settings();
+const fixed = headers(config);
+const data = process.env.LUCENA_SITE_DATA || path("../.data/resources");
+
+/** /config.json and /data/ in development, and for `vite preview` exactly the host of scripts/serve.mjs. */
+const site: Plugin = {
+  name: "lucena-site",
+  configureServer({ middlewares }) {
+    middlewares.use((request, response, next) => {
+      if (!answer(request, response, { data, config, fixed })) next();
+    });
+  },
+  configurePreviewServer({ middlewares, config: { root, build } }) {
+    middlewares.use(host({ web: `${root}/${build.outDir}`, data, config, fixed }));
+  },
+};
 
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
-  resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
-  // The server only accepts its own origin, so the dev proxy presents itself as that origin.
-  server: {
-    host: "127.0.0.1",
-    port: Number(process.env.LUCENA_DEV_PORT ?? 5173),
-    strictPort: true,
-    // As in server/src/api.rs: Stockfish needs memory shared between threads.
-    headers: { "Cross-Origin-Opener-Policy": "same-origin", "Cross-Origin-Embedder-Policy": "require-corp" },
-    proxy: { "/api": { target: backend, changeOrigin: true, ws: true, headers: { origin: backend } } },
-  },
+  plugins: [site, react(), tailwindcss()],
+  resolve: { alias: { "@": path("./src") } },
+  server: { host: "127.0.0.1", port, strictPort: true, headers: headers(config, { development: true }) },
+  preview: { host: "127.0.0.1", port, strictPort: true },
   worker: { format: "es" },
   build: { target: "es2024", chunkSizeWarningLimit: 1500 },
-  test: { environment: "jsdom", include: ["src/**/*.test.{ts,tsx}"], restoreMocks: true },
+  test: { environment: "jsdom", include: ["src/**/*.test.{ts,tsx}"], restoreMocks: true, setupFiles: ["src/test/setup.ts"] },
 });

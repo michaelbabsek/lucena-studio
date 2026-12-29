@@ -55,7 +55,7 @@ players, or **Add online games** in the menu of a player you have open. Type the
 
 These games are kept apart from yours: they are not in **My games** and never count as your own.
 **Add online games** also lists the accounts already fetched. **Update** gets the new games, **Remove** deletes the
-games of the account from your computer.
+games of the account from this browser.
 
 ## Pin players and connect their names
 

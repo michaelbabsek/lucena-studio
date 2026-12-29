@@ -117,7 +117,10 @@ export function useEngine(engine: string | undefined, running: boolean, request:
       },
       onAnswer: (event) => {
         if (!live) return;
-        if (event.type === "error") return setError(event.message);
+        if (event.type === "error") {
+          setBusy(false);
+          return setError(event.message);
+        }
         if (event.type === "loading") return setLoading(event.share);
         // Results of an older position are dropped.
         const job = sent.current;
@@ -144,12 +147,6 @@ export function useEngine(engine: string | undefined, running: boolean, request:
         known.current.set(name, next);
         if (known.current.size > REMEMBERED) known.current.delete(known.current.keys().next().value ?? "");
         setAnalysis(next);
-      },
-      onClose: () => {
-        if (!live) return;
-        session.current = null;
-        setError((e) => e ?? "connection closed");
-        setBusy(false);
       },
     });
     return () => {

@@ -36,10 +36,9 @@ for (const [name, value] of Object.entries(process.env)) {
 
 if changes=$(env -0 | "${nix[@]}" develop ".#$shell" --command node -e "$print_changes" 2>/dev/null) && [ -n "$changes" ]; then
   printf '%s\n' "$changes" >>"$CLAUDE_ENV_FILE"
-  echo "The Nix development shell (.#$shell) is active in every Bash command: cargo, clippy, node, pnpm, stockfish, lc0."
-  echo "LUCENA_DATA_DIR is ${LUCENA_DEV_DATA_DIR:-.data/dev in the project folder}, not the folder with the user's own games."
+  echo "The Nix development shell (.#$shell) is active in every Bash command: cargo, clippy, wasm-bindgen, node, pnpm, stockfish."
   if [ "$shell" = tools ]; then
-    echo "Engine networks or reference databases are missing or older than the source, so LUCENA_ENGINES and LUCENA_REFERENCES are not set."
+    echo "Engine networks or reference databases are missing or older than the source, so LUCENA_SITE_DATA is not set."
     echo "'nix build --no-link .#default' brings them up to date and downloads only what is missing (at most 680 MB); a new session then has them."
   fi
 else

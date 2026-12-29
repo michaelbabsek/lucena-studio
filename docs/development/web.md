@@ -1,16 +1,19 @@
 # The web app
 
 The interface in [`web/src`](../../web/src) is a React app. This page explains how it is put together. For the
-whole program see [architecture.md](architecture.md), for the endpoints it calls [server.md](server.md), for
+whole program see [architecture.md](architecture.md), for the storage and its routes [backend.md](backend.md), for
 step-by-step changes [recipes.md](recipes.md).
 
 ## Folders
 
 | Folder                                        | Content                                                              |
 | --------------------------------------------- | -------------------------------------------------------------------- |
-| [`lib/`](../../web/src/lib)                   | State, game tree, server and online access, translations. No windows |
+| [`lib/`](../../web/src/lib)                   | State, game tree, way to the storage, online access, translations. No windows |
 | [`panels/`](../../web/src/panels)             | One main file per window kind, with its helpers beside it            |
 | [`workspace/`](../../web/src/workspace)       | Docking, menu bar, layouts, session, commands, shortcuts, tour       |
+| [`backend/`](../../web/src/backend)           | The worker with the storage, and the way between several tabs        |
+| [`engines/`](../../web/src/engines)           | Stockfish, Lc0 and Maia 3, each in a worker                          |
+| [`cloud/`](../../web/src/cloud)               | The optional account and its synchronisation                         |
 | [`dialogs/`](../../web/src/dialogs)           | Modal dialogs; `host.tsx` shows the one in `state.dialog`            |
 | [`ui/`](../../web/src/ui)                     | Small shared components: button, fields, menu, dialog, board         |
 | [`locales/`](../../web/src/locales)           | `en/` and `de/`, one JSON file per area                              |
@@ -29,14 +32,14 @@ flowchart LR
   state -->|useBoard, state.use| windows
   windows -->|update| params["PanelParams, kept by Dockview"]
   params --> windows
-  windows -->|useRemote, api.*| server["local server /api"]
+  windows -->|useRemote, api.*| storage["storage (backend/worker.ts)"]
   windows -->|useEngine| engines[engines/, in workers]
-  engines -.->|if the browser cannot| server
+  storage --> engines
   windows -->|lib/online.ts| online["Lichess, Chess.com"]
   state --> session["session (workspace/session.ts)"]
   params --> session
-  session -->|setting 'workspace'| server
-  server -->|load at start| session
+  session -->|setting 'workspace'| storage
+  storage -->|load at start| session
 ```
 
 ## Stores
@@ -115,14 +118,15 @@ games in `state.selection`, follows them when they are chosen elsewhere, and rem
 
 ## Session and layouts
 
-The whole workspace is one setting, `workspace`, stored by the server, so every browser shows the same one.
+The whole workspace is one setting, `workspace`, in the storage of the browser.
 [`session.ts`](../../web/src/workspace/session.ts) does the work:
 
-- `load()` reads it once. While the server does not answer it retries and does not start, because starting empty would
+- `load()` reads it once. While the storage does not answer it retries and does not start, because starting empty would
   overwrite the saved workspace later. A new installation gets
   [`first-boards.ts`](../../web/src/workspace/first-boards.ts) and the browser's language.
-- `touch()` saves 600 ms after the last change. On failure it sets `online: false` and retries. Closing the page sends
-  a pending save with `keepalive` if it is small enough.
+- `touch()` saves 600 ms after the last change. On failure it sets `online: false` and retries. Closing the page puts
+  a pending save into `localStorage`, because the worker ends together with the page, and the next start takes it from there.
+- After a backup was restored nothing of the old page is saved any more (`replaced` in `lib/backend.ts`).
 - Boards are stored as PGN with path and flags. A board that shows a repertoire (`Board.book`) stores only
   its own moves and gets the rest from the repertoire; `matchBoards` in `lib/books.ts` keeps both in step. Hints and engine results are not stored.
 
@@ -183,7 +187,7 @@ stays, and "Add window → Board" brings its board back.
 ### The program does not know the user
 
 No list, filter or board asks who the user is. Games show White and Black with the winner highlighted. There is a point
-of view only where somebody asks for a player: `Filter.player` or a `who`. Then the server gives every row its `side`, and
+of view only where somebody asks for a player: `Filter.player` or a `who`. Then every row has its `side`, and
 [`panels/games-view.tsx`](../../web/src/panels/games-view.tsx) shows W, D or L. Only the training from mistakes needs a
 name; it asks for it itself (`saveNames` in [`training-api.ts`](../../web/src/panels/training-api.ts)).
 
@@ -202,7 +206,7 @@ nothing in it counts as the user's own.
 | `player-logic.ts` | Whom a window is about, and options saved by older versions |
 | `player-filter-store.ts` | The filter, one for both windows of a person: change it only with `savePlayerFilter` |
 | `player-online.tsx` | Form for the accounts of others; the download itself is in `dialogs/import-accounts.ts` |
-| `player-api.ts` | Types and hooks for `/api/people` |
+| `player-api.ts` | Types and hooks for `/people` |
 | `player-board.ts` | Puts lines and games on boards without costing the user anything there |
 
 The window with the moves of a player has no `params.board`: it follows the active board (`useFollowed`), and never a game against an
@@ -218,17 +222,24 @@ users look for two things. Check the existing keys in `locales/en/` before you n
 They are in [`templates.ts`](../../web/src/workspace/templates.ts). Raising `VERSION` alone does nothing;
 follow [the recipe](recipes.md#change-a-supplied-layout). Layouts the user has saved stay as they are.
 
-## Server and online services
+## Storage, engines and online services
 
-[`lib/api.ts`](../../web/src/lib/api.ts) has the types and the calls for the general endpoints. A feature with its own
-server module keeps its calls beside its window, for example
+[`lib/api.ts`](../../web/src/lib/api.ts) has the types and the calls for the general routes. A feature with its own
+module in `wasm/src` keeps its calls beside its window, for example
 [`panels/training-api.ts`](../../web/src/panels/training-api.ts) or
-[`panels/player-api.ts`](../../web/src/panels/player-api.ts). Errors of the server are JSON
-with an `error` text and become `ApiError`.
+[`panels/player-api.ts`](../../web/src/panels/player-api.ts). All of them go through `backend()` and `connect()` in
+[`lib/backend.ts`](../../web/src/lib/backend.ts), never through `fetch`. Errors are JSON with an `error` text and become
+`ApiError`. How the questions get to the storage, also from several tabs, is in
+[backend.md](backend.md#the-way-from-a-window-to-the-database).
 
 `useRemote(key, load)` in [`lib/data.ts`](../../web/src/lib/data.ts) loads whenever `key` changes, aborts the older
 request and keeps the old data visible meanwhile. The key has to name everything the request depends on. `null` loads
 nothing. `useSources` and `useCollections` follow `revision`; `useEngines` asks once.
+
+`references` in `lib/backend.ts` tells which reference databases are still being downloaded. The bar shows it, and the lists
+load again when one has arrived.
+
+### Engines
 
 Every engine window has an engine of its own: `useEngine` in [`lib/engine.ts`](../../web/src/lib/engine.ts) opens it with
 [`engines/session.ts`](../../web/src/engines/session.ts), which also describes the messages. It runs in a worker:
@@ -236,24 +247,28 @@ Every engine window has an engine of its own: `useEngine` in [`lib/engine.ts`](.
 | Folder              | Engine                                                                                          |
 | ------------------- | ----------------------------------------------------------------------------------------------- |
 | `engines/stockfish` | the npm package `stockfish` (99 MB with its network) with threads                               |
-| `engines/maia3`     | Maia 3 on WebGPU, ported from `server/maia3`                                                    |
+| `engines/maia3`     | Maia 3 on WebGPU                                                                                |
 | `engines/leela`     | the T1 network on WebGPU and Lc0's classic search. Other kinds of networks are refused          |
 
-- Threads need `SharedArrayBuffer`, hence the headers COOP and COEP, in `server/src/api.rs` and in `vite.config.ts`.
-- WebGPU needs a real graphics processor (`hasGpu`). Without these the same messages go over a
-  WebSocket to the engine of the server.
-- `/api/networks/{id}` serves the network of an engine. Stockfish and Maia stay in the Cache API of the browser.
-- The browser tests have no graphics processor and cover Stockfish only. For the others start Playwright with
+- [`engines/uci.ts`](../../web/src/engines/uci.ts) gives the same engines to the Rust code, which speaks UCI.
+- Threads need `SharedArrayBuffer`, hence the headers COOP and COEP in [`scripts/site.mjs`](../../scripts/site.mjs).
+- Lc0 and Maia need WebGPU (`findAdapter` in [`gpu.ts`](../../web/src/engines/gpu.ts)). Without it, or without threads for
+  Stockfish, the window says what is missing. There is nothing that takes over.
+- Networks come from `/data/networks/`. Stockfish and Maia stay in the Cache API of the browser.
+- The browser tests use a graphics processor that Chromium imitates. For a real one start Playwright with
   `channel: "chromium"`, which reaches the one of a Mac.
 
-[`lib/online.ts`](../../web/src/lib/online.ts) is the only code for other services: the Lichess Masters explorer and
-the account import from Lichess and Chess.com. The requests run in the browser and only after a user action, without
-credentials or referrer. Lichess allows one request at a time and a minute's pause after a 429, hence the queue. A new
-host also needs an entry in the content security policy (`CSP` in
-[`server/src/api.rs`](../../server/src/api.rs)), a reason and a line in the README.
+### Other services
 
-In development, Vite ([`vite.config.ts`](../../web/vite.config.ts)) passes `/api` on to the server and presents the
-server's own origin, because the server accepts no other.
+[`lib/online.ts`](../../web/src/lib/online.ts) is the code for the Lichess Masters explorer and the account import from
+Lichess and Chess.com. The requests run in the browser and only after a user action, without credentials or referrer.
+Lichess allows one request at a time and a minute's pause after a 429, hence the queue.
+[`cloud/remote.ts`](../../web/src/cloud/remote.ts) is the only code that talks to Supabase, if one is configured
+([cloud.md](cloud.md)).
+
+A new host also needs an entry in the content security policy (`headers` in
+[`scripts/site.mjs`](../../scripts/site.mjs)), a reason and a line in the README. Vite
+([`vite.config.ts`](../../web/vite.config.ts)) takes `/config.json`, `/data/` and the headers from the same file.
 
 ## Translations
 
@@ -313,4 +328,5 @@ consequences:
 - [`games-scope.ts`](../../web/src/panels/games-scope.ts) holds the only difference between the table of the shared
   selection and that of a player. Everything else, selections and exports included, names a game by database and number.
 - `useEngine` waits 150 ms when positions change in quick succession, and shows earlier results of a position at once.
+- The storage has one thread for all windows and tabs, so a slow query holds up everything ([backend.md](backend.md#one-thread)).
 - Select small parts of a store, so that a move does not render every window.

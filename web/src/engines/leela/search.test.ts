@@ -297,4 +297,31 @@ describe("time", () => {
     const { last } = await run({ nodes: undefined, start: "4k3/8/8/3q4/4P3/8/8/4K3 w - - 0 1", clock: { white: 200_000, black: 1, increment: 0 } }, undefined, new Counter(1));
     expect(last[0]!.pv[0]).toBe("e4d5");
   }, 9000);
+
+  it("is used up when it is fixed, also with one move far ahead", async () => {
+    const before = performance.now();
+    const { last } = await run({ nodes: undefined, start: "3q4/8/6k1/8/8/8/8/3QK3 w - - 0 1", time: 300 }, undefined, new Counter(1));
+    expect(performance.now() - before).toBeGreaterThanOrEqual(299);
+    expect(last[0]?.pv[0]).toBe("d1d8");
+  });
+
+  it("is kept by a slow device as well, which gets fewer positions at once and always finds a move", async () => {
+    class Slow extends Counter {
+      largest = 0;
+      private queue: Promise<unknown> = Promise.resolve();
+      override evaluate(batch: Input[]): Promise<Evaluated[]> {
+        this.largest = Math.max(this.largest, batch.length);
+        const answer = this.queue.then(() => new Promise((r) => setTimeout(r, batch.length * 60))).then(() => super.evaluate(batch));
+        this.queue = answer;
+        return answer;
+      }
+    }
+    const network = new Slow();
+    const before = performance.now();
+    const { last } = await run({ nodes: undefined, time: 1000 }, undefined, network);
+    expect(performance.now() - before).toBeLessThan(2500);
+    expect(network.largest).toBeLessThanOrEqual(4);
+    expect(last).toHaveLength(1);
+    expect((await run({ nodes: undefined, time: 1 }, undefined, new Slow())).last).toHaveLength(1);
+  });
 });

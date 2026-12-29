@@ -33,7 +33,7 @@ export type GameDetails = Record<FieldName, string> & {
   others: Other[];
 };
 
-/** The server keeps no more. */
+/** The backend keeps no more. */
 export const MAX_OTHERS = 40;
 
 /** The stored details; a game that ended on the board fills in its result. */
@@ -72,7 +72,7 @@ export function headersOf(old: Record<string, string>, { others, ...fields }: Ga
   return Object.fromEntries(values.map(([name, value]) => [name, value.trim() || (required.includes(name) ? "?" : "")]).filter(([, value]) => value));
 }
 
-/** A game of the server with other headers. The moves and all notes stay as they are, letter by letter. */
+/** A game of the backend with other headers. The moves and all notes stay as they are, letter by letter. */
 export function withHeaders(pgn: string, headers: Record<string, string>): string {
   const lines = pgn.split("\n");
   const from = lines.findIndex((line) => !/^\[\w+ ".*"\]\s*$/.test(line));

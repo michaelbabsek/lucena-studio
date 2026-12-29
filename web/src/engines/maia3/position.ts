@@ -55,8 +55,13 @@ export class Game {
     return out;
   }
 
-  /** The legal moves with the place of their score in the answer of the network. */
-  moves(): { uci: string; san: string; index: number }[] {
+  /** The legal moves with their number in the network. */
+  get moves(): readonly { uci: string; san: string; index: number }[] {
+    return (this.legal ??= this.list());
+  }
+  private legal: { uci: string; san: string; index: number }[] | undefined;
+
+  private list() {
     const { pos } = this;
     const moves: NormalMove[] = [];
     for (const [from, targets] of pos.allDests()) {
@@ -78,9 +83,9 @@ export class Game {
     return seen(this.pos, from) * SQUARES + seen(this.pos, to);
   }
 
-  /** Most likely move first. */
+  /** `scores` belong to `moves`. Most likely move first. */
   chances(scores: Float32Array): Chance[] {
-    const moves = this.moves().map((move) => ({ ...move, score: scores[move.index] as number }));
+    const moves = this.moves.map((move, i) => ({ ...move, score: scores[i] as number }));
     const highest = moves.reduce((max, { score }) => Math.max(max, score), -Infinity);
     const weights = moves.map(({ score }) => Math.exp(score - highest));
     const total = weights.reduce((a, b) => a + b, 0);

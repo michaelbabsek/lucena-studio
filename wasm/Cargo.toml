@@ -1,0 +1,67 @@
+[package]
+name = "lucena"
+version = "0.2.0"
+edition = "2024"
+rust-version = "1.97"
+license = "GPL-3.0-or-later"
+publish = false
+description = "Chess database, explorer and searches of Lucena Studio, for the browser"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+lucena-core = { path = "core" }
+# Without its server: only the routes and the reading of requests.
+axum = { version = "=0.8.9", default-features = false, features = ["json", "query"] }
+futures-core = { version = "=0.3.34", default-features = false }
+rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+shakmaty.workspace = true
+thiserror.workspace = true
+tokio = { version = "=1.54.2", features = ["macros", "sync"] }
+tower = { version = "=0.5.3", features = ["util"] }
+web-time = "=1.1.0"
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+js-sys = "=0.3.107"
+# With `wasm-bindgen` SQLite takes the time and random numbers from the browser.
+sqlite-wasm-rs = { version = "=0.7.1", features = ["wasm-bindgen"] }
+sqlite-wasm-vfs = { version = "=0.3.1", features = ["sahpool"] }
+wasm-bindgen = "=0.2.130"
+wasm-bindgen-futures = "=0.4.80"
+
+[dev-dependencies]
+lucena-core = { path = "core", features = ["test-util"] }
+http-body-util = "=0.1.5"
+# The tests run natively and start Stockfish as a program.
+tokio = { version = "=1.54.2", features = ["io-util", "macros", "process", "rt-multi-thread", "sync", "time"] }
+
+[lints]
+workspace = true
+
+[workspace]
+members = ["core"]
+
+[workspace.dependencies]
+pgn-reader = "=0.29.2"
+rusqlite = { version = "=0.44.0", features = ["bundled", "functions"] }
+serde = { version = "=1.0.230", features = ["derive"] }
+serde_json = "=1.0.157"
+shakmaty = "=0.30.3"
+thiserror = "=2.0.21"
+
+[workspace.lints.rust]
+# The bindings to the browser are generated and use it; own code does not.
+unsafe_code = "deny"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+
+# The search for pitfalls goes through its whole tree all the time. Without this it keeps the engines waiting.
+[profile.dev]
+opt-level = 1
+
+[profile.release]
+lto = "thin"

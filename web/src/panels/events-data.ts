@@ -1,4 +1,5 @@
 import { ApiError, type Filter } from "@/lib/api";
+import { backend } from "@/lib/backend";
 
 export type EventKind = "roundRobin" | "swiss" | "knockout" | "team" | "match" | "arena" | "excerpt";
 export const kinds: EventKind[] = ["roundRobin", "swiss", "knockout", "team", "match", "arena", "excerpt"];
@@ -77,7 +78,7 @@ export interface EventDetail {
 }
 
 async function get<T>(path: string, query: Record<string, string>, signal: AbortSignal): Promise<T> {
-  const response = await fetch(`/api${path}?${new URLSearchParams(query)}`, { signal });
+  const response = await backend(`${path}?${new URLSearchParams(query)}`, { signal });
   if (!response.ok) {
     const body = (await response.json().catch(() => null)) as { error?: string } | null;
     throw new ApiError(body?.error ?? response.statusText);

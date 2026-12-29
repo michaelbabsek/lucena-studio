@@ -1,6 +1,6 @@
 // The pictures of the documentation, see docs/development/testing.md. Every picture starts its own fresh program.
 import type { Locator, Page } from "@playwright/test";
-import { expect, group, open, ownGames, shot, tab, test } from "./helpers";
+import { api, expect, group, open, ownGames, shot, tab, test } from "./helpers";
 
 const ITALIAN = "1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 4. c3 Nf6 5. d3 d6 6. O-O a6 7. a4 Ba7 *";
 const NAJDORF = "1. e4 c5 2. Nf3 d6 3. d4 cxd4 4. Nxd4 Nf6 5. Nc3 a6 *";
@@ -155,8 +155,9 @@ test("tour", async ({ page, url }) => {
 });
 
 test("files", async ({ page, url }) => {
+  await page.goto(url);
   for (const [name, side, pgn] of [["Italian Game", "white", "1. e4 e5 2. Nf3 Nc6 3. Bc4 *"], ["Najdorf", "black", "1. e4 c5 2. Nf3 d6 *"]]) {
-    await page.request.post(`${url}/api/books`, { data: { name, side, pgn }, headers: { origin: url } });
+    await api.post(page, "/books", { name, side, pgn });
   }
   await open(page, url, { games: true });
   await expect(files(page).getByRole("option")).toHaveCount(18);
@@ -330,7 +331,8 @@ test("shortcuts", async ({ page, url }) => {
 
 test("pitfalls-repertoire", async ({ page, url }) => {
   const pgn = "1. e4 e5 (1... c5 2. Nf3 d6 3. Bc4 Nf6 4. d3) (1... e6 2. d4 d5 3. exd5) (1... c6 2. d3 d5 3. Nd2) 2. Nf3 Nc6 (2... Nf6 3. d3) 3. Bc4 Bc5 4. d3 *";
-  await page.request.post(`${url}/api/books`, { data: { name: "White: 1.e4", side: "white", pgn }, headers: { origin: url } });
+  await page.goto(url);
+  await api.post(page, "/books", { name: "White: 1.e4", side: "white", pgn });
   await open(page, url, { files: false, boards: { 1: { pgn: "*", ply: 0 } } });
   const window = await alone(page, "Pitfalls", 960, 560);
   await window.getByRole("button", { name: "Repertoire", exact: true }).click();

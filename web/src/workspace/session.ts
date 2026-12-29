@@ -1,6 +1,7 @@
-// Layouts, boards and preferences, kept on the server so that every browser shows the same workspace.
+// Layouts, boards and preferences, kept in the storage for the next start.
 import type { DockviewApi, SerializedDockview } from "dockview-react";
 import { api } from "@/lib/api";
+import { replaced, references } from "@/lib/backend";
 import { beyond } from "@/lib/book";
 import { books, loadBooks } from "@/lib/books";
 import * as game from "@/lib/game";
@@ -46,7 +47,7 @@ interface Session {
   /** The file explorer beside the windows. */
   files: Files;
   loaded: boolean;
-  /** False while the server does not answer. Changes then wait in this window. */
+  /** False while the storage does not answer. Changes then wait in this window. */
   online: boolean;
 }
 interface SavedBoard {
@@ -131,6 +132,7 @@ async function save() {
   pending = false;
   try {
     await api.saveSetting("workspace", snapshot());
+    if (!pending) forget();
     if (!session.get().online) reconnected();
   } catch {
     pending = true;
@@ -145,17 +147,32 @@ function reconnected() {
   notify(text("workspace.online"));
 }
 
-/** A closing page can only finish small requests that are marked to outlive it. */
-const KEEPALIVE_LIMIT = 60_000;
+/** Where a closing page leaves what it could not save any more: the worker with the storage ends together with it. */
+const LEFT = "workspace";
 function leave() {
   leaving = true;
   // Closing can still be cancelled in a dialog of the browser.
   setTimeout(() => (leaving = false), 1000);
-  if (!pending) return;
-  clearTimeout(timer);
-  const body = JSON.stringify(snapshot());
-  const size = new Blob([body]).size;
-  void fetch("/api/settings/workspace", { method: "PUT", headers: { "content-type": "application/json" }, body, keepalive: size < KEEPALIVE_LIMIT }).catch(() => undefined);
+  if (!pending || replaced()) return;
+  try {
+    localStorage.setItem(LEFT, JSON.stringify(snapshot()));
+  } catch {
+    // Only the changes of the last moment are lost.
+  }
+}
+function forget() {
+  try {
+    localStorage.removeItem(LEFT);
+  } catch {
+    // It was never written.
+  }
+}
+function left(): Saved | null {
+  try {
+    return JSON.parse(localStorage.getItem(LEFT) ?? "null") as Saved | null;
+  } catch {
+    return null;
+  }
 }
 
 /** Only the languages the app has; the first start follows the browser. */
@@ -165,8 +182,9 @@ export async function load() {
   let saved: Saved | null;
   try {
     saved = await api.setting<Saved>("workspace");
+    saved = left() ?? saved;
   } catch {
-    // Starting without the saved workspace would overwrite it later, so wait for the server instead.
+    // Starting without the saved workspace would overwrite it later, so wait for the storage instead.
     session.set({ online: false });
     setTimeout(load, 1500);
     return;
@@ -230,6 +248,13 @@ export async function load() {
   applyTheme(session.get().theme);
   session.set({ loaded: true, online: true });
   state.subscribe(watchBoards());
+  if (left()) touch();
+  let missing = references.loading().length;
+  references.subscribe(() => {
+    const now = references.loading().length;
+    if (now < missing) refresh();
+    missing = now;
+  });
   // Registered before Dockview's own listener, which puts detached windows back.
   window.addEventListener("beforeunload", leave);
 }
@@ -245,7 +270,7 @@ function watchBoards() {
 }
 
 const THEME = "theme";
-/** The colours of the last visit, until the server has answered: otherwise every start begins in the wrong ones. */
+/** The colours of the last visit, until the storage has answered: otherwise every start begins in the wrong ones. */
 export function earlyTheme() {
   try {
     const theme = localStorage.getItem(THEME);

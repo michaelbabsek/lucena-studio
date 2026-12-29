@@ -1,0 +1,55 @@
+# The local Supabase of the developers, see docs/development/cloud.md. A project in the cloud has its own settings.
+project_id = "lucena-studio"
+
+[api]
+port = 54321
+schemas = ["public"]
+extra_search_path = ["public"]
+max_rows = 1000
+
+[db]
+port = 54322
+shadow_port = 54320
+major_version = 17
+
+[db.seed]
+enabled = false
+
+[auth]
+enabled = true
+# Where the links in e-mails lead. The page may run on any port of this computer.
+site_url = "http://127.0.0.1:7327"
+additional_redirect_urls = ["http://127.0.0.1:*", "http://127.0.0.1:*/", "http://localhost:*", "http://localhost:*/"]
+enable_signup = true
+enable_anonymous_sign_ins = false
+minimum_password_length = 8
+
+[auth.email]
+enable_signup = true
+double_confirm_changes = true
+# In the cloud this should be on. The mails of the local stack arrive at http://127.0.0.1:54324.
+enable_confirmations = false
+max_frequency = "1s"
+
+[auth.rate_limit]
+sign_in_sign_ups = 1000
+email_sent = 1000
+
+[inbucket]
+enabled = true
+port = 54324
+
+[studio]
+enabled = false
+
+[storage]
+enabled = false
+
+[realtime]
+enabled = false
+
+[edge_runtime]
+enabled = false
+
+[analytics]
+enabled = false

@@ -43,10 +43,10 @@ async function load(url: string): Promise<void> {
   }
 }
 
-async function answer(search: Search, { id, start, moves, lines, depth, clock }: Analyse): Promise<void> {
+async function answer(search: Search, { id, start, moves, lines, depth, clock, time }: Analyse): Promise<void> {
   post({ type: "started", id, threads: 1, device });
   try {
-    await search.analyse({ start, moves, lines, depth: clock ? undefined : depth, clock }, (lines) => post({ type: "info", id, lines }));
+    await search.analyse({ start, moves, lines, depth: clock ? undefined : depth, clock, time }, (lines) => post({ type: "info", id, lines }));
     post({ type: "done", id });
   } catch (e) {
     fail(e);

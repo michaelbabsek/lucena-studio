@@ -2,11 +2,11 @@
 
 ## Version
 
-`server/Cargo.toml`, `server/core/Cargo.toml`, `server/maia3/Cargo.toml` and `web/package.json` carry the same version; `nix flake check` compares
-them. Update `server/Cargo.lock` with `cargo check`.
+`wasm/Cargo.toml`, `wasm/core/Cargo.toml` and `web/package.json` carry the same version; `nix flake check` compares
+them. Update `wasm/Cargo.lock` with `cargo check` in `wasm/`.
 
-The version follows [Semantic Versioning](https://semver.org). What users rely on are their data, the command line
-options, the format of the engine list and the scripts:
+The version follows [Semantic Versioning](https://semver.org). What users rely on are their data, backups, the
+command line options and variables, and the scripts:
 
 | Part  | Raise it when |
 | ----- | ------------- |
@@ -29,11 +29,13 @@ nix run .#audit
 
 - **Licences.** For the Lc0 network `t1-256x10-distilled-swa-2432500` no licence is stated
   ([THIRD_PARTY.md](../THIRD_PARTY.md)). It is downloaded at build time and is not part of the source. Do not offer it
-  on a public website or in a public binary cache.
-- **Source.** Lucena Studio, Stockfish and Lc0 are under the GPL, `maia3-uci` and the Maia 3
-  networks under the AGPL. Whoever gets the program or uses it on your website must be able to get the source of the
-  same version. nixpkgs at the revision in `flake.lock` names the exact source of the engines.
+  on a public website or in a public binary cache until its terms are clear.
+- **Source.** Lucena Studio, Stockfish and the port of Lc0 are under the GPL, the part for Maia 3 and its networks under the
+  AGPL. Whoever gets the page from you must be able to get the source of the same version.
 - **Attribution.** The "Broadcasts 2026" database is under CC BY-SA 4.0 with attribution to Lichess.
+
+There is no setup for hosting the page for others yet. The program is for the own computer: `serve.mjs` listens on
+127.0.0.1 only.
 
 ## Publish
 

@@ -1,17 +1,12 @@
-import { expect, test } from "./app";
+import { expect, relaunch, test } from "./app";
 
 // Both 3. Bc4 and 4. d3 have trickier neighbours, so there is always something to find. Which one comes first varies.
 const GAME = '[White "Ulm, Jan"]\n[Black "Rot, Eva"]\n[BlackElo "1712"]\n\n1. e4 e5 2. Nf3 Nc6 3. Bc4 Nf6 4. d3 Be7 *';
 
-test("finds moves in the report of a game that would have set more problems", async ({ app, url }) => {
+test("finds moves in the report of a game that would have set more problems", async ({ app }) => {
   // Only finds that both engines have looked at deeply enough are shown. On a busy machine that takes a while.
   test.setTimeout(180_000);
-  await app.goto("about:blank");
-  await app.request.put(`${url}/api/settings/workspace`, {
-    data: { version: 5, layouts: [{ id: "analyse", template: "analyse" }], active: "analyse", theme: "light", language: "en", activeBoard: 1, boards: { 1: { pgn: GAME, path: [0, 0, 0, 0, 0, 0, 0, 0], flipped: false, dirty: false } } },
-    headers: { origin: url },
-  });
-  await app.goto(url);
+  await relaunch(app, { version: 5, layouts: [{ id: "analyse", template: "analyse" }], active: "analyse", theme: "light", language: "en", activeBoard: 1, boards: { 1: { pgn: GAME, path: [0, 0, 0, 0, 0, 0, 0, 0], flipped: false, dirty: false } } });
   const tab = app.locator("[data-tour=tab]", { hasText: "Game Review" });
   await tab.click();
   const report = app.locator(".dv-groupview").filter({ has: tab });

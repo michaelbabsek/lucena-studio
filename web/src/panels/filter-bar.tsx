@@ -77,7 +77,7 @@ export function FilterBar({ of, filter, onChange, view, position, onPosition, on
   const [naming, setNaming] = useState<string | null>(null);
   /** The headers are asked for with the first use. */
   const [used, setUsed] = useState(false);
-  /** Enter was pressed for this text before the server has answered. */
+  /** Enter was pressed for this text before the backend has answered. */
   const wanted = useRef<string | null>(null);
   const takeFocus = useRef(false);
   const quiet = useRef(false);

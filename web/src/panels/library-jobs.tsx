@@ -23,7 +23,7 @@ function JobEntry({ job }: { job: ImportJob }) {
   const { t, percent } = useI18n();
   const share = percent(job.progress, 1);
   const phase = details.use((s) => s.of[job.id]?.phase ?? "running");
-  /** Games are read or collected before the server stores them. */
+  /** Games are read or collected before the backend stores them. */
   const preparing = !job.done && phase !== "running";
   const problems = [
     job.duplicates > 0 && t("games.jobDuplicates", { count: job.duplicates }),

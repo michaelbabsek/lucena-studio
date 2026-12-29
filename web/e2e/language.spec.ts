@@ -1,6 +1,6 @@
 import { readFileSync, readdirSync } from "node:fs";
 import type { Locator, Page } from "@playwright/test";
-import { expect, openLayout, test } from "./app";
+import { api, expect, openLayout, relaunch, test } from "./app";
 
 // A browser in German, as the machine of somebody who switches the program to English.
 test.use({ locale: "de-DE" });
@@ -48,7 +48,7 @@ const close = async (page: Page, window: Locator) => {
   await expect(window).toHaveCount(0);
 };
 
-test("leaves nothing in German after switching to English", async ({ app, url }) => {
+test("leaves nothing in German after switching to English", async ({ app }) => {
   test.setTimeout(240_000);
   left.clear();
   // Every window is open in German first, so that texts which were made then would be noticed.
@@ -97,13 +97,11 @@ test("leaves nothing in German after switching to English", async ({ app, url })
   };
   await walk("switched");
   // A layout from before, kept by its user, has the German name in the settings.
-  await expect.poll(async () => (await (await app.request.get(`${url}/api/settings/workspace`)).text()).includes('"language":"en"')).toBe(true);
-  await app.goto("about:blank");
-  const saved = (await (await app.request.get(`${url}/api/settings/workspace`)).json()) as { layouts: { id: string; working?: object }[] };
+  await expect.poll(async () => (await api.text(app, "/settings/workspace")).includes('"language":"en"')).toBe(true);
+  const saved = (await api.get(app, "/settings/workspace")) as { layouts: { id: string; working?: object }[] };
   const working = saved.layouts.find((l) => l.id === "analyse")?.working;
   const layouts = [...saved.layouts.filter((l) => l.id !== "openings"), { id: "prepare", name: de["workspace.prepare"], saved: working }, { id: "own", name: "Mein Layout", saved: working }];
-  await app.request.put(`${url}/api/settings/workspace`, { data: { ...saved, layouts }, headers: { origin: url } });
-  await app.goto(url);
+  await relaunch(app, { ...saved, layouts });
   await expect(app.getByRole("button", { name: /^Openings/ })).toBeVisible();
   // Names that the user has chosen stay.
   await expect(app.getByRole("button", { name: /^Mein Layout/ })).toBeVisible();

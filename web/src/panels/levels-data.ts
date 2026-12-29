@@ -1,6 +1,7 @@
 // What the "moves by level" window knows: requests and the pure logic behind the chart.
 import { useEffect, useState } from "react";
 import { ApiError } from "@/lib/api";
+import { backend } from "@/lib/backend";
 import { useRemote } from "@/lib/data";
 import { type MoveNode, type Path, START_FEN, type Tree, mainlineEnd, nodesAlong } from "@/lib/game";
 
@@ -35,7 +36,7 @@ const STEPS = [5, 10, 15] as const;
 const TYPICAL = 4;
 
 export async function post<T>(path: string, line: Line, signal: AbortSignal): Promise<T> {
-  const response = await fetch(`/api/levels${path}`, {
+  const response = await backend(`/levels${path}`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(line),

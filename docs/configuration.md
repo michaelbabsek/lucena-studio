@@ -5,63 +5,53 @@ Nothing here is needed for normal use. Options go after `--`: `nix run . -- --po
 
 ## Options
 
-| Option       | Meaning                                                                             |
-| ------------ | ----------------------------------------------------------------------------------- |
-| `--port N`   | Port on 127.0.0.1 (default 7327; `0` picks a free one)                              |
-| `--data DIR` | Folder for your games and settings                                                  |
-| `--open`     | Open the app in the default browser, also one that already runs with this folder    |
+| Option     | Meaning                                                                               |
+| ---------- | ------------------------------------------------------------------------------------- |
+| `--port N` | Port on 127.0.0.1 (default 7327; `0` picks a free one)                                |
+| `--open`   | Open the app in the default browser, also one that already runs on this port          |
+
+The browser keeps games and settings separately for each port. With another port you start with an empty program; your games
+are still there under the old one.
 
 ## Environment variables
 
 | Variable | Meaning |
 | -------- | ------- |
-| `LUCENA_DATA_DIR` | Folder for your games and settings; `--data` wins |
-| `LUCENA_ENGINES` | The engine list, see [below](#your-own-engines) |
-| `LUCENA_REFERENCES` | Reference databases (`.sqlite`), separated by `:`; empty for none |
-| `LUCENA_OPENINGS` | Folder with the opening names |
-| `LUCENA_WEB_DIR` | Folder with the built web app |
-| `LUCENA_RESOURCES` | Folder that holds all of these: `web`, `openings`, `references`, `engines.json` |
+| `LUCENA_WEB_DIR` | Folder with the built page |
+| `LUCENA_SITE_DATA` | Folder with `engines.json`, `networks`, `openings` and `references` |
+| `LUCENA_SUPABASE_URL` | Address of a Supabase project, for [accounts and synchronisation](development/cloud.md) |
+| `LUCENA_SUPABASE_KEY` | Its public key (publishable or anon). A secret key is refused |
+
+The last two belong together, and without them there are no accounts. They may also be in a file `.env` in the project
+folder, one `NAME=value` in each line; the environment wins. The program built by Nix finds this file if you start it in the
+project folder.
 
 Those for development are in [development/setup.md](development/setup.md#variables).
 
 ## Where your data lives
 
-| System | Folder                                                          |
-| ------ | --------------------------------------------------------------- |
-| macOS  | `~/Library/Application Support/Lucena Studio`                   |
-| Linux  | `$XDG_DATA_HOME/lucena-studio` (`~/.local/share/lucena-studio`) |
+In the browser, in the private storage that it keeps for the address of the page. So there are separate games for
 
-`--data DIR` or the variable `LUCENA_DATA_DIR` choose another folder. Your games, settings and layouts are in
-`lucena.sqlite`, the fetched games of other players in `online.sqlite`. To back up, stop the program and copy the folder. A new database starts with an empty folder "My games"
-and a few annotated classics, which do not count as your own games.
+- every browser, and every profile in it,
+- every port, and also for `127.0.0.1` and `localhost`. Use the address that the program prints.
 
-Up to version 0.2 the program was called Lucena Trainer, and so was its folder. The first start under the new name
-renames the folder, with everything in it. If the old program is still running, that waits until a later start.
+**If you clear the site data for this address, your games are deleted.** The page asks the browser to keep them also when the
+disk gets full, but the browser decides.
 
-## Your own engines
+**File → Save a backup of everything** writes one file, `lucena-<date>.sqlite`, with your games, folders, repertoires, training,
+settings and layouts. Games fetched from accounts of other players are not in it; fetch them again.
+**File → Restore a backup…** replaces everything in this browser with such a file, and all open tabs load again. A backup of
+a newer version does not open in an older one.
 
-`LUCENA_ENGINES` names a JSON file that replaces the built-in engine list. `{dir}` stands for the folder of this file:
-
-```json
-[
-  { "id": "stockfish", "name": "Stockfish", "family": "stockfish", "kind": "search", "command": "/path/to/stockfish" },
-  { "id": "maia3-5m", "name": "Maia 3 5M", "family": "maia", "kind": "policy", "elo": [600, 2600],
-    "command": "/path/to/maia3-uci", "args": ["{dir}/maia3-5m.pt"] }
-]
-```
-
-`kind` is `search` for normal analysis or `policy` for move prediction. A network of the kind `policy` needs `elo`
-(lowest and highest strength, set with the UCI option `Elo`). Optional are `args` and `options` (UCI options as strings). Functions that evaluate whole games need a search engine of the family
-`stockfish`. Engines are programs that run with your rights, so only list ones you trust.
-
-```sh
-LUCENA_ENGINES=$PWD/engines.json nix run .          # or: scripts/run.sh
-```
+A new installation starts with an empty folder "My games" and a few annotated classics, which do not count as your own
+games. How to take over the games of an earlier version is in
+[install.md](install.md#games-of-an-earlier-version).
 
 ## Data in the package
 
-The downloads are pinned by hash in [data/sources.json](../data/sources.json), for Nix and for the scripts. Two
-read-only reference databases are built from them.
+The engines are listed in [data/engines.json](../data/engines.json). The downloads are pinned by hash in
+[data/sources.json](../data/sources.json), for Nix and for the scripts. Two read-only reference databases are built from
+them.
 
 | Data                                                     | Download |
 | -------------------------------------------------------- | -------- |
@@ -71,6 +61,15 @@ read-only reference databases are built from them.
 | Maia 3 networks 79M, 23M and 5M                         | 428 MB   |
 | Opening names and the Inter Tight font                   | small    |
 
-The two databases take about 250 MB on disk. "Broadcasts 2026" holds games in which both players are rated 2000
-or higher and indexes the first 40 half-moves; "Lichess 2013" indexes the first 30. On top of this come Stockfish
-(about 95 MB installed), Lc0 and fonts. How the databases are built is in [development/data.md](development/data.md).
+"Broadcasts 2026" holds games in which both players are rated 2000 or higher and indexes the first 40 half-moves;
+"Lichess 2013" indexes the first 30. How the databases are built is in [development/data.md](development/data.md).
+
+The browser gets from this only what it needs, and keeps it:
+
+| What | When | Size |
+| ---- | ---- | ---- |
+| Reference databases | at the first start, in the background | about 250 MB |
+| Stockfish | when it is first used | about 100 MB |
+| A network of Maia | when it is first used | that of the network |
+
+All of it comes from the program on your own computer, not from the internet.

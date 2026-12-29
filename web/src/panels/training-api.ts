@@ -1,5 +1,6 @@
-// The training endpoints of the server and the state of the running search.
+// The training endpoints of the backend and the state of the running search.
 import { ApiError, api } from "@/lib/api";
+import { backend } from "@/lib/backend";
 import { createStore } from "@/lib/store";
 import type { Grade } from "./training-logic";
 
@@ -78,7 +79,7 @@ export interface DeckQuery {
 }
 
 async function call<T>(method: string, path: string, value?: unknown, signal?: AbortSignal): Promise<T> {
-  const response = await fetch(`/api/training${path}`, {
+  const response = await backend(`/training${path}`, {
     method,
     signal,
     ...(value === undefined ? {} : { headers: { "content-type": "application/json" }, body: JSON.stringify(value) }),
@@ -135,5 +136,5 @@ export async function startSearch(deck: Deck, games: number) {
 
 export const stopSearch = () => call<null>("DELETE", "/scan");
 
-/** Whose mistakes are searched. The server keeps the names under a setting that is older than this window. */
+/** Whose mistakes are searched. The backend keeps the names under a setting that is older than this window. */
 export const saveNames = (names: string[]) => api.saveSetting("player", names);

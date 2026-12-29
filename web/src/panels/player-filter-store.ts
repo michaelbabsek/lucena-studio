@@ -5,7 +5,7 @@ import { getDock } from "@/workspace/dock";
 import { migrate, whoOf } from "./player-logic";
 import type { PanelParams } from "./types";
 
-/** Without conditions on whose games these are: the window says that, and the server refuses both together. */
+/** Without conditions on whose games these are: the window says that, and the backend refuses both together. */
 export function readFilter(options: PanelParams["options"]): Filter {
   try {
     const filter: unknown = JSON.parse(String(options?.filter ?? "{}"));

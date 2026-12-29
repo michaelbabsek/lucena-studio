@@ -30,7 +30,6 @@ test("a promotion adds to the score of the pawn's move", () => {
   const [from, to] = [new Float32Array(64 * 4), new Float32Array(64 * 4)];
   from[49 * 4] = 6; // b7
   to.set([1, 0, 0, 0.5], 58 * 4); // c8
-  const scores = moveScores(ends, from, to);
-  expect(scores[49 * 64 + 58]).toBe(3);
-  expect([...scores.slice(4096 + 32 + 2 * 4, 4096 + 32 + 3 * 4)]).toEqual([5, 3, 3, 4]);
+  const queen = 4096 + 32 + 2 * 4;
+  expect([...moveScores(ends, from, to, [49 * 64 + 58, queen, queen + 1, queen + 2, queen + 3])]).toEqual([3, 5, 3, 3, 4]);
 });

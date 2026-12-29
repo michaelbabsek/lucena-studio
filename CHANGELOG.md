@@ -5,6 +5,27 @@ that means here.
 
 ## Unreleased
 
+**What you have to do:** games, settings and layouts are in the browser now, no longer in a folder on the disk. Take them over
+once: `node scripts/move-data.mjs` makes files of the old folder, and "File → Restore a backup…" puts them into the browser.
+Do not use the files of the old folder itself, the last changes may be missing in them. The steps are in
+[docs/install.md](docs/install.md#games-of-an-earlier-version). The old folder stays as it is.
+
+- Everything runs in the browser: storage, searches and engines. There is no server program any more, only a small one that
+  hands out the files of the page. Each browser and each port has games of its own, and clearing the site data of the
+  browser deletes them
+- "Save a backup of everything" and "Restore a backup…" in the menu "File": your games, repertoires, training, settings and
+  layouts in one file, games of other players in a second, to keep or to take to another browser or computer. Restoring replaces everything that is there
+- Several tabs can be open at the same time. They share the same games
+- The public databases are loaded into the browser at the first start, in the background; the bar at the top shows how far it
+  is
+- An account, if you set up a Supabase project for it: the same games, repertoires, training and settings on all your devices.
+  Without it nothing changes, and nothing is sent anywhere
+- Lc0 and Maia need a browser with WebGPU, for example a current Chrome or Edge. Without it they do not run, and neither do
+  "Moves by level" and "Pitfalls"; Stockfish always works. Private windows are not supported
+- The option `--data` is gone, and so are engine lists of your own and the variables `LUCENA_DATA_DIR`, `LUCENA_ENGINES`,
+  `LUCENA_REFERENCES`, `LUCENA_OPENINGS` and `LUCENA_RESOURCES`. The files for the page are in one folder, `LUCENA_SITE_DATA`
+- Building without Nix needs Rust from rustup with the target for WebAssembly, clang and `wasm-bindgen`, but no Stockfish
+  and Lc0 any more
 - New arrangements. "Analyse" shows everything for a game at once: board, notation, moves played, Stockfish, Lc0 and
   pitfalls. "Openings" is back for work on a repertoire: with moves played by masters, Maia and the pitfalls of the
   repertoire. "Training" is only that, and "Play" has the Game Review as a tab. Layouts you have changed stay as they are;
@@ -42,16 +63,15 @@ that means here.
 - Get the games of other players from Lichess or Chess.com. They are kept apart and never count as your own. Several names
   of a player can be connected, and players you often need can be pinned
 - Stockfish, Lc0 and Maia 3 run in the browser: Stockfish 19 as WebAssembly on several threads, Lc0 and Maia 3 on the
-  graphics processor through WebGPU, whatever its maker. The engine window names the graphics processor. Where a browser
-  cannot do it, the engine of the server takes over. Game Review, pitfalls and training still use the server
+  graphics processor through WebGPU, whatever its maker. The engine window names the graphics processor. Game Review,
+  pitfalls and training use the same engines
 - Maia 1 with its nine networks from 1100 to 1900 is gone, because Maia 3 covers 600 to 2600. Windows and running games
-  that used it go on with Maia 3 at the same strength. In an engine list of your own, delete the entries with `rating`:
-  the field no longer exists
+  that used it go on with Maia 3 at the same strength
 - Lucena Studio is a web application only. The Mac app with its disk image, the nix-darwin module, the entry in the
-  application menu on Linux and the option `--desktop` are gone. Your data stay where they are, because the program in
-  the browser uses the same data folder. Only the old app in Applications can be deleted
-- The program is now called Lucena Studio. Your games, settings and layouts move along at the first start: the data
-  folder gets the new name. The command is `lucena-studio`
+  application menu on Linux and the option `--desktop` are gone. You can delete the old app in Applications;
+  its games are in the same folder as those of the other earlier versions
+- The program is now called Lucena Studio, and the command is `lucena-studio`. `scripts/move-data.mjs` finds the folder of
+  Lucena Trainer as well
 - The kept layouts "Openings" and "Three boards" change their name with the language, and tie-breaks use its decimal
   sign
 - `nix run` works on a machine that has none of the data yet: Lichess refuses more than five downloads at a time, so
@@ -73,9 +93,7 @@ that means here.
 - "Pitfalls" also looks through a whole repertoire: where does another move cost next to nothing, but bring more? One
   click adds it
 - The Game Review finds pitfalls, too: where another move would have set the opponent of that game more problems
-- Maia 3 computes on the graphics processor (Metal, Vulkan) where there is one, and several positions at once. Without
-  one it uses the processor as before
-- Lc0 computes on the graphics processor of the Mac (Metal). A Game Review with it is ready several times sooner
+- Maia 3 looks at several positions at once
 - "Repertoire gaps" is gone, together with its fixed answers, which are deleted from the database at the first start.
   Your repertoires stay
 - The layout "Openings" is gone: "Analyse" has the same windows, and "Opening atlas" is under "Add window". It stays as
@@ -104,7 +122,7 @@ that means here.
   follow the next board you add, which stands beside the notation instead of covering it. The filter "Same position as
   board" lists only open boards
 - A board added to a layout is empty and no longer shares its game with a board of another layout
-- The development shell uses its own data folder and never the games of the installed program
+- A development build runs on a port of its own, so it never touches the games of the installed program
 
 ## 0.2.0 – 2026-12-24
 

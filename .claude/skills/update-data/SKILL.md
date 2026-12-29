@@ -8,6 +8,7 @@ description: Update the pinned downloads of Lucena Studio - Lichess broadcast mo
 Read the matching section of `docs/development/recipes.md` ("Update the broadcast months", "Add a data source", "Add an
 engine") and `docs/development/data.md`.
 
+- `data/engines.json` is served as it is; `network` names a file of `data/sources.json`.
 - `data/sources.json` and `data/engines.json` serve Nix **and** `scripts/`. Never put a URL or hash anywhere else.
 - **New month:** take the SHA-256 from <https://database.lichess.org/broadcast/sha256sums.txt> and convert it with
   `nix hash convert --hash-algo sha256 --to sri <hex>`. When the year changes, change the database name, the README and

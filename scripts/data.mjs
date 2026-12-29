@@ -1,14 +1,15 @@
 // Downloads the data of data/sources.json, checks the hashes and prepares .data/resources, like nix/data.nix does.
 // usage: node scripts/data.mjs [--minimal]
-import { spawn, spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { createReadStream, createWriteStream, existsSync } from "node:fs";
 import { copyFile, mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
-import { basename, delimiter, dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { fileURLToPath } from "node:url";
 import { createZstdDecompress } from "node:zlib";
+import { writeIndex } from "./references.mjs";
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const downloads = join(root, ".data/downloads");
@@ -53,7 +54,7 @@ async function folder(name, files) {
 
 /** Reference databases are built again only when their data, their settings or the builder change. */
 async function reference(entry) {
-  const core = join(root, "server/core/src");
+  const core = join(root, "wasm/core/src");
   const builder = createHash("sha256");
   for (const file of (await readdir(core, { recursive: true })).filter((f) => f.endsWith(".rs")).sort()) builder.update(await readFile(join(core, file)));
   const stamp = JSON.stringify({ entry, builder: builder.digest("hex") });
@@ -67,7 +68,7 @@ async function reference(entry) {
   const part = `${target}.part`;
   await rm(part, { force: true });
   const index = spawn(
-    join(root, "server/target/release/lucena-index"),
+    join(root, "wasm/target/release/lucena-index"),
     ["--name", entry.name, "--min-elo", String(entry.minElo), "--max-ply", String(entry.maxPly), "--out", part],
     { stdio: ["pipe", "inherit", "inherit"] },
   );
@@ -87,21 +88,6 @@ async function reference(entry) {
   await writeFile(mark, stamp);
 }
 
-/** The path as found, not the target of a link: package managers move that with every update. */
-function program(name) {
-  for (const dir of (process.env.PATH ?? "").split(delimiter)) {
-    const file = join(dir, name);
-    if (dir && existsSync(file)) return file;
-  }
-  return undefined;
-}
-
-/** What an engine calls itself, for example "Stockfish 19". */
-function nameOf(command) {
-  const { stdout } = spawnSync(command, { input: "uci\nquit\n", encoding: "utf8", timeout: 20_000 });
-  return /^id name (.+)$/m.exec(stdout ?? "")?.[1].trim();
-}
-
 await mkdir(downloads, { recursive: true });
 await folder("openings", sources.openings);
 
@@ -116,29 +102,15 @@ for (const { installAs, ...font } of sources.fonts) {
   }
 }
 
-const stockfish = program("stockfish");
-const lc0 = minimal ? undefined : program("lc0");
-const built = join(root, "server/target/release/maia3-uci");
-const maia3 = !minimal && existsSync(built) ? built : undefined;
-const places = {
-  "{stockfish}": stockfish,
-  "{lc0}": lc0,
-  "{maia3}": maia3,
-  "{networks}": "{dir}/networks",
-  "{stockfishName}": stockfish && (nameOf(stockfish) ?? "Stockfish"),
-  "{lc0Name}": lc0 && (nameOf(lc0) ?? "Lc0"),
-};
-const fill = (text) => Object.entries(places).reduce((t, [from, to]) => t.replaceAll(from, to ?? from), text);
-const engines = JSON.parse(await readFile(join(root, "data/engines.json"), "utf8"))
-  .filter((engine) => places[engine.command])
-  .map((engine) => ({ ...engine, name: fill(engine.name), command: fill(engine.command), ...(engine.args && { args: engine.args.map(fill) }) }));
-// Only the networks of the engines that are there.
-const used = JSON.stringify(engines);
-await folder("networks", sources.networks.filter(({ url }) => used.includes(`/${basename(url)}"`)));
+// Without the networks only the engines that need none are left.
+const engines = JSON.parse(await readFile(join(root, "data/engines.json"), "utf8")).filter(({ network }) => !minimal || !network);
+const used = engines.map(({ network }) => network).filter(Boolean);
+await folder("networks", sources.networks.filter(({ url }) => used.includes(basename(url))));
+for (const name of used) if (!existsSync(join(resources, "networks", name))) throw new Error(`${name} is missing in data/sources.json`);
 await writeFile(join(resources, "engines.json"), `${JSON.stringify(engines, null, 2)}\n`);
-console.log(`  engines: ${engines.map((e) => e.name).join(", ") || "none"}`);
+console.log(`  engines: ${engines.map((e) => e.name).join(", ")}`);
 
-if (!minimal) {
-  await mkdir(join(resources, "references"), { recursive: true });
-  for (const entry of sources.references) await reference(entry);
-}
+const references = join(resources, "references");
+await mkdir(references, { recursive: true });
+if (!minimal) for (const entry of sources.references) await reference(entry);
+await writeIndex(references);

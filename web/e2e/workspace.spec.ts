@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { expect, openLayout, test } from "./app";
+import { api, begin, expect, openLayout, relaunch, test } from "./app";
 
 const PGN = `[Event "Club league"]
 [Date "2026.11.15"]
@@ -53,7 +53,7 @@ test("opens games from the file explorer on the current board and keeps unsaved 
   await expect(app.getByText("Kasparov, Garry").first()).toBeVisible();
 });
 
-test("adds boards to every layout and opens games on the selected one", async ({ app, url }) => {
+test("adds boards to every layout and opens games on the selected one", async ({ app }) => {
   const tab = (name: string) => app.locator("[data-tour=tab]", { hasText: name });
   const add = async () => {
     await app.getByRole("button", { name: "Add window" }).click();
@@ -86,13 +86,11 @@ test("adds boards to every layout and opens games on the selected one", async ({
 
   // An earlier version had a layout "Three boards". It goes, unless the user saved it.
   await app.waitForTimeout(1500);
-  const saved = await (await app.request.get(`${url}/api/settings/workspace`)).json();
+  const saved = await api.get(app, "/settings/workspace");
   const { working } = saved.layouts.find((l: { id: string }) => l.id === "analyse");
   const reopen = async (three: object) => {
-    await app.goto("about:blank");
     const old = { ...saved, version: 3, active: "three", layouts: [...saved.layouts, { id: "three", template: "three", ...three }] };
-    await app.request.put(`${url}/api/settings/workspace`, { data: old, headers: { "content-type": "application/json", origin: url } });
-    await app.goto(url);
+    await relaunch(app, old);
   };
   const layouts = app.getByRole("navigation", { name: "Layouts" });
   await reopen({ working });
@@ -108,10 +106,8 @@ test("adds boards to every layout and opens games on the selected one", async ({
   gaps.panels[id].params = { kind: "repertoire" };
   const before = saved.layouts.filter((l: { id: string }) => l.id !== "openings");
   const openings = async (prepare: object) => {
-    await app.goto("about:blank");
     const old = { ...saved, version: 5, active: "prepare", layouts: [...before, { id: "prepare", template: "prepare", ...prepare }] };
-    await app.request.put(`${url}/api/settings/workspace`, { data: old, headers: { "content-type": "application/json", origin: url } });
-    await app.goto(url);
+    await relaunch(app, old);
   };
   await openings({ working: gaps });
   await expect(layouts.getByRole("button", { name: /^Analyse/ })).toHaveAttribute("aria-current", "page");
@@ -214,9 +210,11 @@ test("imports files, skips duplicates, reports errors, filters and exports", asy
   expect(pgn).not.toContain("Ivers");
 });
 
-test("changes the headers of an own game and leaves its moves alone", async ({ app, url }) => {
+test("changes the headers of an own game and leaves its moves alone", async ({ app }) => {
   const first = '[Event "League"]\n[White "Brenner, Falk"]\n[Black "Wessling, Arne"]\n[Result "1-0"]\n[WhiteTitle "FM"]\n\n1. e4 { [%clk 1:30:00] good } c5 (1... e5 $1 2. Nf3) 2. Nf3 1-0\n';
-  await app.request.post(`${url}/api/import?collection=${(await (await app.request.get(`${url}/api/collections`)).json()).find((c: { sample: boolean }) => !c.sample).id}&keepDuplicates=false`, { data: first, headers: { "content-type": "application/x-chess-pgn", origin: url } });
+  const folder = (await api.get(app, "/collections")).find((c: { sample: boolean }) => !c.sample).id;
+  await api.post(app, `/import?collection=${folder}`, first);
+  await expect.poll(async () => (await api.get(app, "/games")).total).toBe(1);
   const game = files(app).getByRole("option", { name: /Brenner, Falk/ });
   await app.reload();
   await game.click();
@@ -243,8 +241,8 @@ test("changes the headers of an own game and leaves its moves alone", async ({ a
   const changed = files(app).getByRole("option", { name: /0–1.*Lind, Eva/ });
   await expect(changed).toBeVisible();
   await expect(app.locator("[data-tour=tab]", { hasText: "Brenner – Lind" })).toBeVisible();
-  const id = (await (await app.request.get(`${url}/api/games?limit=1`)).json()).games[0].id;
-  const pgn = await (await app.request.get(`${url}/api/games/mine/${id}/pgn`)).text();
+  const id = (await api.get(app, "/games?limit=1")).games[0].id;
+  const pgn = await api.text(app, `/games/mine/${id}/pgn`);
   for (const part of ['[Black "Lind, Eva \\"Evi\\""]', '[Date "2026.12.24"]', '[WhiteTitle "IM"]', '[Hall "Halle 3"]', "1. e4 { [%clk 1:30:00] good } 1... c5 (1... e5 $1 2. Nf3) 2. Nf3 0-1"]) expect(pgn).toContain(part);
 
   // Again, with the key: the window shows what is stored now.
@@ -255,12 +253,12 @@ test("changes the headers of an own game and leaves its moves alone", async ({ a
   await dialog.getByRole("button", { name: "Remove Hall" }).click();
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(dialog).toHaveCount(0);
-  expect(await (await app.request.get(`${url}/api/games/mine/${id}/pgn`)).text()).not.toContain("Hall");
+  expect(await api.text(app, `/games/mine/${id}/pgn`)).not.toContain("Hall");
   await app.keyboard.press("e");
   await expect(field("White: Title")).toHaveValue("IM");
 });
 
-test("analyses with Stockfish and plays against Maia", async ({ app, url }) => {
+test("analyses with Stockfish and plays against Maia", async ({ app }) => {
   await expect(app.getByText(/Depth (1\d|2\d)/).filter({ visible: true }).first()).toBeVisible({ timeout: 45_000 });
   await openLayout(app, "Play");
   await app.getByRole("button", { name: "New game", exact: true }).click();
@@ -271,8 +269,8 @@ test("analyses with Stockfish and plays against Maia", async ({ app, url }) => {
   const square = (file: number, rank: number) => [box.x + ((file - 0.5) * box.width) / 8, box.y + ((8.5 - rank) * box.height) / 8] as const;
   await app.mouse.click(...square(5, 2));
   await app.mouse.click(...square(5, 4));
-  // White's move and the reply of the engine, as the server has stored them.
-  const pgn = async () => (await (await app.request.get(`${url}/api/settings/workspace`)).json())?.boards?.[4]?.pgn ?? "";
+  // White's move and the reply of the engine, as the backend has stored them.
+  const pgn = async () => (await api.get(app, "/settings/workspace"))?.boards?.[4]?.pgn ?? "";
   await expect.poll(pgn, { timeout: 30_000 }).toMatch(/1\. e4 [a-hN]\S+/);
 
   // The bar says nothing during the game, and works as soon as it is over.
@@ -447,17 +445,13 @@ test("goes on from any board against an engine, or from a FEN", async ({ app }) 
   await expect(app.getByRole("tab", { name: /^(Stockfish .* – You|You – Stockfish .*)$/ })).toHaveCount(2);
 });
 
-test("runs Stockfish in the browser, with several threads and without the server", async ({ page, url }) => {
-  await page.request.put(`${url}/api/settings/tour`, { data: '"seen"', headers: { "content-type": "application/json", origin: url } });
-  const sessions: string[] = [];
-  page.on("websocket", (socket) => sessions.push(socket.url()));
-  await page.goto(url);
+test("runs Stockfish in the browser, with several threads", async ({ page, url }) => {
+  await begin(page, url);
   expect(await page.evaluate(() => globalThis.crossOriginIsolated)).toBe(true);
   await expect(page.getByText(/Depth (1\d|2\d)/).filter({ visible: true }).first()).toBeVisible({ timeout: 45_000 });
-  expect(sessions.filter((to) => to.includes("/engines/stockfish/"))).toEqual([]);
 });
 
-test("sets the strength of Maia from 600 to 2600 and moves old windows to the new network", async ({ app, url }) => {
+test("sets the strength of Maia from 600 to 2600 and moves old windows to the new network", async ({ app }) => {
   const maia = app.locator(".dv-groupview", { has: app.locator("[data-tour=tab]", { hasText: "Maia 3" }) });
   const strength = maia.getByRole("slider", { name: "Playing strength" });
   const popular = app.getByRole("list", { name: "What people play here" }).getByRole("listitem");
@@ -477,19 +471,19 @@ test("sets the strength of Maia from 600 to 2600 and moves old windows to the ne
 
   // A workspace that still names a network of Maia 1.
   await app.waitForTimeout(1500);
-  const saved = await (await app.request.get(`${url}/api/settings/workspace`)).text();
+  const saved = await api.text(app, "/settings/workspace");
   expect(saved).toContain('"engine":"maia3-79m"');
   const old = JSON.parse(saved.replaceAll(/"engine":"maia3-79m"(,"elo":\d+)?/g, '"engine":"maia-1700"').replaceAll(/"elo":600,?/g, ""));
   // Supplied layouts get their new arrangement unless the user has saved them.
   for (const layout of old.layouts) if (layout.id === "openings") Object.assign(layout, { saved: layout.working });
-  await app.goto("about:blank");
-  await app.request.put(`${url}/api/settings/workspace`, { data: old, headers: { "content-type": "application/json", origin: url } });
-  await app.goto(url);
+  await relaunch(app, old);
   await expect(tab("Maia 3 (1700)")).toBeVisible();
   await expect(strength).toHaveValue("1700");
 });
 
 test("reviews a game with the engine of one's choice and estimates the Elo with Maia", async ({ app }) => {
+  // Without a graphics processor Maia needs a minute or two for the many levels of 88 positions.
+  test.setTimeout(240_000);
   await app.locator("[data-tour=tab]", { hasText: "Game Review" }).click();
   const report = app.locator(".dv-groupview", { has: app.locator("[data-tour=tab]", { hasText: "Game Review" }) });
   const engine = report.getByRole("combobox", { name: "Engine", exact: true });
@@ -499,15 +493,15 @@ test("reviews a game with the engine of one's choice and estimates the Elo with 
   await engine.selectOption("maia3-5m");
   await report.getByRole("button", { name: "Analyse game" }).click();
   const players = report.getByRole("table", { name: "Estimated Elo" });
-  await expect(players.getByRole("row", { name: /Estimated Elo/ })).toContainText(/\d{3,4}.*\d{3,4}/, { timeout: 60_000 });
-  await expect(report.getByRole("button", { name: "Stop" })).toHaveCount(0, { timeout: 60_000 });
+  await expect(players.getByRole("row", { name: /Estimated Elo/ })).toContainText(/\d{3,4}.*\d{3,4}/, { timeout: 180_000 });
+  await expect(report.getByRole("button", { name: "Stop" })).toHaveCount(0, { timeout: 180_000 });
   // A move of the list leads to its position.
   await report.getByRole("table", { name: "Strength for each move" }).getByRole("button").nth(2).click();
   await app.locator("[data-tour=tab]", { hasText: "Notation" }).click();
   await expect(app.getByText("Move 2 of 44")).toBeVisible();
 });
 
-test("brings a changed layout back without hiding moves that are not saved", async ({ app, url }) => {
+test("brings a changed layout back without hiding moves that are not saved", async ({ app }) => {
   const tabs = app.locator("[data-tour=tab]");
   for (const name of ["Notation", "Moves played", "Stockfish", "Lc0", "Pitfalls"]) await expect(tabs.filter({ hasText: name })).toBeVisible();
   // Another board, side by side with nothing else, and a move on it.
@@ -538,13 +532,11 @@ test("brings a changed layout back without hiding moves that are not saved", asy
 
   // Layouts that nobody has changed get the new arrangement and the new layout, changed ones stay.
   await app.waitForTimeout(1500);
-  const saved = await (await app.request.get(`${url}/api/settings/workspace`)).json();
+  const saved = await api.get(app, "/settings/workspace");
   const { working } = saved.layouts.find((l: { id: string }) => l.id === "openings");
   const reopen = async (edited: boolean) => {
-    await app.goto("about:blank");
     const layouts = [{ id: "analyse", template: "analyse", working, edited }];
-    await app.request.put(`${url}/api/settings/workspace`, { data: { ...saved, version: 7, active: "analyse", layouts, boards: {} }, headers: { "content-type": "application/json", origin: url } });
-    await app.goto(url);
+    await relaunch(app, { ...saved, version: 7, active: "analyse", layouts, boards: {} });
     await expect(app.getByRole("navigation", { name: "Layouts" }).getByRole("button", { name: /^Openings/ })).toBeVisible();
   };
   await reopen(false);
@@ -576,21 +568,17 @@ test("remembers boards, layouts, language and colours", async ({ app }) => {
   await app.getByRole("button", { name: "Window", exact: true }).click();
   await app.getByRole("menuitem", { name: "Deutsch" }).click();
   await expect(app.getByRole("button", { name: "Fenster hinzufügen" })).toBeVisible();
-  const saved = app.waitForResponse((r) => r.url().endsWith("/settings/workspace") && r.request().method() === "PUT");
-  await saved;
+  await expect.poll(async () => (await api.get(app, "/settings/workspace"))?.language).toBe("de");
   await app.reload();
   await expect(app.getByRole("button", { name: "Fenster hinzufügen" })).toBeVisible();
   await expect(app.locator("html")).toHaveAttribute("data-theme", "dark");
   await expect(app.locator("html")).toHaveAttribute("lang", "de");
 });
 
-test("keeps the look that was called dark before there were three", async ({ app, url }) => {
+test("keeps the look that was called dark before there were three", async ({ app }) => {
   const table = () => app.evaluate(() => getComputedStyle(document.body).backgroundColor);
-  const headers = { "content-type": "application/json", origin: url };
   const saved = { layouts: [{ id: "analyse", template: "analyse" }], active: "analyse", theme: "dark", language: "en", activeBoard: 1, boards: {} };
-  await app.goto("about:blank");
-  await app.request.put(`${url}/api/settings/workspace`, { headers, data: { ...saved, version: 6 } });
-  await app.goto(url);
+  await relaunch(app, { ...saved, version: 6 });
   await expect(app.locator("html")).toHaveAttribute("data-theme", "lucena");
   expect(await table()).toBe("rgb(89, 0, 10)");
   await app.getByRole("button", { name: "Window", exact: true }).click();
@@ -657,8 +645,6 @@ test("fetches games of an account in the browser", async ({ app, context }) => {
 test("answers only its own page", async ({ request, url }) => {
   const page = await request.get(url);
   expect(page.headers()["content-security-policy"]).toContain("default-src 'self'");
-  const foreign = await request.get(`${url}/api/sources`, { headers: { origin: "https://example.org" } });
-  expect(foreign.status()).toBe(403);
-  const rebound = await request.get(`${url}/api/sources`, { headers: { host: "example.org" } });
+  const rebound = await request.get(url, { headers: { host: "example.org" } });
   expect(rebound.status()).toBe(403);
 });

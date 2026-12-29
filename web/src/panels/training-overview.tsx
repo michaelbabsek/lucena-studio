@@ -7,7 +7,7 @@ import { type Deck, type Overview, PHASES, type Phase, THEMES, type Theme } from
 import { type Cell, calendar, dayToIso, todayOf } from "./training-logic";
 
 const THRESHOLDS = [10, 15, 20, 30] as const;
-/** Days until the next review per box, as on the server. */
+/** Days until the next review per box, as on the backend. */
 const GAPS = [0, 1, 3, 7, 16, 35, 90];
 const WEEKS = 26;
 

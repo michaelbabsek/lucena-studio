@@ -7,14 +7,14 @@ import { clean, parseDate } from "./games-filters";
 export type View = "player" | undefined;
 export type Field = "player" | "opponent" | "color" | "result" | "elo" | "date" | "speeds" | "eco" | "event" | "moves" | "annotated" | "position" | "fen" | `tag:${string}`;
 
-/** The server takes no more headers at once. */
+/** The backend takes no more headers at once. */
 const MAX_TAGS = 10;
 /** Of use to programs only. They are found by typing, but not offered. */
 const TECHNICAL = /^(UTC|FEN$|SetUp$|PlyCount$|Variant$|FideId$|RatingDiff$|Current|Timezone$|StartTime$|EndTime$|GameId$|Link$|Source)|(URL|Url|Id|ID)$/;
 
 const tagOf = (field: Field) => (field.startsWith("tag:") ? field.slice(4) : undefined);
 export const isRange = (field: Field): field is "elo" | "date" | "moves" => field === "elo" || field === "date" || field === "moves";
-/** Fields with free text, whose values the server knows. */
+/** Fields with free text, whose values the backend knows. */
 export const isText = (field: Field) => field === "player" || field === "opponent" || field === "eco" || field === "event" || field.startsWith("tag:");
 /** Win, loss, colour and opponent only have a meaning for somebody. */
 export const isSided = (filter: Filter, view: View) => !!view || !!filter.player;
@@ -252,7 +252,7 @@ interface Typed {
   year: number;
 }
 
-/** What typed text means without asking the server, the most sensible first. */
+/** What typed text means without asking the backend, the most sensible first. */
 export function localSuggestions({ text, filter, view, fields, t, date, year }: Typed): Suggestion[] {
   const typed = text.trim();
   if (!typed) return [];
@@ -297,7 +297,7 @@ export function foundSuggestions(text: string, found: readonly { field: Field; v
   return [...found].sort((a, b) => games(b.values) - games(a.values)).flatMap(({ field, values }) => valueSuggestions(field, text, values, filter, name(field)));
 }
 
-/** How the server is asked for the values of a field: without this field. */
+/** How the backend is asked for the values of a field: without this field. */
 export function valueQuery(field: Field, filter: Filter, view: View): { field: string; filter: Filter } {
   return { field: tagOf(field) ?? field, filter: without(filter, field, view) };
 }

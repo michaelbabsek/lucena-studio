@@ -36,7 +36,7 @@ export function Tally({ imported, duplicates, failed, running }: { imported: num
   );
 }
 
-/** The server explains itself in English; the usual reasons are put into the user's language here. */
+/** The backend explains itself in English; the usual reasons are put into the user's language here. */
 export function useReason() {
   const { t } = useI18n();
   return (reason: string) => {

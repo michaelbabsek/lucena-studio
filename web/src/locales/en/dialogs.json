@@ -52,7 +52,7 @@
   "dialogs.job.hide": "Continue in background",
   "dialogs.job.show": "View games",
   "dialogs.job.stopped": "The import stopped early. Games up to this point were kept.",
-  "dialogs.job.lost": "The server no longer answers. Check that Lucena Studio is running and import the file again; stored games are skipped.",
+  "dialogs.job.lost": "The import was interrupted. Import the file again; stored games are skipped.",
   "dialogs.job.notice": "Import finished: {imported} new, {duplicates} already stored, {failed} faulty.",
   "dialogs.errors.show": "Errors",
   "dialogs.errors.export": "Save error list",
@@ -115,5 +115,11 @@
   "dialogs.deleteDatabase.empty": "The folder is empty, no games are lost.",
   "dialogs.deleteDatabase.below": "The folders below it stay and move to the top level: {names}.",
   "dialogs.deleteDatabase.action": "Delete folder",
+  "dialogs.restore.title": "Restore a backup",
+  "dialogs.restore.description": "The backup replaces all games, repertoires and settings in this browser.",
+  "dialogs.restore.choose": "Choose file…",
+  "dialogs.restore.none": "A file from “Save a backup of everything”, or the files that move-data.mjs made of an earlier version.",
+  "dialogs.restore.action": "Replace everything",
+  "dialogs.restore.failed": "“{name}” is not a backup that this version can read. Nothing was changed.",
   "dialogs.deleteDatabase.done": "“{name}” deleted."
 }

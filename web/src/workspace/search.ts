@@ -124,7 +124,7 @@ const OPENINGS: Record<string, string> = {
 };
 const KEPT = new Set(["variante", "verteidigung", "eroffnung", "partie", "spiel", "system", "angriff"]);
 
-/** The opening names of the server are English; this lets German ones find them, also half-typed. */
+/** The opening names of the backend are English; this lets German ones find them, also half-typed. */
 export function englishOpening(query: string): string {
   return query
     .split(/\s+/)
@@ -138,7 +138,7 @@ export function englishOpening(query: string): string {
     .join(" ");
 }
 
-/** Database names are "Carlsen, Magnus"; the server searches one part, so the longest word goes there. */
+/** Database names are "Carlsen, Magnus"; the backend searches one part, so the longest word goes there. */
 export const longestWord = (query: string) =>
   query
     .split(/[\s,–-]+/)

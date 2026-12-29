@@ -1,5 +1,6 @@
-// Lines in which people of a chosen strength go wrong: what the server finds, and how the window arranges it.
+// Lines in which people of a chosen strength go wrong: what the backend finds, and how the window arranges it.
 import { useCallback, useEffect, useRef, useState } from "react";
+import { type Connection, connect } from "@/lib/backend";
 import { START_FEN, type Path, type Tree, describeLine, emptyTree, fenAt, play } from "@/lib/game";
 import { movesTo } from "./engine-logic";
 import { type Colour, type Quality, rate, turnOf } from "./report-score";
@@ -84,7 +85,7 @@ export function typicalMistake(line: PitLine): Reply | undefined {
   return replies.filter((r) => r.loss >= 5).sort((a, b) => b.percent - a.percent)[0];
 }
 
-/** The order of the server, but the row the user reads stays where it is, even if the search has dropped it. */
+/** The order of the backend, but the row the user reads stays where it is, even if the search has dropped it. */
 export function arrange(old: PitLine[], fresh: PitLine[], open: string | null): PitLine[] {
   const at = open === null ? -1 : old.findIndex((l) => keyOf(l) === open);
   if (at < 0) return fresh;
@@ -166,7 +167,7 @@ export function usePitfalls() {
   const [search, setSearch] = useState<Search | null>(null);
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const socket = useRef<WebSocket | null>(null);
+  const socket = useRef<Connection | null>(null);
 
   const stop = useCallback(() => {
     const ws = socket.current;
@@ -182,8 +183,7 @@ export function usePitfalls() {
       setError(null);
       setRunning(true);
       setSearch({ place, settings, positions: 0, seconds: 0, done: false, lines: [] });
-      const { protocol, host } = window.location;
-      const ws = new WebSocket(`${protocol === "https:" ? "wss" : "ws"}://${host}/api/pitfalls/session`);
+      const ws = connect("/pitfalls/session");
       socket.current = ws;
       ws.onopen = () => ws.send(JSON.stringify({ ...settings, side: sideOf(place), start: place.start === START_FEN ? null : place.start, moves: place.moves }));
       ws.onmessage = (message) => {

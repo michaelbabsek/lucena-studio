@@ -1,6 +1,8 @@
 import { ChevronDown, CloudOff, PictureInPicture2, Plus, Search, UserRoundSearch } from "lucide-react";
-import { type DragEvent, type KeyboardEvent, useLayoutEffect, useRef, useState } from "react";
+import { type DragEvent, type KeyboardEvent, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Lockup } from "@/brand/logo";
+import { AccountButton } from "@/cloud/button";
+import { references } from "@/lib/backend";
 import { copyFen, copyPgn, newGame, editBoard } from "@/lib/actions";
 import type { EngineInfo } from "@/lib/api";
 import { cn } from "@/lib/cn";
@@ -13,7 +15,7 @@ import { Chip } from "@/ui/chip";
 import { Dialog } from "@/ui/dialog";
 import { Field, Input } from "@/ui/field";
 import { Menu, MenuGroup, MenuItem } from "@/ui/menu";
-import { addEngine, exportMine, themes } from "./commands";
+import { addEngine, backUp, exportMine, themes } from "./commands";
 import { addWindow, detach, reopenDetached, view } from "./dock";
 import { type Layout, addLayout, addTemplate, analysisLayout, changeLanguage, deleteLayout, layoutName, missingTemplates, openLayout, originalLayout, renameLayout, resetLayout, saveLayout, session, setTheme } from "./session";
 import { hintOf, layoutHint, showOverlay, showPlayers } from "./shortcuts";
@@ -269,8 +271,14 @@ function Status() {
   const detached = view.use((s) => s.detached);
   const blocked = view.use((s) => s.blocked.length);
   const online = session.use((s) => s.online);
+  const loading = useSyncExternalStore(references.subscribe, references.loading);
   return (
     <>
+      {loading[0] && (
+        <span role="status" className="text-bar-foreground/75 max-xl:sr-only">
+          {t("workspace.loadingDatabase", { name: loading[0].name, percent: Math.floor(loading[0].share * 100) })}
+        </span>
+      )}
       {!online && (
         <span role="alert" title={t("workspace.offline")} className="flex items-center gap-1.5 rounded-md bg-bar-active px-2 py-1 font-medium text-bar-active-foreground [&_svg]:size-3.5">
           <CloudOff />
@@ -311,6 +319,8 @@ export function Bar() {
           <MenuItem onClick={() => openDialog({ type: "database" })}>{t("workspace.newDatabase")}</MenuItem>
           <MenuItem onClick={() => openDialog({ type: "book" })}>{t("workspace.newBook")}</MenuItem>
           <MenuItem onClick={() => void exportMine()}>{t("workspace.exportMine")}</MenuItem>
+          <MenuItem onClick={() => void backUp()}>{t("workspace.backup")}</MenuItem>
+          <MenuItem onClick={() => openDialog({ type: "restore" })}>{t("workspace.restoreBackup")}</MenuItem>
         </Menu>
         <Menu trigger={menu(t("workspace.game"))}>
           <MenuItem onClick={() => newGame()}>{t("workspace.newGame")}</MenuItem>
@@ -363,6 +373,7 @@ export function Bar() {
             <span className="text-[11px] opacity-75 max-md:hidden">{hintOf("palette")}</span>
           </Button>
           <AddWindow />
+          <AccountButton />
         </div>
       )}
     </header>

@@ -14,10 +14,20 @@ export interface Gpu {
   lost: Promise<never>;
 }
 
+/** The window of the engine has a text of its own for this. */
+export const NO_GPU = "this browser gives no access to the graphics processor";
+
+/** The best graphics processor there is, or one that is only imitated: much slower, but nothing else could calculate. */
+export async function findAdapter(): Promise<GPUAdapter> {
+  const ask = (options: GPURequestAdapterOptions) => navigator.gpu?.requestAdapter(options).catch(() => null);
+  const adapter = (await ask({ powerPreference: "high-performance" })) ?? (await ask({ forceFallbackAdapter: true }));
+  if (!adapter) throw new Error(NO_GPU);
+  return adapter;
+}
+
 /** `needed`: bytes of the largest buffer. Without asking, a device allows only 128 MB, even if the processor can do more. */
 export async function openGpu(needed = 0): Promise<Gpu> {
-  const adapter = await navigator.gpu?.requestAdapter({ powerPreference: "high-performance" });
-  if (!adapter) throw new Error("this browser gives no access to the graphics processor");
+  const adapter = await findAdapter();
   const limits = ["maxBufferSize", "maxStorageBufferBindingSize"] as const;
   if (limits.some((limit) => adapter.limits[limit] < needed)) throw new Error("the network is too large for this graphics processor");
   // A device never gets less than the standard limits, so small wishes are left out.
@@ -66,13 +76,13 @@ export function filled(device: GPUDevice, size: number, usage: GPUBufferUsageFla
 export const upload = (device: GPUDevice, values: Float32Array | Uint32Array, usage: GPUBufferUsageFlags): GPUBuffer =>
   filled(device, values.byteLength, usage, (target) => new Uint8Array(target).set(new Uint8Array(values.buffer, values.byteOffset, values.byteLength)));
 
-/** Ends the work in `encoder` and reads the numbers of `buffers`, one after the other. `staging` has room for all of them. */
-export async function readBack(device: GPUDevice, encoder: GPUCommandEncoder, buffers: readonly GPUBuffer[], staging: GPUBuffer): Promise<Float32Array[]> {
+/** Ends the work in `encoder` and reads the first bytes of buffers, one after the other. `staging` has room for all of them. */
+export async function readBack(device: GPUDevice, encoder: GPUCommandEncoder, wanted: readonly (readonly [buffer: GPUBuffer, bytes: number])[], staging: GPUBuffer): Promise<Float32Array[]> {
   let end = 0;
-  const parts = buffers.map((buffer) => {
+  const parts = wanted.map(([buffer, bytes]) => {
     const start = end;
-    encoder.copyBufferToBuffer(buffer, 0, staging, start, buffer.size);
-    end += buffer.size;
+    encoder.copyBufferToBuffer(buffer, 0, staging, start, bytes);
+    end += bytes;
     return [start, end] as const;
   });
   device.queue.submit([encoder.finish()]);

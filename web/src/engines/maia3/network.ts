@@ -154,8 +154,11 @@ export function networkInput({ eloLow, eloHigh }: Ends, planes: Uint8Array, elo:
   return out;
 }
 
-/** Scores of all moves, from the last layer seen as start and as target of a move: from-to pairs, then promotions with 8 files, 8 target files and 4 pieces. */
-export function moveScores({ promotion }: Ends, from: Float32Array, to: Float32Array): Float32Array {
+/**
+ * Scores of the moves in `wanted`, from the last layer seen as start and as target of a move. The network counts them so:
+ * first all pairs of squares, then promotions with 8 files, 8 target files and 4 pieces.
+ */
+export function moveScores({ promotion }: Ends, from: Float32Array, to: Float32Array, wanted: readonly number[]): Float32Array {
   const size = promotion.inputs;
   const scale = Math.sqrt(size);
   const dot = (a: Float32Array, i: number, b: Float32Array, k: number) => {
@@ -163,15 +166,12 @@ export function moveScores({ promotion }: Ends, from: Float32Array, to: Float32A
     for (let n = 0; n < size; n++) sum += (a[i * size + n] as number) * (b[k * size + n] as number);
     return sum;
   };
-  const scores = new Float32Array(SQUARES * SQUARES + 256);
-  for (let i = 0; i < SQUARES; i++) for (let k = 0; k < SQUARES; k++) scores[i * SQUARES + k] = dot(from, i, to, k) / scale;
-  for (let target = 0; target < 8; target++) {
-    for (let piece = 0; piece < 4; piece++) {
-      const extra = dot(promotion.values, piece, to, 56 + target) * scale;
-      for (let file = 0; file < 8; file++) scores[SQUARES * SQUARES + file * 32 + target * 4 + piece] = (scores[(48 + file) * SQUARES + 56 + target] as number) + extra;
-    }
-  }
-  return scores;
+  return Float32Array.from(wanted, (index) => {
+    const promoting = index - SQUARES * SQUARES;
+    if (promoting < 0) return dot(from, index >> 6, to, index & 63) / scale;
+    const target = 56 + ((promoting >> 2) & 7);
+    return dot(from, 48 + (promoting >> 5), to, target) / scale + dot(promotion.values, promoting & 3, to, target) * scale;
+  });
 }
 
 export const REACH = 6;

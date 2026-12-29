@@ -1,14 +1,8 @@
-import { expect, test } from "./app";
+import { expect, relaunch, test } from "./app";
 
-test("finds lines in which people go wrong and shows them on the board", async ({ app, url }) => {
+test("finds lines in which people go wrong and shows them on the board", async ({ app }) => {
   const pgn = "1. e4 e5 2. Nf3 Nc6 *";
-  // Leaving the page would save the old workspace over it.
-  await app.goto("about:blank");
-  await app.request.put(`${url}/api/settings/workspace`, {
-    data: { version: 5, layouts: [{ id: "analyse", template: "analyse" }], active: "analyse", theme: "light", language: "en", activeBoard: 1, boards: { 1: { pgn, path: [0, 0, 0, 0], flipped: true, dirty: false } } },
-    headers: { origin: url },
-  });
-  await app.goto(url);
+  await relaunch(app, { version: 5, layouts: [{ id: "analyse", template: "analyse" }], active: "analyse", theme: "light", language: "en", activeBoard: 1, boards: { 1: { pgn, path: [0, 0, 0, 0], flipped: true, dirty: false } } });
   const tab = app.locator("[data-tour=tab]", { hasText: "Pitfalls" });
   await tab.click();
   const panel = app.locator(".dv-groupview").filter({ has: tab });
@@ -84,24 +78,27 @@ test("finds lines in which people go wrong and shows them on the board", async (
   await expect(side).toHaveText("Black");
 });
 
-test("searches the position on the board, not an earlier one of the game", async ({ app, url }) => {
+test("searches the position on the board, not an earlier one of the game", async ({ app }) => {
   const asked: { moves: string[]; elo: number; pace: string }[] = [];
-  app.on("websocket", (ws) => {
-    if (ws.url().endsWith("/pitfalls/session")) ws.on("framesent", (f) => asked.push(JSON.parse(String(f.payload))));
+  await app.exposeFunction("told", (text: string) => asked.push(JSON.parse(text)));
+  await app.addInitScript(() => {
+    const post = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (this: Worker, ...said: unknown[]) {
+      const { type, text } = said[0] as { type?: string; text?: string };
+      if (type === "send" && text?.includes('"pace"')) (window as unknown as { told: (text: string) => void }).told(text);
+      return post.apply(this, said as [unknown]);
+    } as Worker["postMessage"];
   });
   const last = () => asked.at(-1)?.moves.length;
   const pgn = "1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 4. d3 Nf6 5. O-O d6 *";
-  await app.goto("about:blank");
-  await app.request.put(`${url}/api/settings/workspace`, {
-    data: { version: 5, layouts: [{ id: "analyse", template: "analyse" }], active: "analyse", theme: "light", language: "en", activeBoard: 1, boards: { 1: { pgn, path: [0, 0, 0, 0], flipped: false, dirty: false } } },
-    headers: { origin: url },
-  });
-  await app.goto(url);
+  await relaunch(app, { version: 5, layouts: [{ id: "analyse", template: "analyse" }], active: "analyse", theme: "light", language: "en", activeBoard: 1, boards: { 1: { pgn, path: [0, 0, 0, 0], flipped: false, dirty: false } } });
   const tab = app.locator("[data-tour=tab]", { hasText: "Pitfalls" });
   await tab.click();
   const panel = app.locator(".dv-groupview").filter({ has: tab });
   const button = (name: string) => panel.getByRole("button", { name, exact: true });
   const rows = panel.getByRole("list", { name: "Lines found" }).locator("[data-row]");
+  // The small network, because there is no graphics processor here.
+  await panel.getByRole("combobox").filter({ has: app.locator('option[value="maia3-5m"]') }).selectOption("maia3-5m");
   await button("Search").click();
   await expect(rows.first()).toBeVisible({ timeout: 60_000 });
   expect(last()).toBe(4);
@@ -143,13 +140,8 @@ test("searches the position on the board, not an earlier one of the game", async
   expect(asked).toHaveLength(5);
 });
 
-test("fills up the list where opponents hardly go wrong", async ({ app, url }) => {
-  await app.goto("about:blank");
-  await app.request.put(`${url}/api/settings/workspace`, {
-    data: { version: 5, layouts: [{ id: "analyse", template: "analyse" }], active: "analyse", theme: "light", language: "en", activeBoard: 1, boards: { 1: { pgn: "1. e4 c5 *", path: [0, 0], flipped: false, dirty: false } } },
-    headers: { origin: url },
-  });
-  await app.goto(url);
+test("fills up the list where opponents hardly go wrong", async ({ app }) => {
+  await relaunch(app, { version: 5, layouts: [{ id: "analyse", template: "analyse" }], active: "analyse", theme: "light", language: "en", activeBoard: 1, boards: { 1: { pgn: "1. e4 c5 *", path: [0, 0], flipped: false, dirty: false } } });
   const tab = app.locator("[data-tour=tab]", { hasText: "Pitfalls" });
   await tab.click();
   const panel = app.locator(".dv-groupview").filter({ has: tab });

@@ -1,4 +1,4 @@
-// Running games, one per board, and what happens in them. Kept on the server, independent of windows and layouts.
+// Running games, one per board, and what happens in them. Kept on the backend, independent of windows and layouts.
 import { useEffect } from "react";
 import { api } from "@/lib/api";
 import { withClock } from "@/lib/clock";

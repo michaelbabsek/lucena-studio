@@ -1,3 +1,5 @@
+import { NO_GPU } from "@/engines/gpu";
+import { NO_THREADS } from "@/engines/session";
 import type { Line } from "@/lib/engine";
 import { type Path, type Tree, emptyTree, isLegalFen, nodeAt, nodesAlong, play, position } from "@/lib/game";
 
@@ -41,7 +43,7 @@ export function fenAfter(fen: string, moves: string[]): string {
   return nodeAt(now.tree, now.path)?.fen ?? fen;
 }
 
-/** Moves that lead to the current position, as the server expects them. */
+/** Moves that lead to the current position, as the backend expects them. */
 export const movesTo = (tree: Tree, path: Path) => nodesAlong(tree, path).map((n) => n.uci);
 
 interface Box {
@@ -67,9 +69,11 @@ export function placePreview(panel: { width: number; height: number }, move: Box
   return { size, left: move.left < panel.width / 2 ? panel.width - size - GAP : GAP, top: clamp((move.top + move.bottom - size) / 2, panel.height - size) };
 }
 
-export type ErrorKind = "busy" | "crashed" | "connection" | "timeout" | "start" | "other";
+export type ErrorKind = "busy" | "crashed" | "connection" | "timeout" | "start" | "graphics" | "threads" | "other";
 
 export function errorKind(message: string): ErrorKind {
+  if (message === NO_GPU) return "graphics";
+  if (message === NO_THREADS) return "threads";
   if (message.startsWith("too many engines")) return "busy";
   if (message.startsWith("engine stopped")) return "crashed";
   if (message.startsWith("connection")) return "connection";

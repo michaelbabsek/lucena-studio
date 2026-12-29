@@ -50,7 +50,7 @@ export const changeFilter = (change: Partial<Filter>) => {
   setScope({ source, filter: { ...filter, ...change } });
 };
 
-/** Reads "2026", "2026-03", "2026-03-15", "15.3.2026" or "3/2026" as the server's date format. */
+/** Reads "2026", "2026-03", "2026-03-15", "15.3.2026" or "3/2026" as the backend's date format. */
 export function parseDate(text: string): string | null {
   const parts = text.trim().split(/[-./]/);
   if (parts[0]?.length !== 4) parts.reverse();

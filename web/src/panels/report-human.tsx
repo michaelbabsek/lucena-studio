@@ -17,7 +17,7 @@ import { Message, Toolbar } from "./shared";
 const STEP = 4;
 const REMEMBERED = 5_000;
 
-/** Shares of all levels by network and moves up to there. The server only keeps them for a while. */
+/** Shares of all levels by network and moves up to there. The backend only keeps them for a while. */
 const known = new Map<string, number[]>();
 const levelsOf = new Map<string, number[]>();
 
@@ -48,7 +48,7 @@ function useHumanGame(engine: string, { game, key }: Mainline) {
     if (known.size > REMEMBERED) known.clear();
     try {
       for (let from = keys.findIndex((k) => !known.has(k)); from >= 0; from = keys.findIndex((k) => !known.has(k))) {
-        // The server remembers the moves before, so asking for the beginning again costs nothing.
+        // The backend remembers the moves before, so asking for the beginning again costs nothing.
         const answer = await post<Humanity>("/game", { ...game, engine, moves: game.moves.slice(0, from + STEP) }, mine.signal);
         if (mine.signal.aborted) return;
         levelsOf.set(engine, answer.levels);

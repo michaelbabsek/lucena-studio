@@ -2,7 +2,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
-import { expect, test as base } from "../e2e/app";
+import { api, expect, relaunch, test as base } from "../e2e/app";
 
 /** Only the program on this machine may be asked; anything else fails the picture. */
 export const test = base.extend({
@@ -19,7 +19,7 @@ export const test = base.extend({
     expect(outside).toEqual([]);
   },
 });
-export { expect };
+export { api, expect };
 
 export interface Setup {
   layout?: "analyse" | "openings" | "train" | "practise";
@@ -33,32 +33,23 @@ export interface Setup {
   firstStart?: boolean;
 }
 
-async function send<T>(page: Page, url: string, method: "PUT" | "POST", path: string, data: unknown, type = "application/json"): Promise<T> {
-  const response = await page.request.fetch(`${url}/api${path}`, {
-    method,
-    data: typeof data === "string" && type !== "application/json" ? data : JSON.stringify(data),
-    headers: { "content-type": type, origin: url },
-  });
-  expect(response.ok(), `${method} ${path}`).toBeTruthy();
-  const text = await response.text();
-  return (text ? JSON.parse(text) : undefined) as T;
-}
-
 export const ownGames = () => readFile(join(import.meta.dirname, "games.pgn"), "utf8");
 
-async function importGames(page: Page, url: string) {
+async function importGames(page: Page) {
   // The folder for the user's games that every installation has.
-  const folders = (await (await page.request.get(`${url}/api/collections`)).json()) as { id: number; name: string }[];
+  const folders = (await api.get(page, "/collections")) as { id: number; name: string }[];
   const id = folders.find((f) => f.name === "My games")?.id;
   expect(id).toBeDefined();
-  const { job } = await send<{ job: number }>(page, url, "POST", `/import?collection=${id}&keepDuplicates=false`, await ownGames(), "application/x-chess-pgn");
-  await expect.poll(async () => (await (await page.request.get(`${url}/api/jobs/${job}`)).json()).done).toBe(true);
+  const { job } = await api.post(page, `/import?collection=${id}&keepDuplicates=false`, await ownGames());
+  await expect.poll(async () => (await api.get(page, `/jobs/${job}`)).done).toBe(true);
 }
 
 /** Prepares the stored workspace and opens the program. */
 export async function open(page: Page, url: string, setup: Setup = {}) {
-  if (!setup.firstStart) await send(page, url, "PUT", "/settings/tour", "seen");
-  if (setup.games) await importGames(page, url);
+  await page.goto(url);
+  if (!setup.firstStart) await api.put(page, "/settings/tour", '"seen"');
+  if (setup.games) await importGames(page);
+  let workspace: unknown;
   if (!setup.firstStart || setup.boards) {
     const boards = setup.boards && {
       ...Object.fromEntries([1, 2, 3, 4].map((n) => [n, { pgn: "*", path: [], flipped: false, dirty: false }])),
@@ -67,7 +58,7 @@ export async function open(page: Page, url: string, setup: Setup = {}) {
     const layouts = ["analyse", "openings", "train", "practise"].map((id) => ({ id, template: id }));
     // Without boards the program puts its own samples on them.
     if (boards || setup.theme || setup.language || setup.layout || setup.files === false) {
-      await send(page, url, "PUT", "/settings/workspace", {
+      workspace = {
         version: 8,
         layouts,
         active: setup.layout ?? "analyse",
@@ -76,10 +67,11 @@ export async function open(page: Page, url: string, setup: Setup = {}) {
         files: { open: setup.files !== false, width: 300 },
         boards: boards ?? {},
         activeBoard: setup.layout === "practise" ? 4 : 1,
-      });
+      };
     }
   }
-  await page.goto(url);
+  if (workspace) await relaunch(page, workspace);
+  else await page.reload();
   await expect(page.locator("cg-board, [data-window]").first()).toBeVisible();
 }
 

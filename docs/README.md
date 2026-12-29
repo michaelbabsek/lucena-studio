@@ -11,9 +11,10 @@
 | [Openings](guide/openings.md) | moves played, opening atlas, repertoire |
 | [Training](guide/training.md) | your own mistakes, playing against Maia, endgames |
 | [Players and tournaments](guide/players-and-tournaments.md) | games and moves of a player, tournament tables |
-| [Questions and problems](guide/faq.md) | data folder, backup, offline use, errors |
-| [Installation in detail](install.md) | Nix, Linux, scripts, failed downloads |
-| [Configuration](configuration.md) | options, variables, your own engines, data in the package |
+| [Account](guide/account.md) | optional: the same games on all your devices |
+| [Questions and problems](guide/faq.md) | where your data is, backup, offline use, errors |
+| [Installation in detail](install.md) | Nix, Linux, scripts, failed downloads, games of an earlier version |
+| [Configuration](configuration.md) | options, variables, where your data lives, data in the package |
 
 ## Develop it
 
@@ -21,10 +22,11 @@
 | ---- | ------- |
 | [Setup](development/setup.md) | from the clone to the first change |
 | [Working with Claude Code](development/claude-code.md) | what is prepared, the skills, good ways to ask |
-| [Architecture](development/architecture.md) | parts, processes, a request from start to end, reasons |
-| [Server](development/server.md) | modules, engines, all API routes |
+| [Architecture](development/architecture.md) | parts, a request from start to end, the file host, reasons |
+| [Storage and searches](development/backend.md) | the worker, several tabs, modules, engines, all routes |
 | [Data](development/data.md) | database schema, migrations, reference databases, downloads |
-| [Web app](development/web.md) | state, boards, docking, translations, colours |
+| [Web app](development/web.md) | state, boards, docking, engines, translations, colours |
+| [Accounts and synchronisation](development/cloud.md) | the optional cloud: Supabase, rounds, conflicts |
 | [Recipes](development/recipes.md) | add a window, a route, an engine, a migration, a data source |
 | [Testing](development/testing.md) | all checks and when to use them |
 | [Releasing](releasing.md) | version, checks, licences, publishing |

@@ -1,3 +1,4 @@
+import { backend } from "./backend";
 import type { Who } from "./people";
 export interface Source {
   id: string;
@@ -121,7 +122,7 @@ export interface JobState {
 export class ApiError extends Error {}
 
 async function request(path: string, init?: RequestInit): Promise<Response> {
-  const response = await fetch(`/api${path}`, init);
+  const response = await backend(path, init);
   if (!response.ok) {
     const body: unknown = await response.json().catch(() => null);
     const message = body && typeof body === "object" && "error" in body ? String(body.error) : response.statusText;
@@ -171,5 +172,13 @@ export const api = {
     json<Explorer>(`/explorer?${query({ source, fen, filter })}`, { signal }),
   opening: (fen: string, signal?: AbortSignal) => json<{ eco: string; name: string } | null>(`/opening?${query({ fen })}`, { signal }),
   setting: <T>(key: string) => json<T | null>(`/settings/${key}`),
+  /** Games, repertoires and settings as one database file. */
+  backup: async (source: Target = "mine") => (await request(`/backup?${query({ source })}`)).blob(),
+  /** Puts such a file in the place of everything there is, or of the games from other accounts, at the next `restart`. */
+  restore: (file: Blob, source: Target = "mine") => request(`/restore?${query({ source })}`, { method: "POST", body: file }),
+  /** Takes nothing from `restore` after all. */
+  keepOwn: () => request("/restore", { method: "DELETE" }),
+  /** Loads all tabs again. */
+  restart: () => request("/restart", { method: "POST" }),
   saveSetting: (key: string, value: unknown) => request(`/settings/${key}`, body("PUT", value)),
 };

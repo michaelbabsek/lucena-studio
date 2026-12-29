@@ -1,6 +1,6 @@
 ---
 name: add-window
-description: Add a new window (panel) to the workspace of Lucena Studio, or extend one, including server route, translations, layout, tests and documentation. Use it when a feature needs its own place in the interface.
+description: Add a new window (panel) to the workspace of Lucena Studio, or extend one, including the route in `wasm/`, translations, layout, tests and documentation. Use it when a feature needs its own place in the interface.
 ---
 
 # Add a window
@@ -8,7 +8,7 @@ description: Add a new window (panel) to the workspace of Lucena Studio, or exte
 1. **Clarify first:** Does an existing window cover this with an option or a tab? Does the new one follow a board
    (`LINKED`) or work on the database? Which state should survive a restart?
 2. Read `docs/development/recipes.md`, section "Add a window", and `docs/development/web.md`. As a model take a window
-   of similar size: `web/src/panels/levels.tsx` (follows a board, asks the server) or `web/src/panels/events.tsx`
+   of similar size: `web/src/panels/levels.tsx` (follows a board, asks the storage) or `web/src/panels/events.tsx`
    (database, several views).
 3. Follow the recipe. Put logic into a file without React (`<name>-logic.ts`) with a test beside it, as the other
    windows do. If it needs data, write the route with a Rust test first.

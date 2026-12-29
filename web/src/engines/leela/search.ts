@@ -28,6 +28,8 @@ const INFO_EVERY = 120;
 const PATIENCE = 12;
 /** So many visits in a row without a new position mean that everything is decided. */
 const NOTHING_NEW = 20_000;
+/** A batch may take so long, in milliseconds. A slow device gets fewer positions at once, so that a search still ends in time. */
+const UNHURRIED = 250;
 
 export interface SearchOptions {
   /** Positions the network gets at once. */
@@ -48,6 +50,8 @@ export interface Task {
   nodes?: number;
   /** Time of both sides in milliseconds. The search then decides itself when it has seen enough. */
   clock?: Clock;
+  /** Milliseconds to use up, unless everything is decided before. */
+  time?: number;
 }
 
 /** Milliseconds for one move: an even share of what is left and most of the increment, but never all of it. */
@@ -77,6 +81,8 @@ interface Visit {
 interface Batch {
   visits: Visit[];
   answer: Promise<Evaluated[]>;
+  size: number;
+  sent: number;
 }
 
 /** What `pick` needs at one depth of the tree. */
@@ -116,12 +122,16 @@ export class Search {
   /** When this task began to calculate, and how long it may. */
   private began = 0;
   private time = 0;
+  /** Positions that go to the network together at the moment, at most `batch`. */
+  private size: number;
+  /** When the last answer of the network came. */
+  private heard = 0;
 
   constructor(
     private readonly network: Evaluator,
     { batch = 32, parallel = 2, memory = 512 * 2 ** 20, cache = 200_000 }: SearchOptions = {},
   ) {
-    this.batch = Math.min(batch, network.maxBatch);
+    this.batch = this.size = Math.min(batch, network.maxBatch);
     this.parallel = parallel;
     this.memory = memory;
     this.cacheSize = cache;
@@ -157,7 +167,7 @@ export class Search {
     let depth = 1;
     this.began = 0;
     this.path.go([]);
-    this.time = task.clock ? timeFor(task.clock[this.path.last.turn], task.clock.increment) : 0;
+    this.time = task.time ?? (task.clock ? timeFor(task.clock[this.path.last.turn], task.clock.increment) : 0);
     let looked = performance.now();
 
     const tell = () => {
@@ -179,7 +189,7 @@ export class Search {
             const answer = this.network.evaluate(inputs, POLICY_TEMPERATURE);
             // It is awaited later; until then a failure must not count as one nobody handles.
             answer.catch(() => undefined);
-            flying.push({ visits: visits.filter((v) => !v.collision), answer });
+            flying.push({ visits: visits.filter((v) => !v.collision), answer, size: inputs.length, sent: performance.now() });
           } else if (instant) this.release();
           else break;
           if (performance.now() - looked > PATIENCE) {
@@ -198,6 +208,10 @@ export class Search {
         }
         this.take(batch, await batch.answer);
         looked = performance.now();
+        // It began when the one before was done.
+        const each = (looked - Math.max(batch.sent, this.heard)) / batch.size;
+        this.heard = looked;
+        this.size = Math.max(1, Math.min(this.batch, Math.floor(UNHURRIED / each)));
         if (looked - told > INFO_EVERY) tell();
       }
     } catch (e) {
@@ -241,13 +255,16 @@ export class Search {
     return this.playouts ? Math.floor(this.depths / this.playouts) : 0;
   }
 
-  private finished({ lines, depth, nodes }: Task): boolean {
+  private finished(task: Task): boolean {
+    const { lines, depth, nodes } = task;
     const { tree } = this;
     if (!tree.visits[0]) return false;
     if (tree.terminal[0] !== OPEN || this.idle > NOTHING_NEW) return true;
+    // Without any move there would be no answer.
+    if (tree.child[0] === NONE) return false;
     if (nodes && this.nodes >= nodes) return true;
     if (depth && this.depth >= depth) return true;
-    if (this.time && this.enough(lines)) return true;
+    if (this.time && this.enough(task)) return true;
     if (lines > 1) return false;
     for (let c = tree.child[0]!; c !== NONE; c = tree.sibling[c]!) {
       if (tree.terminal[c] === ENDED && tree.wl[c]! > 0 && tree.visits[c]) return true;
@@ -256,11 +273,11 @@ export class Search {
   }
 
   /** Whether the time for this move is up, or no other move can catch up with the best one in what is left of it. */
-  private enough(lines: number): boolean {
+  private enough({ lines, time }: Task): boolean {
     if (!this.began) return false;
     const used = performance.now() - this.began;
     if (used >= this.time) return true;
-    if (lines > 1 || used < this.time / 10) return false;
+    if (time || lines > 1 || used < this.time / 10) return false;
     const { tree } = this;
     let [first, second] = [0, 0];
     for (let c = tree.child[0]!; c !== NONE; c = tree.sibling[c]!) {
@@ -277,11 +294,11 @@ export class Search {
   private gather(): { visits: Visit[]; inputs: Input[]; instant: number } {
     const visits: Visit[] = [];
     const inputs: Input[] = [];
-    const mostInstant = Math.floor(WITHOUT_NETWORK * this.batch);
+    const mostInstant = Math.floor(WITHOUT_NETWORK * this.size);
     let instant = 0;
     let collisions = collisionsAllowed(this.nodes);
-    while (inputs.length < this.batch && instant < mostInstant) {
-      const count = Math.min(collisions, this.batch - inputs.length, mostInstant - instant);
+    while (inputs.length < this.size && instant < mostInstant) {
+      const count = Math.min(collisions, this.size - inputs.length, mostInstant - instant);
       // Every visit can add a node, and every node needs a place for its moves when the answer is there.
       if (!this.tree.reserve(count + 1, (count + 1 + this.batch * this.parallel) * 218)) {
         this.full = true;

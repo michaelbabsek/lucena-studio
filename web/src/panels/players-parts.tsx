@@ -1,3 +1,4 @@
+import { backend } from "@/lib/backend";
 import { cn } from "@/lib/cn";
 import type { Collection } from "@/lib/api";
 import { useRemote, useSources } from "@/lib/data";
@@ -21,7 +22,7 @@ export function useSourceName(): (member: Pick<Member, "source" | "collection">)
   const revision = state.use((s) => s.revision);
   const some = sources?.some((s) => s.id === ONLINE);
   const accounts = useRemote(some ? `accounts ${revision}` : null, async (signal) => {
-    const response = await fetch(`/api/collections?source=${ONLINE}`, { signal });
+    const response = await backend(`/collections?source=${ONLINE}`, { signal });
     return response.ok ? ((await response.json()) as Collection[]) : [];
   }).data;
   return ({ source, collection }) => {

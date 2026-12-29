@@ -69,7 +69,7 @@ export default function ReportPanel(props: PanelProps) {
   const heavy = chosen?.family === "lc0";
   // Lc0 looks at far fewer positions, but judges each of them better: it needs some seconds to begin with.
   const time = Number(params.options?.time ?? (heavy ? 5000 : 1000));
-  // Without a name the server takes Stockfish, whose results the other windows share.
+  // Without a name the backend takes Stockfish, whose results the other windows share.
   const engine = chosen?.family === "stockfish" ? undefined : chosen?.id;
   const board = useBoard(id);
   const { tree, path } = board;

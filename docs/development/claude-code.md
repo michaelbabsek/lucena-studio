@@ -7,14 +7,15 @@ accept the question whether you trust it; only then do the shared settings apply
 
 1. Claude reads `CLAUDE.md`, which consists of [AGENTS.md](../../AGENTS.md): structure, rules, ways of the interface.
 2. A hook ([.claude/hooks/dev-shell.sh](../../.claude/hooks/dev-shell.sh)) loads the Nix development shell. Every
-   command of Claude then has Rust, Node.js, pnpm, Stockfish and the test browser, without `nix develop`. The very
+   command of Claude then has Rust, Node.js, pnpm, the tools for WebAssembly, Stockfish and the test browser, without
+   `nix develop`. The very
    first start waits for the download of these tools, for ten minutes at most; `nix develop .#tools --command true`
-   beforehand avoids that. If you ran `nix run .` before, engines and databases are there as well.
+   beforehand avoids that. If you ran `nix run .` before, networks and databases are there as well.
 3. Usual commands for building and testing need no confirmation ([.claude/settings.json](../../.claude/settings.json)).
    Commits, pushes and releases still ask. Tests and builds run code of the project, so read what others changed
    before you let Claude build it.
 
-Development builds use `.data/dev`, so Claude does not touch your games.
+Claude looks at the program in a headless browser that starts empty, so it does not touch your games.
 
 ## Skills
 

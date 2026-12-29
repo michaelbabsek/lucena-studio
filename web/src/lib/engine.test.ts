@@ -1,33 +1,31 @@
 import { act, renderHook } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { formatScore, mergeLines, useEngine, whiteShare } from "./engine";
+import { type Analyse, type Answer, type Listener, type Question, open } from "@/engines/session";
 
-class FakeSocket {
-  static OPEN = 1;
-  static all: FakeSocket[] = [];
-  readyState = 1;
-  sent: { id: number; moves: string[] }[] = [];
-  onopen?: () => void;
-  onmessage?: (m: { data: string }) => void;
-  onclose?: () => void;
+vi.mock("@/engines/session", async (original) => ({ ...(await original<object>()), open: vi.fn() }));
+
+class FakeEngine {
+  static all: FakeEngine[] = [];
+  sent: Analyse[] = [];
   closed = false;
-  constructor(readonly url: string) {
-    FakeSocket.all.push(this);
+  constructor(readonly listener: Listener) {
+    FakeEngine.all.push(this);
   }
-  send(text: string) {
-    this.sent.push(JSON.parse(text));
+  ask(question: Question) {
+    this.sent.push(question as Analyse);
   }
   close() {
     this.closed = true;
   }
   reply(value: unknown) {
-    act(() => this.onmessage?.({ data: JSON.stringify(value) }));
+    act(() => this.listener.onAnswer(value as Answer));
   }
 }
 
 beforeEach(() => {
-  FakeSocket.all = [];
-  vi.stubGlobal("WebSocket", FakeSocket);
+  FakeEngine.all = [];
+  vi.mocked(open).mockImplementation((_, listener) => new FakeEngine(listener));
   vi.useFakeTimers();
 });
 
@@ -36,8 +34,8 @@ const request = (fen: string) => ({ fen, moves: [fen], lines: 2, threads: 1 });
 
 it("ignores results of an earlier position and stops the process", () => {
   const { result, rerender } = renderHook(({ fen, on }) => useEngine("program", on, request(fen)), { initialProps: { fen: "a", on: true } });
-  const ws = FakeSocket.all[0]!;
-  act(() => ws.onopen?.());
+  const ws = FakeEngine.all[0]!;
+  act(() => ws.listener.onOpen());
   ws.reply({ type: "info", id: 1, lines: [line(1, 10)] });
   expect(result.current.analysis).toMatchObject({ fen: "a", lines: [{ cp: 10 }] });
   // Three quick changes lead to a single new search.
@@ -53,13 +51,13 @@ it("ignores results of an earlier position and stops the process", () => {
   expect(result.current.analysis).toMatchObject({ fen: "d", lines: [{ cp: 5 }] });
   rerender({ fen: "d", on: false });
   expect(ws.closed).toBe(true);
-  expect(FakeSocket.all).toHaveLength(1);
+  expect(FakeEngine.all).toHaveLength(1);
 });
 
 it("shows the earlier result of a known position until the new search is deeper", () => {
   const { result, rerender } = renderHook(({ fen }) => useEngine("program", true, request(fen)), { initialProps: { fen: "a" } });
-  const ws = FakeSocket.all[0]!;
-  act(() => ws.onopen?.());
+  const ws = FakeEngine.all[0]!;
+  act(() => ws.listener.onOpen());
   const visit = (fen: string) => {
     rerender({ fen });
     act(() => vi.advanceTimersByTime(1000));
@@ -77,8 +75,8 @@ it("shows the earlier result of a known position until the new search is deeper"
 
 it("pauses without a request and starts again after a crash", () => {
   const { result, rerender } = renderHook(({ on }) => useEngine("program", true, on ? request("a") : null), { initialProps: { on: true } });
-  const ws = FakeSocket.all[0]!;
-  act(() => ws.onopen?.());
+  const ws = FakeEngine.all[0]!;
+  act(() => ws.listener.onOpen());
   ws.reply({ type: "started", id: 1, threads: 1 });
   expect(result.current).toMatchObject({ ready: true, busy: true });
   rerender({ on: false });
@@ -86,10 +84,9 @@ it("pauses without a request and starts again after a crash", () => {
   expect(ws.sent.at(-1)).toEqual({ type: "stop" });
   expect(ws.closed).toBe(false);
   ws.reply({ type: "error", message: "engine stopped unexpectedly" });
-  act(() => ws.onclose?.());
   expect(result.current).toMatchObject({ error: "engine stopped unexpectedly", busy: false });
   act(() => result.current.restart());
-  expect(FakeSocket.all).toHaveLength(2);
+  expect(FakeEngine.all).toHaveLength(2);
   expect(result.current.error).toBeNull();
 });
 

@@ -29,7 +29,7 @@ export interface GamesScope {
   sided: boolean;
   /** The rows name the opponent only, because the player is the same in all of them. */
   opponents: boolean;
-  /** What the server is asked. */
+  /** What the backend is asked. */
   query: Query;
   /** What is saved, shown as equal, or exported under a name: the filter with the position. */
   fixed: Filter;
@@ -63,7 +63,7 @@ export function useGamesScope({ id, params, update }: PanelProps): GamesScope {
   const saved = options.filter;
   const filter: Filter = useMemo(() => {
     if (!who) return selection.filter;
-    // The server knows whose games these are; another player beside that would be refused.
+    // The backend knows whose games these are; another player beside that would be refused.
     const { player: _player, collection: _collection, ...rest } = readFilter({ filter: saved ?? "{}" });
     return rest;
   }, [who, saved, selection]);

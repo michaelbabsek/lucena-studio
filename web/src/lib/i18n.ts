@@ -22,9 +22,10 @@ import atlas from "../locales/en/atlas.json";
 import events from "../locales/en/events.json";
 import play from "../locales/en/play.json";
 import report from "../locales/en/report.json";
+import cloud from "../locales/en/cloud.json";
 import { createStore } from "./store";
 
-const en = { ...common, ...workspace, ...board, ...engine, ...explorer, ...games, ...filter, ...training, ...repertoire, ...levels, ...pitfalls, ...pitfallsBook, ...pitfallsGame, ...players, ...player, ...playerExplorer, ...playerOnline, ...playerLookup, ...dialogs, ...palette, ...atlas, ...events, ...play, ...report };
+const en = { ...common, ...workspace, ...board, ...engine, ...explorer, ...games, ...filter, ...training, ...repertoire, ...levels, ...pitfalls, ...pitfallsBook, ...pitfallsGame, ...players, ...player, ...playerExplorer, ...playerOnline, ...playerLookup, ...dialogs, ...palette, ...atlas, ...events, ...play, ...report, ...cloud };
 
 // Adding a language means adding one folder next to "en"; its "common.language" entry is the name shown in the menu.
 const files = import.meta.glob<Record<string, string>>("../locales/*/*.json", { eager: true, import: "default" });

@@ -1,6 +1,7 @@
-// What the server and the typed text itself contribute to the command palette.
+// What the backend and the typed text itself contribute to the command palette.
 import { useEffect, useState } from "react";
 import { type GameRow, type Source, api } from "@/lib/api";
+import { backend } from "@/lib/backend";
 import { isLegalFen } from "@/lib/game";
 import { type Person, type Who, labelOf, samePerson } from "@/lib/people";
 import { type Found, findPeople } from "@/panels/player-api";
@@ -36,7 +37,7 @@ export interface Hits {
 
 const NONE: Hits = { query: "", openings: [], games: [], failed: 0 };
 const PAUSE = 180;
-/** The server filters by one name; the other words are compared here. */
+/** The backend filters by one name; the other words are compared here. */
 const FETCHED = 300;
 
 /** Accepts positions without counters too, as many websites give them. */
@@ -50,7 +51,7 @@ export const looksLikePgn = (text: string) => /^\s*(\[\w+\s+"|1\.\s*[a-hNBRQKO])
 
 /**
  * Who fits the typed words, each person once: people the user already looked up (pinned ones first), then the finds of
- * the databases in their order. Known people are there at once and keep their place when the server answers.
+ * the databases in their order. Known people are there at once and keep their place when the backend answers.
  */
 export function mergePeople(query: string, known: readonly Person[], found: readonly Found[]): PersonHit[] {
   const fits = (...names: string[]) => names.some((name) => containsWords(query, name));
@@ -85,7 +86,7 @@ export function meansOpening(query: string, openings: readonly OpeningHit[], hit
 }
 
 async function openings(query: string, signal: AbortSignal): Promise<OpeningHit[]> {
-  const response = await fetch(`/api/openings?${new URLSearchParams({ query: englishOpening(query) })}`, { signal });
+  const response = await backend(`/openings?${new URLSearchParams({ query: englishOpening(query) })}`, { signal });
   return response.ok ? ((await response.json()) as OpeningHit[]) : [];
 }
 

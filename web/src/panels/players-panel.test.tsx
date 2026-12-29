@@ -21,10 +21,10 @@ beforeEach(() => {
     const url = new URL(input, "http://x");
     const q = url.searchParams.get("q");
     const reply = () => {
-      if (url.pathname === "/api/people") return q === "doe" ? [{ who: jane[0], games: 40, elo: 2400, last: "2025-01-01" }] : [];
-      if (url.pathname === "/api/people/sources") return [{ ...jane[0], games: 40 }, { ...account, games: 7 }];
-      if (url.pathname === "/api/collections") return [{ id: 3, name: "Lichess: janed", parent: null, games: 7, sample: false }];
-      return url.pathname === "/api/sources" ? [{ id: "broadcasts", name: "Broadcasts", games: 9 }, { id: "online", name: "Online", games: 7 }] : null;
+      if (url.pathname === "/people") return q === "doe" ? [{ who: jane[0], games: 40, elo: 2400, last: "2025-01-01" }] : [];
+      if (url.pathname === "/people/sources") return [{ ...jane[0], games: 40 }, { ...account, games: 7 }];
+      if (url.pathname === "/collections") return [{ id: 3, name: "Lichess: janed", parent: null, games: 7, sample: false }];
+      return url.pathname === "/sources" ? [{ id: "broadcasts", name: "Broadcasts", games: 9 }, { id: "online", name: "Online", games: 7 }] : null;
     };
     if (slow && q) await new Promise<void>((resolve) => answers.push(resolve));
     return new Response(JSON.stringify(reply()), { headers: { "content-type": "application/json" } });

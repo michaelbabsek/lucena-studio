@@ -32,8 +32,10 @@ try {
   page.on("pageerror", (e) => problems.push(String(e)));
   page.on("console", (m) => m.type() === "error" && problems.push(m.text()));
   // The tour of the first start would cover the windows.
-  await page.request.put(`${values.url}/api/settings/tour`, { data: '"seen"', headers: { "content-type": "application/json", origin: values.url } });
   await page.goto(values.url);
+  await page.waitForFunction(() => globalThis.lucena);
+  await page.evaluate(() => globalThis.lucena.backend("/settings/tour", { method: "PUT", body: '"seen"', headers: { "content-type": "application/json" } }));
+  await page.reload();
   await page.locator("[data-tour=tab]").first().waitFor();
   if (values.layout) await page.getByRole("navigation").getByRole("button", { name: new RegExp(`^${RegExp.escape(values.layout)}`) }).click();
   for (const text of values.click) await page.getByRole("button", { name: text }).or(page.getByRole("menuitem", { name: text })).or(page.getByRole("option", { name: text })).first().click();

@@ -1,5 +1,6 @@
 // The pitfalls of a whole repertoire or game: which of its moves have a trickier alternative that costs next to nothing.
 import { useCallback, useEffect, useRef, useState } from "react";
+import { type Connection, connect } from "@/lib/backend";
 import { type Drill, type Side, addLine, drillsOf, lineTo, placesOf, positionKey } from "@/lib/book";
 import { type MoveNode, type Tree, emptyTree, nodesAlong, play } from "@/lib/game";
 import type { Move, Settings, Step } from "./pitfalls-logic";
@@ -50,7 +51,7 @@ export function decisionsOf(tree: Tree, side: Side, most = MAX_DECISIONS): Decis
     return ways.sort((a, b) => a.path.length - b.path.length);
   });
   positions.sort((a, b) => (a[0]?.path.length ?? 0) - (b[0]?.path.length ?? 0));
-  // If there are too many, further ways go before positions do. What the server returns belongs to the first way.
+  // If there are too many, further ways go before positions do. What the backend returns belongs to the first way.
   const first = positions.flatMap((ways) => ways.slice(0, 1));
   return [...first, ...positions.flatMap((ways) => ways.slice(1))].slice(0, most);
 }
@@ -108,7 +109,7 @@ export function useBookSearch() {
   const [search, setSearch] = useState<BookSearch | null>(null);
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const socket = useRef<WebSocket | null>(null);
+  const socket = useRef<Connection | null>(null);
 
   const stop = useCallback(() => {
     const ws = socket.current;
@@ -124,8 +125,7 @@ export function useBookSearch() {
       setError(null);
       setRunning(true);
       setSearch({ ...what, checked: 0, total: positionsIn(what.decisions), positions: 0, seconds: 0, done: false, ideas: [] });
-      const { protocol, host } = window.location;
-      const ws = new WebSocket(`${protocol === "https:" ? "wss" : "ws"}://${host}/api/pitfalls/repertoire`);
+      const ws = connect("/pitfalls/repertoire");
       socket.current = ws;
       ws.onopen = () => ws.send(JSON.stringify(requestOf(what)));
       ws.onmessage = (message) => {

@@ -58,12 +58,15 @@ interface State {
 export type DialogState =
   | { type: "import"; files?: File[] }
   | { type: "account" }
+  /** The login for the synchronisation; `account` is about Lichess and Chess.com. */
+  | { type: "cloud" }
   | { type: "setup"; board: number }
   /** A game against the computer. With `line` that position is chosen already, and `side` is the user's. */
   | { type: "play"; line?: { tree: Tree; path: Path }; side?: "white" | "black" }
   | { type: "save"; board: number }
   | { type: "edit"; id: number }
   | { type: "database" }
+  | { type: "restore" }
   | { type: "book" }
   | { type: "rename"; id: number; name: string }
   | { type: "deleteGames"; ids: number[] }

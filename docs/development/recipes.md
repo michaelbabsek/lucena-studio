@@ -18,7 +18,7 @@ call `nix build`, `nix run` or `nix flake check`.
 ## Add a window
 
 Background: [web.md](web.md#windows-and-docking). Good models are
-[`levels.tsx`](../../web/src/panels/levels.tsx) (follows a board, asks the server) and
+[`levels.tsx`](../../web/src/panels/levels.tsx) (follows a board, asks the storage) and
 [`events.tsx`](../../web/src/panels/events.tsx) (database, several views). The example below is a window that lists the
 tags of the game on a board.
 
@@ -79,7 +79,7 @@ tags of the game on a board.
 5. Import the English file in [`lib/i18n.ts`](../../web/src/lib/i18n.ts) and spread it into `en`. Without this the
    program shows the text, but `pnpm typecheck` rejects the key.
 
-6. If it needs the server: [a module with `routes()`](#add-an-api-route), merged in `api.rs`.
+6. If it needs data: [a module with `routes()`](#add-an-api-route), merged in `api.rs`.
 
 7. Optionally place it in a layout ([Change a supplied layout](#change-a-supplied-layout)).
 
@@ -98,11 +98,11 @@ Keep in mind: no portal popups, open games only through `lib/actions.ts`, and ne
 
 ## Add an API route
 
-Each feature has a module in [`server/src/`](../../server/src). Models:
-[`atlas.rs`](../../server/src/atlas.rs) (one `GET`), [`report.rs`](../../server/src/report.rs) (`POST` and a
-WebSocket). How errors and blocking work are handled is in [server.md](server.md#blocking-work).
+Each feature has a module in [`wasm/src/`](../../wasm/src). Models:
+[`atlas.rs`](../../wasm/src/atlas.rs) (one `GET`), [`report.rs`](../../wasm/src/report.rs) (`POST` and a
+conversation). How errors and long work are handled is in [backend.md](backend.md#one-thread).
 
-1. Write the module, here `server/src/count.rs`:
+1. Write the module, here `wasm/src/count.rs`:
 
    ```rust
    //! How many games a database holds.
@@ -137,8 +137,9 @@ WebSocket). How errors and blocking work are handled is in [server.md](server.md
    }
    ```
 
-2. Add `mod count;` to [`main.rs`](../../server/src/main.rs) and `.merge(crate::count::routes())` to `App::router` in
-   [`api.rs`](../../server/src/api.rs). The path becomes `/api/count`.
+2. Add `mod count;` to [`lib.rs`](../../wasm/src/lib.rs) and `.merge(crate::count::routes())` to `App::router` in
+   [`api.rs`](../../wasm/src/api.rs). Work that takes a while is a conversation instead: add its path to
+   `App::session` there.
 
 3. Test it in the `tests` module of `api.rs`, which has a `client()` that runs the real router:
 
@@ -146,7 +147,7 @@ WebSocket). How errors and blocking work are handled is in [server.md](server.md
    #[tokio::test]
    async fn counts_games() {
        let c = client();
-       assert!(c.get("/api/count?source=mine").await.as_i64().unwrap() > 0);
+       assert!(c.get("/count?source=mine").await.as_i64().unwrap() > 0);
    }
    ```
 
@@ -154,12 +155,12 @@ WebSocket). How errors and blocking work are handled is in [server.md](server.md
    (like [`training-api.ts`](../../web/src/panels/training-api.ts)). Load with `useRemote` and put `revision` into the
    key if the answer depends on stored games.
 
-5. Add the route to the [API reference](server.md#api-reference), then `cargo fmt --all`, `cargo clippy` and
+5. Add the route to the [API reference](backend.md#api-reference), then `cargo fmt --all`, `cargo clippy` and
    `cargo test --workspace`.
 
-Rules: SQL with bound values only, no `unwrap` outside tests, internals of an error go to the log and not into the
-reply. Writes go through `Store::write`. Engine commands never come from the browser. The server stays on 127.0.0.1
-behind the Host and Origin check.
+Rules: SQL with bound values only, no `unwrap` outside tests, no long query without a pause, because everything
+else waits meanwhile. Writes go through `Store::write`. Data that a device should share with others needs an entry in the
+synchronisation ([cloud.md](cloud.md#on-the-device)).
 
 ## Add a text and its translation
 
@@ -178,12 +179,12 @@ A new language is a new folder beside `en/` with all files; its `common.language
 ## Change the database schema
 
 Background: [data.md](data.md#migrations). The schema of the user database is in
-[`server/core/src/store.rs`](../../server/core/src/store.rs), versioned with `PRAGMA user_version`. **Never drop user
+[`wasm/core/src/store.rs`](../../wasm/core/src/store.rs), versioned with `PRAGMA user_version`. **Never drop user
 data.** The program refuses databases newer than itself, so a new version also locks out older programs.
 
 First decide whether you need a new version at all. Additional tables of one feature can use
 `CREATE TABLE IF NOT EXISTS ... STRICT` in its module, as `TABLES` in
-[`training.rs`](../../server/src/training.rs) does.
+[`training.rs`](../../wasm/src/training.rs) does.
 
 For a change of the shared schema, here from version 2 to 3:
 
@@ -203,7 +204,7 @@ For a change of the shared schema, here from version 2 to 3:
    | ---- | ------ |
    | `a_database_of_version_1_is_upgraded_to_the_same_as_a_new_one` (`store.rs`) | expected version |
    | `..._and_newer_databases_are_refused` (`store.rs`) | the "newer" `user_version` |
-   | `the_demo_folder_of_older_databases_is_recognised` (`server/src/api.rs`) | also undo your step, see below |
+   | `the_demo_folder_of_older_databases_is_recognised` (`wasm/src/api.rs`) | also undo your step, see below |
 
    The last one turns a new database back into version 1. Without, for this example,
    `ALTER TABLE collection DROP COLUMN note;` in its `back` statement it fails with "duplicate column name".
@@ -213,10 +214,10 @@ For a change of the shared schema, here from version 2 to 3:
    there. The version 1 test also shows how to compare the whole schema with that of a new database; extend it.
 5. `cargo test --workspace` (both crates have a test that depends on the version).
 6. The reference databases share the schema and are opened only with the exact version. Nix rebuilds them when
-   `server/core` changes, and `scripts/data.mjs` does too. Check with `nix build --no-link .#default`.
+   `wasm/core` changes, and `scripts/data.mjs` does too. Browsers then download them again. Check with `nix build --no-link .#default`.
 7. Note the new version in [`CHANGELOG.md`](../../CHANGELOG.md) under "Unreleased" and in [data.md](data.md).
 
-Try it only with `.data/dev` or a temporary folder, never with your own data folder.
+Try it only on a development port or in a headless browser, never where your own games are.
 
 ## Add a data source
 
@@ -227,8 +228,7 @@ A data source is a read-only reference database built from PGN downloads. Models
    zstd-compressed PGN. Hashes are SRI, see [Update hashes](#update-hashes). `scripts/data.mjs` builds every entry
    without further changes.
 2. Expose it in [`flake.nix`](../../flake.nix): `inherit (data.references) ...` in the packages.
-3. Add its `.sqlite` file there to `references` of the `default` package, and to `LUCENA_REFERENCES` of the
-   `default` development shell.
+3. Add it there to `site-data` as well, which the program and the development shell use.
 4. If the session hook should require it for the full shell, add it to the `path-info` line of
    [`.claude/hooks/dev-shell.sh`](../../.claude/hooks/dev-shell.sh).
 5. In the web app, give the `id` two letters in [`ui/chip.tsx`](../../web/src/ui/chip.tsx) and a colour:
@@ -238,7 +238,7 @@ A data source is a read-only reference database built from PGN downloads. Models
    [Data in the package](../configuration.md#data-in-the-package).
 7. `nix build --no-link .#default`.
 
-The `id` becomes the file name and is how the server and the web app refer to the database. The web app uses
+The `id` becomes the file name and is how the whole program refers to the database. The web app uses
 `broadcasts` as its standard reference in several windows, so do not rename it.
 
 ## Update the broadcast months
@@ -260,21 +260,23 @@ Lichess sometimes regenerates old months; the same list has the new hash. Take i
 
 ## Add an engine
 
+Another network for Maia 3 or Lc0 needs steps 1, 2, 3 and 6. Lc0 takes only networks of the same kind as T1, and the `id`
+of a Maia network begins with `maia3-`.
+
 1. Add an entry to [`data/engines.json`](../../data/engines.json). The fields are described in
-   [configuration](../configuration.md#your-own-engines) and [data.md](data.md#dataenginesjson). To try an engine
-   without changing the project, point `LUCENA_ENGINES` at your own file.
-2. `{stockfish}`, `{lc0}`, `{maia3}` and `{networks}` are filled in by [`nix/data.nix`](../../nix/data.nix) and
-   [`scripts/data.mjs`](../../scripts/data.mjs). A new program needs its place in both. `data.mjs` leaves out every entry whose `command` is not a placeholder it
-   knows.
-3. Network files go to `networks` in [`data/sources.json`](../../data/sources.json), with their hashes.
-4. Record the licence of engine and network in [`THIRD_PARTY.md`](../../THIRD_PARTY.md). Without a clear licence, stop
+   [data.md](data.md#dataenginesjson).
+2. Its network goes to `networks` in [`data/sources.json`](../../data/sources.json), with its hash.
+3. Record the licence of engine and network in [`THIRD_PARTY.md`](../../THIRD_PARTY.md). Without a clear licence, stop
    and ask.
+4. A new engine is a folder in [`web/src/engines/`](../../web/src/engines) with a worker that takes a `Start` and
+   `Question`s and posts `Answer`s ([`session.ts`](../../web/src/engines/session.ts)). Start it in `launch` there.
+   [`uci.ts`](../../web/src/engines/uci.ts) then gives it to the Rust code as well.
 5. A new `family` also needs a `--data-<family>` and `--data-<family>-ink` colour in `styles.css`, verified as
    described in [web.md](web.md#colours-and-accessibility), and two letters in
    [`ui/chip.tsx`](../../web/src/ui/chip.tsx), without which no chip appears.
 6. `nix build --no-link .#default`.
-7. Leave the development shell and enter it again (in Claude Code: start a new session). It has set `LUCENA_ENGINES`,
-   `LUCENA_OPENINGS` and `LUCENA_REFERENCES` to the old files, and `nix run .` respects these variables.
+7. Leave the development shell and enter it again (in Claude Code: start a new session). It has set `LUCENA_SITE_DATA`
+   to the old files, and `nix run .` respects this variable.
 
 Game Review and training use the search engine of the family `stockfish`.
 
@@ -299,18 +301,19 @@ the registry and look it up on <https://osv.dev>.
 ### Cargo
 
 1. Check the release date on <https://crates.io>. Nothing enforces the 7 days here.
-2. Change the version (`=x.y.z`) in `server/Cargo.toml` (`[dependencies]` or `[workspace.dependencies]`) or in the
+2. Change the version (`=x.y.z`) in `wasm/Cargo.toml` (`[dependencies]` or `[workspace.dependencies]`) or in the
    crate's own file.
-3. In `server/`: `cargo update -p <name> --precise <x.y.z>`. Read the diff of `Cargo.lock` and check the age of every
+3. In `wasm/`: `cargo update -p <name> --precise <x.y.z>`. Read the diff of `Cargo.lock` and check the age of every
    transitive crate that changed, too.
-4. `cargo test --workspace`, then `nix run .#audit`. [`deny.toml`](../../server/deny.toml) lists the allowed licences.
+4. `cargo test --workspace` and `wasm/build.sh`, then `nix run .#audit`. [`deny.toml`](../../wasm/deny.toml) lists the allowed licences.
 5. A new crate or licence goes into `THIRD_PARTY.md`. Nix reads `Cargo.lock` directly; there is no hash to update.
+6. `wasm-bindgen` must have the version of `wasm-bindgen-cli` in the pinned nixpkgs, and `wasm/build.sh` refuses another
+   one. Update it together with nixpkgs.
 
 ### nixpkgs
 
 The revision is pinned in the input URL of `flake.nix` and must be at least 7 days old; check it by hand. It brings the
-compilers, the engines and the Playwright browsers. After changing it, update `@playwright/test` to match, the engine
-versions in `THIRD_PARTY.md`, and run all checks including `nix run .#e2e`.
+compilers, the Stockfish of the tests and the Playwright browsers. After changing it, update `@playwright/test` to match, and run all checks including `nix run .#e2e`.
 
 ## Update hashes
 
@@ -329,8 +332,8 @@ entry adds windows with `add(params, { to, side, w, h, quiet })`; `w` and `h` ar
 a tab without bringing it forward. Without `to`, the window goes to the edge of the whole workspace. A new template also needs a `TemplateId` and a `workspace.<name>` text.
 
 1. Change the template.
-2. See it in the program with a fresh data folder, which starts with the supplied layouts:
-   `LUCENA_DEV_DATA_DIR=$(mktemp -d) nix run .#dev`. In a used folder the layout menu has "Restore the original
+2. See it in the program on a port that was not used before, where the storage is empty and starts with the supplied
+   layouts: `LUCENA_DEV_PORT=5180 nix run .#dev`. In a used one the layout menu has "Restore the original
    arrangement" for supplied layouts that you saved or changed.
 3. Raise `VERSION` in [`workspace/session.ts`](../../web/src/workspace/session.ts).
 4. Decide what existing users get. `VERSION` alone does nothing: a layout that was ever on screen is restored from its

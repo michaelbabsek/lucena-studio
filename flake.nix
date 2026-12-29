@@ -1,5 +1,5 @@
 {
-  description = "Lucena Studio: local chess database, explorer and engine analysis";
+  description = "Lucena Studio: chess database, explorer and engine analysis in the browser";
 
   # Pinned to a nixpkgs-unstable revision that was at least a week old when it was chosen.
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/23bf3288d87fd6d46b0f2ef6e7050b770839f5d6";
@@ -9,104 +9,66 @@
       inherit (nixpkgs) lib;
       forSystems = f: lib.genAttrs [ "aarch64-darwin" "aarch64-linux" "x86_64-linux" ]
         (system: f nixpkgs.legacyPackages.${system} self.packages.${system});
-      cargoToml = lib.importTOML ./server/Cargo.toml;
+      cargoToml = lib.importTOML ./wasm/Cargo.toml;
       inherit (cargoToml.package) version;
+      wasmEnv = pkgs: import ./nix/wasm-env.nix { inherit lib; inherit (pkgs) llvmPackages lld; };
     in
     {
       packages = forSystems (pkgs: own:
         let
-          data = pkgs.callPackage ./nix/data.nix { inherit (own) indexer maia3 lc0; };
-          app = { name, references }: pkgs.writeShellApplication {
+          data = pkgs.callPackage ./nix/data.nix { inherit (own) indexer; };
+          # The local file host with the built page and its data.
+          app = { name, siteData }: pkgs.writeShellApplication {
             inherit name;
             text = ''
               export LUCENA_WEB_DIR=''${LUCENA_WEB_DIR:-${own.web}}
-              export LUCENA_ENGINES=''${LUCENA_ENGINES:-${data.engines}}
-              export LUCENA_OPENINGS=''${LUCENA_OPENINGS:-${data.openings}}
-              export LUCENA_REFERENCES=''${LUCENA_REFERENCES-${lib.concatStringsSep ":" references}}
-              exec ${lib.getExe own.server} "$@"
+              export LUCENA_SITE_DATA=''${LUCENA_SITE_DATA:-${siteData}}
+              exec ${lib.getExe pkgs.nodejs_24} ${host}/serve.mjs "$@"
             '';
             meta = {
-              description = "Local chess database with explorer and engine analysis";
+              description = "Chess database with explorer and engine analysis, runs in the browser";
               license = lib.licenses.gpl3Plus;
               mainProgram = name;
             };
           };
+          host = lib.fileset.toSource { root = ./scripts; fileset = lib.fileset.unions [ ./scripts/serve.mjs ./scripts/site.mjs ]; };
         in
         {
-          server = pkgs.rustPlatform.buildRustPackage {
-            pname = "lucena";
-            inherit version;
-            src = lib.fileset.toSource {
-              root = ./server;
-              fileset = lib.fileset.unions [ ./server/Cargo.toml ./server/Cargo.lock ./server/rustfmt.toml ./server/deny.toml ./server/core ./server/maia3 ./server/src ./server/tests ./server/demo ];
-            };
-            cargoLock.lockFile = ./server/Cargo.lock;
-            # nixpkgs' setup hook switches to a system SQLite; use the source pinned in Cargo.lock instead.
-            postConfigure = "export LIBSQLITE3_SYS_USE_PKG_CONFIG=0";
-            cargoTestFlags = [ "--workspace" ];
-            nativeCheckInputs = [ pkgs.stockfish ];
-            __darwinAllowLocalNetworking = true; # the tests start the program on 127.0.0.1
-            preCheck = "export LUCENA_TEST_STOCKFISH=${lib.getExe' pkgs.stockfish "stockfish"}";
-            meta.mainProgram = "lucena";
-          };
+          # The program of the page: storage, explorer and searches.
+          wasm = pkgs.callPackage ./nix/wasm.nix { inherit version; };
 
-          # Builds the reference databases. Contains only the storage crate, so that changes to the server
+          # Builds the reference databases. Contains only the storage crate, so that other changes
           # do not rebuild 200,000 games.
           indexer = pkgs.rustPlatform.buildRustPackage {
             pname = "lucena-index";
             inherit version;
             src = lib.fileset.toSource {
-              root = ./server;
-              fileset = lib.fileset.unions [ ./server/Cargo.toml ./server/Cargo.lock ./server/core ./server/maia3/Cargo.toml ];
+              root = ./wasm;
+              fileset = lib.fileset.unions [ ./wasm/Cargo.toml ./wasm/Cargo.lock ./wasm/core ];
             };
-            cargoLock.lockFile = ./server/Cargo.lock;
-            postPatch = "mkdir src maia3/src && echo 'fn main() {}' | tee src/main.rs > maia3/src/main.rs";
+            cargoLock.lockFile = ./wasm/Cargo.lock;
+            postPatch = "mkdir src && touch src/lib.rs";
+            # nixpkgs' setup hook switches to a system SQLite; use the source pinned in Cargo.lock instead.
             postConfigure = "export LIBSQLITE3_SYS_USE_PKG_CONFIG=0";
             cargoBuildFlags = [ "--package" "lucena-core" ];
-            doCheck = false; # tested with the server
+            doCheck = false; # tested with the rest, see `checks`
             meta.mainProgram = "lucena-index";
           };
 
-          # A program of its own, because its licence is not that of the server.
-          maia3 = pkgs.rustPlatform.buildRustPackage {
-            pname = "maia3-uci";
-            inherit version;
-            src = lib.fileset.toSource {
-              root = ./server;
-              fileset = lib.fileset.unions [ ./server/Cargo.toml ./server/Cargo.lock ./server/core/Cargo.toml ./server/maia3 ];
-            };
-            cargoLock.lockFile = ./server/Cargo.lock;
-            postPatch = "mkdir -p src core/src/bin && echo 'fn main() {}' | tee src/main.rs core/src/bin/lucena-index.rs > core/src/lib.rs";
-            cargoBuildFlags = [ "--package" "maia3-uci" ];
-            cargoTestFlags = [ "--package" "maia3-uci" ];
-            # Compares the results of the real networks with those of the published code.
-            preCheck = "export LUCENA_TEST_MAIA3=${data.networks}";
-            # The program looks for Vulkan when it starts. Without a graphics driver it uses the processor.
-            postFixup = lib.optionalString pkgs.stdenv.hostPlatform.isLinux
-              "patchelf --add-rpath ${lib.makeLibraryPath [ pkgs.vulkan-loader ]} $out/bin/maia3-uci";
-            meta = {
-              description = "Runs the Maia-3 networks as a UCI engine";
-              license = lib.licenses.agpl3Only;
-              mainProgram = "maia3-uci";
-            };
-          };
-
-          lc0 = pkgs.callPackage ./nix/lc0.nix { };
-
           fonts = pkgs.callPackage ./nix/fonts.nix { };
 
-          web = pkgs.callPackage ./nix/web.nix { inherit (own) fonts; inherit version; };
+          web = pkgs.callPackage ./nix/web.nix { inherit (own) fonts wasm; inherit version; };
 
           inherit (data.references) broadcasts lichess;
           inherit (data) engines openings;
 
-          default = app {
-            name = "lucena-studio";
-            references = [ "${own.broadcasts}/broadcasts.sqlite" "${own.lichess}/lichess.sqlite" ];
-          };
+          # The folder /data/ of the page.
+          site-data = data.siteData [ own.broadcasts own.lichess ];
 
-          # Same program without the large reference databases, used by the browser tests.
-          slim = app { name = "lucena-studio-slim"; references = [ ]; };
+          default = app { name = "lucena-studio"; siteData = own.site-data; };
+
+          # Without the large reference databases, used by the browser tests.
+          slim = app { name = "lucena-studio-slim"; siteData = data.siteData [ ]; };
         });
 
       apps = forSystems (pkgs: own: {
@@ -119,8 +81,8 @@
             text = ''
               export PLAYWRIGHT_BROWSERS_PATH=${pkgs.playwright-driver.browsers}
               export PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS=true
-              # The development shell sets these for the source; the finished program brings its own.
-              if [ -z "''${LUCENA_BIN:-}" ]; then unset LUCENA_ENGINES LUCENA_OPENINGS LUCENA_REFERENCES; fi
+              # The development shell sets this for the source; the finished program brings its own.
+              if [ -z "''${LUCENA_BIN:-}" ]; then unset LUCENA_SITE_DATA; fi
               export LUCENA_BIN=''${LUCENA_BIN:-${lib.getExe own.slim}}
               dir=$(mktemp -d)
               trap 'rm -rf "''${dir:?}"' EXIT
@@ -142,7 +104,7 @@
               if [ ! -f data/sources.json ]; then echo "Run this in the project folder." >&2; exit 1; fi
               export PLAYWRIGHT_BROWSERS_PATH=${pkgs.playwright-driver.browsers}
               export PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS=true
-              if [ -z "''${LUCENA_BIN:-}" ]; then unset LUCENA_ENGINES LUCENA_OPENINGS LUCENA_REFERENCES; fi
+              if [ -z "''${LUCENA_BIN:-}" ]; then unset LUCENA_SITE_DATA; fi
               export LUCENA_BIN=''${LUCENA_BIN:-${lib.getExe own.default}}
               target=$PWD/docs/images
               dir=$(mktemp -d)
@@ -170,7 +132,7 @@
               exec nix --extra-experimental-features "nix-command flakes" develop .#default --command scripts/dev.sh "$@"
             '';
           });
-          meta.description = "Server and web app from the source, with hot reload";
+          meta.description = "The app from the source, with hot reload";
         };
         audit = {
           type = "app";
@@ -178,7 +140,7 @@
             name = "lucena-audit";
             runtimeInputs = [ pkgs.cargo-deny pkgs.cargo pkgs.pnpm_11 pkgs.nodejs_24 ];
             text = ''
-              (cd server && cargo deny --workspace check)
+              (cd wasm && cargo deny --workspace check)
               (cd web && pnpm audit)
             '';
           });
@@ -187,67 +149,76 @@
       });
 
       checks = forSystems (pkgs: own: {
-        inherit (own) server maia3 web;
-        lint = own.server.overrideAttrs (old: {
+        inherit (own) wasm web;
+        # The same code as a native program: faster to test, and with a real Stockfish.
+        tests = pkgs.rustPlatform.buildRustPackage {
+          pname = "lucena-tests";
+          inherit version;
+          src = lib.fileset.toSource {
+            root = ./wasm;
+            fileset = lib.fileset.unions [ ./wasm/Cargo.toml ./wasm/Cargo.lock ./wasm/rustfmt.toml ./wasm/core ./wasm/src ./wasm/demo ];
+          };
+          cargoLock.lockFile = ./wasm/Cargo.lock;
+          postConfigure = "export LIBSQLITE3_SYS_USE_PKG_CONFIG=0";
+          dontBuild = true;
+          cargoTestFlags = [ "--workspace" ];
+          nativeCheckInputs = [ pkgs.stockfish ];
+          preCheck = "export LUCENA_TEST_STOCKFISH=${lib.getExe' pkgs.stockfish "stockfish"}";
+          installPhase = "touch $out";
+          dontFixup = true;
+        };
+        lint = self.checks.${pkgs.stdenv.hostPlatform.system}.tests.overrideAttrs (old: {
           pname = "lucena-lint";
-          nativeBuildInputs = old.nativeBuildInputs ++ [ pkgs.clippy pkgs.rustfmt pkgs.cargo-deny ];
+          nativeBuildInputs = old.nativeBuildInputs ++ [ pkgs.clippy pkgs.rustfmt ];
+          env = (old.env or { }) // wasmEnv pkgs;
+          dontBuild = false;
+          # Natively with the tests, and for the browser, where other parts of the code are used.
           buildPhase = ''
             cargo fmt --all --check
             cargo clippy --offline --workspace --all-targets -- -D warnings
+            cargo clippy --offline --package lucena --lib --target wasm32-unknown-unknown -- -D warnings
           '';
           doCheck = false;
-          installPhase = "touch $out";
-          dontFixup = true;
         });
-        scripts = pkgs.runCommand "lucena-scripts" { nativeBuildInputs = [ pkgs.shellcheck pkgs.nodejs_24 ]; } ''
-          cd ${lib.fileset.toSource { root = ./.; fileset = lib.fileset.unions [ ./.claude/hooks ./scripts ./data ]; }}
-          shellcheck -x scripts/*.sh .claude/hooks/*.sh
-          node --check scripts/data.mjs
+        scripts = pkgs.runCommand "lucena-scripts" {
+          nativeBuildInputs = [ pkgs.shellcheck pkgs.nodejs_24 ];
+          __darwinAllowLocalNetworking = true; # the tests start the host on 127.0.0.1
+        } ''
+          cd ${lib.fileset.toSource { root = ./.; fileset = lib.fileset.unions [ ./.claude/hooks ./scripts ./data ./wasm/build.sh ]; }}
+          shellcheck -x scripts/*.sh wasm/*.sh .claude/hooks/*.sh
+          for file in scripts/*.mjs; do node --check "$file"; done
+          node --test scripts/*.test.mjs
           touch $out
         '';
         versions = assert lib.assertMsg
           (lib.all (v: v == version) [
             (lib.importJSON ./web/package.json).version
-            (lib.importTOML ./server/core/Cargo.toml).package.version
-            (lib.importTOML ./server/maia3/Cargo.toml).package.version
+            (lib.importTOML ./wasm/core/Cargo.toml).package.version
           ])
-          "server, core, maia3 and web have different versions"; pkgs.emptyFile;
+          "wasm, core and web have different versions"; pkgs.emptyFile;
       });
 
       devShells = forSystems (pkgs: own:
         let
-          data = pkgs.callPackage ./nix/data.nix { inherit (own) indexer maia3 lc0; };
-          tools = {
-            packages = with pkgs; [ cargo rustc clippy rustfmt rust-analyzer cargo-deny nodejs_24 pnpm_11 stockfish lc0 zstd ];
+          tools = wasmEnv pkgs // {
+            packages = with pkgs; [
+              cargo rustc clippy rustfmt rust-analyzer cargo-deny wasm-bindgen-cli binaryen
+              nodejs_24 pnpm_11 shellcheck stockfish zstd
+            ];
             PLAYWRIGHT_BROWSERS_PATH = pkgs.playwright-driver.browsers;
             PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS = "true";
             LUCENA_TEST_STOCKFISH = lib.getExe' pkgs.stockfish "stockfish";
             # Apple's own git and python3 look for themselves in DEVELOPER_DIR and fail with the SDK of Nix. The compiler
             # does not need it.
-            # Development must not touch the user's own games: a newer schema would lock out the installed program.
-            shellHook = ''
-              unset DEVELOPER_DIR
-              LUCENA_DATA_DIR=''${LUCENA_DEV_DATA_DIR:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)/.data/dev}
-              export LUCENA_DATA_DIR
-            '';
+            shellHook = "unset DEVELOPER_DIR";
           };
         in
         {
           # The same engines, networks and databases as in the finished program.
           default = pkgs.mkShell (tools // {
             LUCENA_FONTS = own.fonts;
-            LUCENA_ENGINES = data.engines;
-            LUCENA_OPENINGS = data.openings;
-            LUCENA_REFERENCES = "${own.broadcasts}/broadcasts.sqlite:${own.lichess}/lichess.sqlite";
+            LUCENA_SITE_DATA = own.site-data;
           });
-          # Builds the storage for the browser, see browser/build.sh. The wrapped compiler of Nix is for one system only.
-          browser = pkgs.mkShell {
-            packages = with pkgs; [ cargo rustc wasm-bindgen-cli binaryen lld nodejs_24 ];
-            CC_wasm32_unknown_unknown = lib.getExe' pkgs.llvmPackages.clang-unwrapped "clang";
-            CFLAGS_wasm32_unknown_unknown = "-isystem ${lib.getLib pkgs.llvmPackages.clang-unwrapped}/lib/clang/${lib.versions.major pkgs.llvmPackages.clang-unwrapped.version}/include";
-            AR_wasm32_unknown_unknown = lib.getExe' pkgs.llvmPackages.llvm "llvm-ar";
-            CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_LINKER = lib.getExe' pkgs.lld "wasm-ld";
-          };
           # Only what comes ready-made from the binary cache. Enough to build and test, without the 680 MB of data.
           tools = pkgs.mkShell tools;
         });

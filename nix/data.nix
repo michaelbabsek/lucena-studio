@@ -1,6 +1,6 @@
-# Game collections, opening names and engine networks. `data/sources.json` pins every download by hash and is
+# Game collections, opening names and engine networks, and the folder /data/ of the page. `data/sources.json` pins every download by hash and is
 # shared with `scripts/data.mjs`, which does the same without Nix.
-{ lib, fetchurl, runCommand, writeText, zstd, stockfish, lc0, indexer, maia3 }:
+{ lib, fetchurl, runCommand, zstd, nodejs_24, indexer }:
 let
   sources = lib.importJSON ../data/sources.json;
 
@@ -31,28 +31,34 @@ let
       --name "${name}" --min-elo ${toString minElo} --max-ply ${toString maxPly} --out $out/${id}.sqlite
   '';
 
-  names = {
-    "{stockfishName}" = "Stockfish ${stockfish.version}";
-    "{lc0Name}" = "Lc0 ${lc0.version}";
-  };
-  # The engine list for programs and networks in the given places.
-  engineList = places:
-    let all = names // places; in
-    writeText "lucena-engines.json" (lib.replaceStrings (lib.attrNames all) (lib.attrValues all) (lib.readFile ../data/engines.json));
-
-  networks = folder "lucena-networks" sources.networks;
-in
-{
-  inherit networks engineList games;
-
   references = lib.listToAttrs (map (r: lib.nameValuePair r.id (reference r)) sources.references);
 
+  networks = folder "lucena-networks" sources.networks;
   openings = folder "lucena-openings" sources.openings;
 
-  engines = engineList {
-    "{stockfish}" = lib.getExe' stockfish "stockfish";
-    "{lc0}" = lib.getExe' lc0 "lc0";
-    "{maia3}" = lib.getExe maia3;
-    "{networks}" = "${networks}";
+  # The list and the networks that it names.
+  engines = runCommand "lucena-engines" { } ''
+    mkdir -p $out/networks
+    cp ${../data/engines.json} $out/engines.json
+    ${lib.concatMapStrings (engine: lib.optionalString (engine ? network) "ln -s ${networks}/${engine.network} $out/networks/\n")
+      (lib.importJSON ../data/engines.json)}
+    for network in $out/networks/*; do test -f "$network"; done
+  '';
+
+  scripts = lib.fileset.toSource {
+    root = ../.;
+    fileset = lib.fileset.unions [ ../scripts/references.mjs ../data/sources.json ];
   };
+
+  # Everything below /data/, with these reference databases.
+  siteData = databases: runCommand "lucena-site-data" { nativeBuildInputs = [ nodejs_24 ]; } ''
+    mkdir -p $out/references
+    ln -s ${engines}/engines.json ${engines}/networks $out/
+    ln -s ${openings} $out/openings
+    ${lib.concatMapStrings (database: "ln -s ${database}/*.sqlite $out/references/\n") databases}
+    node ${scripts}/scripts/references.mjs $out/references
+  '';
+in
+{
+  inherit networks games references openings engines siteData;
 }

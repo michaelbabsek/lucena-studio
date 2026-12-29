@@ -1,6 +1,6 @@
 # Set up for development
 
-From nothing to the first change. You need a Mac with Apple Silicon or Linux, and access to the repository on GitHub.
+From nothing to the first change. You need a Mac with Apple Silicon or Linux, a current browser, and access to the repository on GitHub.
 
 ## 1. Nix
 
@@ -24,7 +24,7 @@ nix run . -- --open
 ```
 
 The first start downloads about 680 MB of games and engine networks, compiles the program and builds two databases.
-Later starts take a moment. Program, tools and data need about 6 GB in the Nix store. If it fails, see
+Later starts take a moment. If it fails, see
 [When `nix run` fails](../install.md#when-nix-run-fails).
 
 ## 3. Change something
@@ -33,20 +33,21 @@ Later starts take a moment. Program, tools and data need about 6 GB in the Nix s
 nix run .#dev
 ```
 
-This starts the server from `server/` and the web app from `web/`. Open <http://127.0.0.1:5173>, change a text in
-`web/src/locales/en/workspace.json`, and see it appear. After changes to the server, stop with Ctrl-C and start again.
+Open <http://127.0.0.1:5173>, change a text in `web/src/locales/en/workspace.json`, and see it appear. After a change in
+`wasm/` the WebAssembly is built again and the page reloads; compiler errors are in the terminal, and the page keeps the
+last version that could be built.
 
 For single commands there is a shell with all tools:
 
 ```sh
 nix develop
-cd server && cargo test --workspace
+cd wasm && cargo test --workspace
 cd ../web && pnpm typecheck && pnpm test
 ```
 
 | Shell | Content |
 | ----- | ------- |
-| `nix develop` | tools, engines, networks, opening names and both reference databases, as in the finished program |
+| `nix develop` | tools, networks, opening names, fonts and both reference databases, as in the finished program |
 | `nix develop .#tools` | only the tools, ready-made from the binary cache; enough to build and to run most tests |
 
 ## 4. Check and commit
@@ -61,22 +62,28 @@ nix run .#e2e              # after visible changes
 
 ## Your games are safe
 
-A development build may upgrade the database, and older programs then refuse it. Therefore the development shell and
-`nix run .#dev` use `.data/dev` in the project folder. Delete that folder to start afresh. Inside `nix develop` this
-also holds for `nix run .`. To try something with real games, copy your data folder and point `LUCENA_DEV_DATA_DIR`
-to the copy. A `LUCENA_DATA_DIR` of your own is ignored here on purpose.
+A development build may upgrade the database, and older programs then refuse it. Games and settings are in the browser,
+separately for each port, so the development build on port 5173 has its own and never touches those on port 7327.
+
+- To start afresh, delete the site data of `127.0.0.1:5173` in the browser, or take another port:
+  `LUCENA_DEV_PORT=5180 nix run .#dev`.
+- To try something with real games, choose **File → Save a backup of everything** where they are, and **Restore a backup…**
+  in the development build.
+- `nix run .` in the project folder is the finished program on port 7327. For a test give it another port:
+  `nix run . -- --port 0`.
 
 ## Variables
 
 | Variable | Used by | Default |
 | -------- | ------- | ------- |
-| `LUCENA_DEV_PORT` | `nix run .#dev`, `pnpm dev` | 5173 |
-| `LUCENA_SERVER_PORT` | `nix run .#dev` | 7337, so that an installed program can keep running on 7327 |
-| `LUCENA_BACKEND` | `pnpm dev` | `http://127.0.0.1:7327`; `nix run .#dev` sets its own server |
-| `LUCENA_DEV_DATA_DIR` | development shell, `nix run .#dev` | `.data/dev`; the shell sets `LUCENA_DATA_DIR` to it |
+| `LUCENA_DEV_PORT` | `nix run .#dev`, `scripts/dev.sh`, `pnpm dev` | 5173 |
+| `LUCENA_SITE_DATA` | the same, and the program | `.data/resources`; the full shell sets the data built by Nix |
 | `LUCENA_BIN` | `nix run .#e2e`, `nix run .#screenshots` | the program built by Nix |
-| `LUCENA_FONTS` | `scripts/dev.sh` | fonts built by Nix |
-| `LUCENA_TEST_STOCKFISH`, `LUCENA_TEST_MAIA3` | Rust tests with real engines | without them these tests are skipped |
+| `LUCENA_FONTS` | `scripts/dev.sh` | fonts built by Nix, in the full shell |
+| `LUCENA_TEST_STOCKFISH` | Rust tests with a real engine | set in both shells; without it these tests are skipped |
+
+For the WebAssembly both shells also set the C compiler and linker ([`nix/wasm-env.nix`](../../nix/wasm-env.nix)); without Nix
+[`scripts/common.sh`](../../scripts/common.sh) looks for them.
 
 Those of the program itself are in [configuration.md](../configuration.md#environment-variables).
 

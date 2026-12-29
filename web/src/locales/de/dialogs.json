@@ -52,7 +52,7 @@
   "dialogs.job.hide": "Im Hintergrund weiter",
   "dialogs.job.show": "Partien ansehen",
   "dialogs.job.stopped": "Der Import brach vorzeitig ab. Die Partien bis dahin sind gespeichert.",
-  "dialogs.job.lost": "Der Server antwortet nicht mehr. Prüfe, ob Lucena Studio läuft, und importiere die Datei noch einmal; Gespeichertes wird übersprungen.",
+  "dialogs.job.lost": "Der Import wurde unterbrochen. Importiere die Datei noch einmal; gespeicherte Partien werden übersprungen.",
   "dialogs.job.notice": "Import fertig: {imported} neu, {duplicates} schon vorhanden, {failed} fehlerhaft.",
   "dialogs.errors.show": "Fehler",
   "dialogs.errors.export": "Fehlerliste speichern",
@@ -115,5 +115,11 @@
   "dialogs.deleteDatabase.empty": "Der Ordner ist leer, es gehen keine Partien verloren.",
   "dialogs.deleteDatabase.below": "Die Ordner darunter bleiben und rücken auf die oberste Ebene: {names}.",
   "dialogs.deleteDatabase.action": "Ordner löschen",
+  "dialogs.restore.title": "Sicherung einspielen",
+  "dialogs.restore.description": "Die Sicherung ersetzt alle Partien, Repertoires und Einstellungen in diesem Browser.",
+  "dialogs.restore.choose": "Datei wählen…",
+  "dialogs.restore.none": "Eine Datei aus „Alles sichern“, oder die Dateien, die move-data.mjs aus einer früheren Version gemacht hat.",
+  "dialogs.restore.action": "Alles ersetzen",
+  "dialogs.restore.failed": "„{name}“ ist keine Sicherung, die diese Version lesen kann. Es wurde nichts geändert.",
   "dialogs.deleteDatabase.done": "„{name}“ gelöscht."
 }

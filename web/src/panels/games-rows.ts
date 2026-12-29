@@ -16,7 +16,7 @@ export const useRevision = (of: GamesOf) => useRevisionOf(of.who ? of.who.find((
 
 const PAGE = 200;
 const KEEP = 40;
-/** The most rows the server returns at once. */
+/** The most rows the backend returns at once. */
 const BATCH = 1000;
 
 /** The games in the rows `from` to `to` (exclusive), in list order. */
