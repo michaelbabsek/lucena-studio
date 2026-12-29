@@ -208,7 +208,7 @@ export const Lines = memo(function Lines({ paragraph, current }: { paragraph: Pa
             >
               {number}
               <San san={node.san} />
-              {judged ? <QualityMark quality={judged} className="ml-0.5" /> : marks.move}
+              {judged ? <QualityMark quality={judged} plain={active} /> : marks.move}
             </button>
             {marks.position && <span className="px-0.5">{marks.position}</span>}{" "}
             {node.comment && <span className="text-muted-foreground">{node.comment} </span>}

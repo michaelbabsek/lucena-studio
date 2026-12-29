@@ -357,7 +357,7 @@ function Players({ names, summary, onNext }: { names: Record<Colour, string>; su
             <tr key={q}>
               <th scope="row" className="py-[3px] pr-1 text-left font-normal text-muted-foreground">
                 <span className="flex items-center gap-1.5">
-                  <QualityMark quality={q} />
+                  <QualityMark quality={q} className="w-5 text-center" />
                   <span className="truncate">{t(`report.${q}`)}</span>
                 </span>
               </th>
@@ -427,7 +427,8 @@ function TurningPoint({ verdict, move, before, selected, time, engine, board, on
         <Swatch colour={verdict.colour} />
         <span className="min-w-0 flex-1">
           <b className="font-semibold">
-            <Move before={before} san={move.san} /> <QualityMark quality={verdict.quality} label={t(`report.move.${verdict.quality}`)} />
+            <Move before={before} san={move.san} />
+            <QualityMark quality={verdict.quality} label={t(`report.move.${verdict.quality}`)} />
           </b>{" "}
           {t("report.gaveAway", { points: Math.round(verdict.loss) })}{" "}
           {best && (

@@ -47,18 +47,13 @@
   --data-masters-ink: light-dark(#ffffff, #1a0205);
   --data-lichess: light-dark(#a976dd, #6857d1);
   --data-lichess-ink: light-dark(#1a0205, #ffffff);
+  /* The quality of a move, for symbols on a card. Computed like the colours above. */
+  --move-best: light-dark(#125d2c, #46967a);
+  --move-good: light-dark(#367e68, #99e0de);
+  --move-inaccuracy: light-dark(#7e7424, #fff133);
+  --move-mistake: light-dark(#cb4c00, #f9ab61);
+  --move-blunder: light-dark(#b1121b, #ff3916);
   /* What belongs to White, to a draw and to Black. They look alike in both schemes, like the pieces. */
-  /* The quality of a move, on discs with a symbol. Computed like the colours above. */
-  --move-best: #338163;
-  --move-best-ink: #ffffff;
-  --move-good: #70b89a;
-  --move-good-ink: #17191c;
-  --move-inaccuracy: #fddc47;
-  --move-inaccuracy-ink: #17191c;
-  --move-mistake: #f68e1d;
-  --move-mistake-ink: #17191c;
-  --move-blunder: #eb090a;
-  --move-blunder-ink: #ffffff;
   --win: #ffffff;
   --draw: #b9bec4;
   --loss: #17191c;

@@ -180,7 +180,7 @@ half:
 
 | Mark | Name in the review | Expected score lost |
 | --- | --- | --- |
-| ★ | Best moves | the engine's first choice |
+| ✓✓ | Best moves | the engine's first choice |
 | ✓ | Good | under 5 percentage points |
 | ?! | Inaccuracies | 5 or more |
 | ? | Mistakes | 10 or more |

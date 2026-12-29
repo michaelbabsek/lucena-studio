@@ -294,8 +294,9 @@ no script for this, so bring your own method and say which one you used.
 
 The `--move-*` colours stand for the quality of a move (`QualityMark` in [`ui/quality.tsx`](../../web/src/ui/quality.tsx)).
 They come from a random search in OKLCH, within a range of hues for each, for the largest smallest distance in OKLab
-between any two: 0.18 with normal vision, and 0.13 or more with protanopia, deuteranopia and tritanopia (Machado 2009,
-full severity). The symbol on each has a contrast of at least 4.5.
+between any two. In the light scheme that is 0.10 with normal vision and 0.04 or more with protanopia, deuteranopia and
+tritanopia (Machado 2009, full severity), in the dark ones 0.19 and 0.14. Each has a contrast of at least 4.5 on a card.
+On white, readable yellow and orange are necessarily close to each other: there the symbol makes the difference.
 
 Keep to what the code already does:
 
