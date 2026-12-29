@@ -134,7 +134,7 @@ export function CreateBook({ first, bare, onDone, onCreated }: { first: boolean;
               <FilePlus2 aria-hidden="true" />
               {t("repertoire.book.chooseFiles")}
             </Button>
-            <span className="truncate text-muted-foreground">{files.map((f) => f.name).join(", ") || t("repertoire.book.filesHint")}</span>
+            <span className="truncate text-muted-foreground">{files.map((f) => f.name).join(", ")}</span>
           </div>
         )}
         {from === "file" && files.length > 0 && !items && <p role="status">{t("repertoire.book.reading")}</p>}
