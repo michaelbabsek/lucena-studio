@@ -5,11 +5,13 @@ import { cn } from "@/lib/cn";
 import { useEngines, useSources } from "@/lib/data";
 import { type MoveNode, type Path, type Tree, describeLine, header, play, updateNode } from "@/lib/game";
 import { type Key, useI18n } from "@/lib/i18n";
+import { QUALITIES, type Quality, SYMBOLS } from "@/lib/quality";
 import { boardOf, boards, notify, state, useBoard } from "@/lib/state";
 import { humanModels, modelOf } from "@/lib/strength";
 import { Button } from "@/ui/button";
 import { Chip } from "@/ui/chip";
 import { Select } from "@/ui/field";
+import { QualityMark } from "@/ui/quality";
 import { San } from "@/ui/san";
 import { useSize } from "./board-info";
 import { EvaluationCurve } from "./report-curve";
@@ -17,7 +19,7 @@ import { type Book, useBook, useLines, useMainline, useReport } from "./report-d
 import { HumanReport } from "./report-human";
 import { Swatch } from "./report-parts";
 import { PitfallDetail, PitfallsSection, useGamePitfalls } from "./report-pitfalls";
-import { type Colour, PHASES, QUALITIES, type Quality, SYMBOLS, type Summary, type Verdict, expected, judge, phaseStarts, summarise, turnOf } from "./report-score";
+import { type Colour, PHASES, type Summary, type Verdict, expected, judge, phaseStarts, summarise, turnOf } from "./report-score";
 import { BoardSelect, Message, Panel, Toolbar } from "./shared";
 import { EngineSelect } from "./strength";
 import type { PanelProps } from "./types";
@@ -225,7 +227,7 @@ export default function ReportPanel(props: PanelProps) {
             current={current}
             onSelect={go}
             label={label}
-            marks={turning.map((v) => ({ index: v.ply, severe: v.quality === "blunder" }))}
+            marks={turning.map((v) => ({ index: v.ply, quality: v.quality }))}
             dividers={[starts.middlegame, starts.endgame].filter((n) => n !== null)}
           />
           <Phases starts={starts} plies={moves.length} known={book && (book.ply ?? moves.length)} title={source?.name} />
@@ -338,7 +340,7 @@ function Players({ names, summary, onNext }: { names: Record<Colour, string>; su
       <table className="w-full table-fixed" aria-label={t("report.summary")}>
         <thead>
           <tr>
-            <td className="w-[36%]" />
+            <td className="w-[43%]" />
             {colours.map((c) => (
               <th key={c} scope="col" title={names[c]} className="pl-2 font-semibold">
                 <span className="flex items-center justify-end gap-1.5">
@@ -353,9 +355,11 @@ function Players({ names, summary, onNext }: { names: Record<Colour, string>; su
           {row(t("report.accuracy"), (c) => <span className="font-display text-[22px] leading-7 font-semibold">{decimal(summary[c].accuracy)}</span>, { title: t("report.accuracyHint") })}
           {QUALITIES.map((q) => (
             <tr key={q}>
-              <th scope="row" className="truncate py-[3px] pr-2 text-left font-normal text-muted-foreground">
-                {t(`report.${q}`)}
-                {SYMBOLS[q] && <span className="pl-1.5 font-semibold text-foreground">{SYMBOLS[q].text}</span>}
+              <th scope="row" className="py-[3px] pr-1 text-left font-normal text-muted-foreground">
+                <span className="flex items-center gap-1.5">
+                  <QualityMark quality={q} />
+                  <span className="truncate">{t(`report.${q}`)}</span>
+                </span>
               </th>
               {colours.map((c) => {
                 const n = summary[c].counts[q];
@@ -423,7 +427,7 @@ function TurningPoint({ verdict, move, before, selected, time, engine, board, on
         <Swatch colour={verdict.colour} />
         <span className="min-w-0 flex-1">
           <b className="font-semibold">
-            <Move before={before} san={move.san} symbol={SYMBOLS[verdict.quality]?.text} />
+            <Move before={before} san={move.san} /> <QualityMark quality={verdict.quality} label={t(`report.move.${verdict.quality}`)} />
           </b>{" "}
           {t("report.gaveAway", { points: Math.round(verdict.loss) })}{" "}
           {best && (

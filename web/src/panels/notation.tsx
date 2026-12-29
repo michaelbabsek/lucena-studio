@@ -3,9 +3,11 @@ import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "@/lib/cn";
 import { type MoveNode, NAGS, type Path, type Tree, countPlies, header, nodeAt, updateNode } from "@/lib/game";
 import { useI18n } from "@/lib/i18n";
+import { QUALITIES, SYMBOLS } from "@/lib/quality";
 import { type Board, boardOf, boards, openDialog, state, useBoard } from "@/lib/state";
 import { Button } from "@/ui/button";
 import { Select, Textarea } from "@/ui/field";
+import { QualityMark } from "@/ui/quality";
 import { San } from "@/ui/san";
 import { moveNumber } from "./board-info";
 import { POSITION_NAGS, type Paragraph, paragraphs, pathOf, symbols } from "./notation-text";
@@ -189,6 +191,7 @@ export const Lines = memo(function Lines({ paragraph, current }: { paragraph: Pa
       {moves.map(({ key, number, node }) => {
         const active = key === current;
         const marks = symbols(node.nags);
+        const judged = QUALITIES.find((q) => SYMBOLS[q]?.text === marks.move);
         return (
           <span key={key}>
             {node.before && <span className="text-muted-foreground">{node.before} </span>}
@@ -205,7 +208,7 @@ export const Lines = memo(function Lines({ paragraph, current }: { paragraph: Pa
             >
               {number}
               <San san={node.san} />
-              {marks.move}
+              {judged ? <QualityMark quality={judged} className="ml-0.5" /> : marks.move}
             </button>
             {marks.position && <span className="px-0.5">{marks.position}</span>}{" "}
             {node.comment && <span className="text-muted-foreground">{node.comment} </span>}

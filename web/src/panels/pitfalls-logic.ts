@@ -3,7 +3,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { type Connection, connect } from "@/lib/backend";
 import { START_FEN, type Path, type Tree, describeLine, emptyTree, fenAt, play } from "@/lib/game";
 import { movesTo } from "./engine-logic";
-import { type Colour, type Quality, rate, turnOf } from "./report-score";
+import type { Quality } from "@/lib/quality";
+import { type Colour, rate, turnOf } from "./report-score";
 
 export interface Move {
   uci: string;

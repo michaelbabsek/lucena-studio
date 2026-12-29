@@ -1,6 +1,7 @@
 // Turns engine evaluations into a verdict on every move. Pure functions, no React.
 import type { MoveNode } from "@/lib/game";
 import { whiteShare } from "@/lib/engine";
+import type { Quality } from "@/lib/quality";
 
 /** From White's point of view. `mate: 0` means that the side to move is checkmated. */
 export interface Evaluation {
@@ -10,16 +11,8 @@ export interface Evaluation {
 }
 
 export type Colour = "white" | "black";
-export const QUALITIES = ["best", "good", "inaccuracy", "mistake", "blunder"] as const;
-export type Quality = (typeof QUALITIES)[number];
 export const PHASES = ["opening", "middlegame", "endgame"] as const;
 export type Phase = (typeof PHASES)[number];
-
-export const SYMBOLS: Partial<Record<Quality, { nag: number; text: string }>> = {
-  inaccuracy: { nag: 6, text: "?!" },
-  mistake: { nag: 2, text: "?" },
-  blunder: { nag: 4, text: "??" },
-};
 
 export interface Verdict {
   /** Ply after which the position arises; the move is number `ply - 1` in the list. */

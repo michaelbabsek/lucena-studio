@@ -5,7 +5,7 @@ import { useI18n } from "@/lib/i18n";
 import { San } from "@/ui/san";
 import { movesOf } from "./engine-lines";
 import { type Reply, labelled, qualityOf } from "./pitfalls-logic";
-import { SYMBOLS } from "./report-score";
+import { SYMBOLS } from "@/lib/quality";
 
 export const digits = (n: number, language: string) => n.toLocaleString(language, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 export const signed = (n: number, language: string) => n.toLocaleString(language, { minimumFractionDigits: 1, maximumFractionDigits: 1, signDisplay: "exceptZero" }).replace("-", "−");

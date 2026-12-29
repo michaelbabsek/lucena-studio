@@ -22,6 +22,7 @@ Do not use the files of the old folder itself, the last changes may be missing i
   of a repertoire names its colour
 - An installation that is open to others can have a legal notice, a privacy policy, terms of use and a page with licences and the
   source of its version. They appear once `LUCENA_LEGAL_*` is set, and publishing then asks for a pushed commit
+- The Game Review shows best, good, inaccurate and bad moves in colour, each with its symbol, also in the curve and in the notation
 - "Rematch" opens the window for a new game with everything as it was, instead of starting at once with switched colours
 - A PGN file without moves from the starting position can be imported as an empty repertoire, with a warning instead of an error
 - Several games can be selected in the files at the left as well, to move them to a folder, download, copy or delete them, and

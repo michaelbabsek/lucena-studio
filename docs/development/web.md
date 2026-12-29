@@ -292,6 +292,11 @@ The `--data-*` colours mark engines and databases. They were computed to stay ap
 vision deficiency. **Do not tune them by eye**: if one has to change, compute and verify it again. The repository has
 no script for this, so bring your own method and say which one you used.
 
+The `--move-*` colours stand for the quality of a move (`QualityMark` in [`ui/quality.tsx`](../../web/src/ui/quality.tsx)).
+They come from a random search in OKLCH, within a range of hues for each, for the largest smallest distance in OKLab
+between any two: 0.18 with normal vision, and 0.13 or more with protanopia, deuteranopia and tritanopia (Machado 2009,
+full severity). The symbol on each has a contrast of at least 4.5.
+
 Keep to what the code already does:
 
 - Status is never shown by colour alone: `Chip` carries two letters ([`ui/chip.tsx`](../../web/src/ui/chip.tsx)),

@@ -1,11 +1,12 @@
 import { type KeyboardEvent, type PointerEvent, type ReactNode, useState } from "react";
 import { cn } from "@/lib/cn";
 import { useI18n } from "@/lib/i18n";
+import type { Quality } from "@/lib/quality";
 
 export interface CurveMark {
   index: number;
-  /** Severe marks are filled, the others are rings, so that colour is not the only difference. */
-  severe: boolean;
+  /** Blunders are filled, the others are rings, so that colour is not the only difference. */
+  quality: Quality;
 }
 
 interface Props {
@@ -98,13 +99,13 @@ export function EvaluationCurve({ points, current, onSelect, className, label, m
         <i className="absolute inset-x-0 top-1/2 h-px bg-muted-foreground/80" />
       </div>
       <div className="pointer-events-none absolute inset-0 rounded-[inherit] border border-border" />
-      {marks.map(({ index, severe }) => {
+      {marks.map(({ index, quality }) => {
         const v = points[index];
         return v === null || v === undefined ? null : (
           <i
             key={index}
-            className={cn("pointer-events-none absolute size-2 -translate-1/2 rounded-full ring-[1.5px]", severe ? "bg-[#d8402f] ring-white" : "bg-white ring-[#d8402f]")}
-            style={{ left: `${x(index)}%`, top: `${100 - v}%` }}
+            className="pointer-events-none absolute size-2 -translate-1/2 rounded-full border-2 shadow-[0_0_0_1px_white,0_0_0_2px_#17191c99]"
+            style={{ left: `${x(index)}%`, top: `${100 - v}%`, borderColor: `var(--move-${quality})`, background: quality === "blunder" ? `var(--move-${quality})` : "white" }}
           />
         );
       })}

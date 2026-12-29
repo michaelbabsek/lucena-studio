@@ -180,11 +180,14 @@ half:
 
 | Mark | Name in the review | Expected score lost |
 | --- | --- | --- |
-| | Best moves | the engine's first choice |
-| | Good | under 5 percentage points |
+| ★ | Best moves | the engine's first choice |
+| ✓ | Good | under 5 percentage points |
 | ?! | Inaccuracies | 5 or more |
 | ? | Mistakes | 10 or more |
 | ?? | Blunders | 15 or more |
+
+Every mark has its own colour, from green over yellow and orange to red. In the curve blunders are filled dots and
+mistakes are rings. ?!, ? and ?? have the same colours in the notation.
 
 **Accuracy** follows the method of Lichess; 100 is perfect. **Loss per move** is the average expected score given away.
 Both are also split into opening, middlegame and endgame. Once the analysis is complete, **Add symbols** writes ?!, ?
