@@ -11,7 +11,7 @@ LUCENA_LEGAL_NAME="First Last"
 LUCENA_LEGAL_ADDRESS="Street 1, 12345 Town"        # commas become lines
 LUCENA_LEGAL_EMAIL=contact@example.org
 LUCENA_LEGAL_SOURCE=https://github.com/<owner>/<repository>   # has to be readable for everybody
-# LUCENA_LEGAL_PHONE=…  LUCENA_LEGAL_VAT=…
+# LUCENA_LEGAL_PHONE=…  LUCENA_LEGAL_VAT=…  LUCENA_LEGAL_BUSINESS_ID=…  (required if you have them; never the tax number)
 ```
 
 The app then links to them below the files, in the account window and where people sign in. With an operator set,

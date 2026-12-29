@@ -101,7 +101,7 @@ test("parts, known versions and HEAD", async () => {
 });
 
 // What the developer has in .env must not matter here.
-const NOBODY = Object.fromEntries(["NAME", "ADDRESS", "EMAIL", "SOURCE", "PHONE", "VAT"].map((name) => [`LUCENA_LEGAL_${name}`, ""]));
+const NOBODY = Object.fromEntries(["NAME", "ADDRESS", "EMAIL", "SOURCE", "PHONE", "VAT", "BUSINESS_ID"].map((name) => [`LUCENA_LEGAL_${name}`, ""]));
 
 test("the settings for Supabase", async () => {
   assert.deepEqual(JSON.parse((await ask("/config.json")).body), config);
@@ -152,6 +152,7 @@ test("legal pages only with an operator, whose details are not in config.json", 
   assert.deepEqual(shown(config), { legal: true });
   assert.deepEqual(legalPages({}), []);
   assert.throws(() => settings({ ...none, ...who, LUCENA_LEGAL_EMAIL: "" }), /also need LUCENA_LEGAL_EMAIL/);
+  assert.match(new Map(legalPages(settings({ ...none, ...who, LUCENA_LEGAL_BUSINESS_ID: "DE1-00001" }))).get("legal/de/imprint.html"), /Wirtschafts-Identifikationsnummer: DE1-00001/);
   assert.throws(() => settings({ ...none, ...who, LUCENA_LEGAL_SOURCE: "http://x" }), /https/);
   const pages = new Map(legalPages(config, "abc123"));
   assert.equal(pages.size, 8);

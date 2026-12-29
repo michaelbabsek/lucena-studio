@@ -3,7 +3,7 @@
 // true, so change them together with the program. See docs/development/legal.md.
 
 const FIELDS = { name: "LUCENA_LEGAL_NAME", address: "LUCENA_LEGAL_ADDRESS", email: "LUCENA_LEGAL_EMAIL", source: "LUCENA_LEGAL_SOURCE" };
-const MORE = { phone: "LUCENA_LEGAL_PHONE", vat: "LUCENA_LEGAL_VAT" };
+const MORE = { phone: "LUCENA_LEGAL_PHONE", vat: "LUCENA_LEGAL_VAT", business: "LUCENA_LEGAL_BUSINESS_ID" };
 
 /** Who runs this installation, or nothing if it is only for the own computer. */
 export function operator(values) {
@@ -38,6 +38,7 @@ const PAGES = {
 <h2>Anbieter</h2>
 ${contact(legal, { email: "E-Mail", phone: "Telefon" })}
 ${legal.vat ? `<p>Umsatzsteuer-Identifikationsnummer: ${escape(legal.vat)}</p>` : ""}
+${legal.business ? `<p>Wirtschafts-Identifikationsnummer: ${escape(legal.business)}</p>` : ""}
 <h2>Verbindung zu anderen Anbietern</h2>
 <p>Lucena Studio ist ein unabhängiges Projekt. Es gehört nicht zu Lichess, Chess.com, Google, dem Stockfish-Projekt, Leela Chess Zero oder der University of Toronto und wird von ihnen weder betrieben noch unterstützt. Ihre Namen und Zeichen gehören den jeweiligen Inhabern.</p>`,
 
@@ -121,6 +122,7 @@ ${list(link("/LICENSE.txt", "GNU General Public License 3"), link("/AGPL.txt", "
 <h2>Provider</h2>
 ${contact(legal, { email: "E-mail", phone: "Phone" })}
 ${legal.vat ? `<p>VAT identification number: ${escape(legal.vat)}</p>` : ""}
+${legal.business ? `<p>Business identification number: ${escape(legal.business)}</p>` : ""}
 <h2>Relation to others</h2>
 <p>Lucena Studio is an independent project. It does not belong to Lichess, Chess.com, Google, the Stockfish project, Leela Chess Zero or the University of Toronto, and is neither run nor endorsed by them. Their names and marks belong to their owners.</p>`,
 

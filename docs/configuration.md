@@ -23,7 +23,7 @@ are still there under the old one.
 | `LUCENA_SUPABASE_KEY` | Its public key (publishable or anon). A secret key is refused |
 | `LUCENA_SUPABASE_PROVIDERS` | [Ways to sign in](development/cloud.md#more-ways-to-sign-in), with commas: `email` (the default), `google`, `apple`, `custom:lichess`, `custom:chesscom` |
 | `LUCENA_LEGAL_NAME`, `LUCENA_LEGAL_ADDRESS`, `LUCENA_LEGAL_EMAIL`, `LUCENA_LEGAL_SOURCE` | Who runs an installation that is open to others, and where its source is: switches on the [legal pages](development/legal.md) |
-| `LUCENA_LEGAL_PHONE`, `LUCENA_LEGAL_VAT` | Optional entries of the legal notice |
+| `LUCENA_LEGAL_PHONE`, `LUCENA_LEGAL_VAT`, `LUCENA_LEGAL_BUSINESS_ID` | Optional entries of the legal notice |
 
 Address and key belong together, and without them there are no accounts. All of these may also be in a file `.env` in the project
 folder, one `NAME=value` in each line; the environment wins. The program built by Nix finds this file if you start it in the
