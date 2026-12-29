@@ -123,6 +123,19 @@
           });
           meta.description = "Takes the pictures of the documentation again";
         };
+        # The page at Cloudflare, see docs/development/hosting.md. It uploads only with --deploy.
+        cloudflare = {
+          type = "app";
+          program = lib.getExe (pkgs.writeShellApplication {
+            name = "lucena-cloudflare";
+            runtimeInputs = [ pkgs.nodejs_24 pkgs.wrangler ];
+            text = ''
+              export LUCENA_WEB_DIR=${own.web} LUCENA_SITE_DATA=${own.site-data}
+              exec node ${./scripts}/cloudflare.mjs "$@"
+            '';
+          });
+          meta.description = "Puts the page online at Cloudflare";
+        };
         dev = {
           type = "app";
           program = lib.getExe (pkgs.writeShellApplication {

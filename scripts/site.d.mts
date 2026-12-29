@@ -10,6 +10,7 @@ export interface Options {
   config: Config;
   fixed: Record<string, string>;
 }
+/** Without `providers`, signing in goes by e-mail only. */
 export function settings(environment?: Record<string, string | undefined>): Config;
 export function headers(config: Config, options?: { development?: boolean }): Record<string, string>;
 export function answer(request: IncomingMessage, response: ServerResponse, options: Options): boolean;

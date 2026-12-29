@@ -14,7 +14,8 @@ import { type Outcome, synchronise } from "./sync";
 interface Cloud {
   /** Where the data goes; missing if this installation has no accounts. */
   host?: string;
-  /** Ways to sign in besides e-mail. */
+  /** Whether signing in by e-mail is offered, and the other ways. */
+  email: boolean;
   providers: Provider[];
   user: User | null;
   running: boolean;
@@ -30,7 +31,7 @@ interface Cloud {
   /** Games and repertoires that exist twice since the start, because they were changed on two devices. */
   copies: number;
 }
-export const cloud = createStore<Cloud>({ providers: [], user: null, running: false, moved: 0, last: null, error: null, other: null, recovering: false, copies: 0 });
+export const cloud = createStore<Cloud>({ email: true, providers: [], user: null, running: false, moved: 0, last: null, error: null, other: null, recovering: false, copies: 0 });
 
 const SOON = 2_500;
 /** How often the database is asked for changes, and the cloud. */
@@ -165,7 +166,8 @@ export async function startCloud() {
   started = true;
   config = await read().catch(() => undefined);
   if (!config) return;
-  cloud.set({ host: new URL(config.url).host, providers: config.providers ?? [], last: Number(localStorage.getItem(LAST)) || null });
+  const ways = config.providers ?? ["email"];
+  cloud.set({ host: new URL(config.url).host, email: ways.includes("email"), providers: ways.filter((way) => way !== "email"), last: Number(localStorage.getItem(LAST)) || null });
   channel = new BroadcastChannel("lucena-cloud");
   channel.onmessage = ({ data }: MessageEvent<Message>) => {
     if (data.type === "outcome") void arrived(data.outcome).catch(() => undefined);

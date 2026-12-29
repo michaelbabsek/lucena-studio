@@ -21,7 +21,7 @@ are still there under the old one.
 | `LUCENA_SITE_DATA` | Folder with `engines.json`, `networks`, `openings` and `references` |
 | `LUCENA_SUPABASE_URL` | Address of a Supabase project, for [accounts and synchronisation](development/cloud.md) |
 | `LUCENA_SUPABASE_KEY` | Its public key (publishable or anon). A secret key is refused |
-| `LUCENA_SUPABASE_PROVIDERS` | More [ways to sign in](development/cloud.md#more-ways-to-sign-in), with commas: `google`, `apple`, `custom:lichess`, `custom:chesscom` |
+| `LUCENA_SUPABASE_PROVIDERS` | [Ways to sign in](development/cloud.md#more-ways-to-sign-in), with commas: `email` (the default), `google`, `apple`, `custom:lichess`, `custom:chesscom` |
 
 Address and key belong together, and without them there are no accounts. All three may also be in a file `.env` in the project
 folder, one `NAME=value` in each line; the environment wins. The program built by Nix finds this file if you start it in the

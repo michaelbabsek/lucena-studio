@@ -33,8 +33,8 @@ nix run .#audit
   AGPL. Whoever gets the page from you must be able to get the source of the same version.
 - **Attribution.** The "Broadcasts 2026" database is under CC BY-SA 4.0 with attribution to Lichess.
 
-There is no setup for hosting the page for others yet. The program is for the own computer: `serve.mjs` listens on
-127.0.0.1 only.
+`serve.mjs` is for the own computer and listens on 127.0.0.1 only. How to put the page online is in
+[development/hosting.md](development/hosting.md).
 
 ## Publish
 

@@ -108,6 +108,7 @@ test("the settings for Supabase", async () => {
   assert.deepEqual(read(config.supabase.url, config.supabase.key), config);
   const more = (names) => settings({ LUCENA_SUPABASE_URL: config.supabase.url, LUCENA_SUPABASE_KEY: "k", LUCENA_SUPABASE_PROVIDERS: names }).supabase.providers;
   assert.deepEqual(more("google, custom:lichess"), ["google", "custom:lichess"]);
+  assert.deepEqual(more("email,google"), ["email", "google"]);
   assert.equal(more(""), undefined);
   assert.throws(() => more("google,github"), /github is not one of/);
   assert.throws(() => read("https://abc.supabase.co", ""), /belong together/);

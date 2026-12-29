@@ -90,7 +90,7 @@ const ACTION: Record<Mode, Key> = { in: "cloud.signIn", up: "cloud.signUp", forg
 
 export function SignIn() {
   const { t } = useI18n();
-  const providers = cloud.use((s) => s.providers);
+  const { providers, email: byEmail } = cloud.use((s) => s);
   // A link from an e-mail may not have worked.
   const before = cloud.use((s) => s.error);
   const [mode, setMode] = useState<Mode>("in");
@@ -152,10 +152,16 @@ export function SignIn() {
                 );
               })}
             </div>
-            <div className="flex items-center gap-3 text-muted-foreground before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border">{t("cloud.or")}</div>
+            {byEmail && <div className="flex items-center gap-3 text-muted-foreground before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border">{t("cloud.or")}</div>}
           </>
         )}
-        <form className="grid gap-4" onSubmit={submit}>
+        {!byEmail && (
+          <>
+            <Problem error={error ?? before} />
+            <p className="text-center text-muted-foreground">{t("cloud.firstTime")}</p>
+          </>
+        )}
+        {byEmail && <form className="grid gap-4" onSubmit={submit}>
           <Email autoFocus value={email} onChange={(e) => setEmail(e.target.value)} />
           {mode !== "forgotten" && (
             <Password
@@ -169,13 +175,13 @@ export function SignIn() {
           )}
           <Problem error={error ?? before} />
           <Submit busy={busy} disabled={!ready}>{t(ACTION[mode])}</Submit>
-        </form>
-        {mode === "forgotten" ? back : (
+        </form>}
+        {byEmail && (mode === "forgotten" ? back : (
           <p className="text-center text-muted-foreground">
             {t(mode === "in" ? "cloud.noAccount" : "cloud.hasAccount")}{" "}
             <Link className="text-card-foreground" onClick={() => go(mode === "in" ? "up" : "in")}>{t(mode === "in" ? "cloud.toSignUp" : "cloud.toSignIn")}</Link>
           </p>
-        )}
+        ))}
         {mode !== "forgotten" && <p className="border-t border-border pt-4 text-center text-xs text-balance text-muted-foreground">{t("cloud.optional")}</p>}
       </div>
     </Frame>

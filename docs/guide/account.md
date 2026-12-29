@@ -12,7 +12,8 @@ a person at the right end of the bar at the top.
 2. Enter your e-mail address and a password with at least 8 characters.
 3. If you are asked to, open the link in the e-mail that you get, **in the same browser**.
 
-If your installation offers it, **Continue with Google**, Apple, Lichess or Chess.com works without a password. Always use the
+If your installation offers it, **Continue with Google**, Apple, Lichess or Chess.com works without a password; some offer
+only these. Always use the
 same way: another one can be another account.
 
 On your other devices, click the person and sign in. What is there already is added to your account. Folders with the

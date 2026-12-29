@@ -9,7 +9,7 @@ import { parseEnv } from "node:util";
 
 const project = dirname(dirname(fileURLToPath(import.meta.url)));
 
-const TYPES = {
+export const TYPES = {
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
   ".mjs": "text/javascript; charset=utf-8",
@@ -25,8 +25,8 @@ const TYPES = {
   ".woff2": "font/woff2",
 };
 
-/** Ways to sign in besides e-mail that the page has a button for. Each has to be set up in Supabase first. */
-const PROVIDERS = ["google", "apple", "custom:lichess", "custom:chesscom"];
+/** Ways to sign in that the page knows. Each but "email" has to be set up in Supabase first. */
+const PROVIDERS = ["email", "google", "apple", "custom:lichess", "custom:chesscom"];
 
 /** The address and public key of Supabase, from the environment or the file `.env` of the project. Both are optional. */
 export function settings(environment = process.env) {

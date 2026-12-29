@@ -119,8 +119,7 @@ If the storage cannot be opened, the page says so and keeps trying. It never sta
 A second start on the same port finds the running one: with `--open` it opens that in the browser, without it ends with
 an error.
 
-There is no setup for hosting the page for others yet. What to clear up before is in
-[releasing.md](../releasing.md#before-you-pass-it-on).
+How to put the page online for others is in [hosting.md](hosting.md).
 
 ## Two ways to build
 

@@ -8,7 +8,7 @@ if (supabase && !["127.0.0.1", "localhost"].includes(new URL(supabase).hostname)
 
 const test = base.extend({
   url: async ({}, use) => {
-    const program = await start({ LUCENA_SUPABASE_URL: supabase, LUCENA_SUPABASE_KEY: key, LUCENA_SUPABASE_PROVIDERS: "google,custom:lichess" });
+    const program = await start({ LUCENA_SUPABASE_URL: supabase, LUCENA_SUPABASE_KEY: key, LUCENA_SUPABASE_PROVIDERS: "email,google,custom:lichess" });
     await use(program.url);
     await program.stop();
   },
@@ -215,4 +215,16 @@ test("other ways to sign in lead to the provider, and cancelling leads back", as
 
   await page.goto(`${url}/?error=access_denied&error_code=otp_expired&error_description=expired`);
   await expect(dialog(page).getByRole("alert")).toContainText("This link has expired");
+});
+
+test("without e-mail there are only the other ways", async ({ browser }) => {
+  const program = await start({ LUCENA_SUPABASE_URL: supabase, LUCENA_SUPABASE_KEY: key, LUCENA_SUPABASE_PROVIDERS: "google,custom:lichess" });
+  const page = await device(browser, program.url);
+  await page.goto(`${program.url}/?error=access_denied`);
+  await expect(dialog(page).getByRole("alert")).toHaveText("You have cancelled signing in.");
+  await expect(dialog(page).getByRole("button", { name: "Continue with Google" })).toBeVisible();
+  await expect(dialog(page).getByRole("textbox")).toHaveCount(0);
+  await expect(dialog(page).getByRole("button", { name: "Create one" })).toHaveCount(0);
+  await page.context().close();
+  await program.stop();
 });

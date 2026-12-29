@@ -27,6 +27,7 @@
 | [Data](development/data.md) | database schema, migrations, reference databases, downloads |
 | [Web app](development/web.md) | state, boards, docking, engines, translations, colours |
 | [Accounts and synchronisation](development/cloud.md) | the optional cloud: Supabase, rounds, conflicts |
+| [Putting the page online](development/hosting.md) | Cloudflare: Worker, large files in R2, publishing |
 | [Recipes](development/recipes.md) | add a window, a route, an engine, a migration, a data source |
 | [Testing](development/testing.md) | all checks and when to use them |
 | [Releasing](releasing.md) | version, checks, licences, publishing |

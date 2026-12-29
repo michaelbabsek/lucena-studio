@@ -23,6 +23,7 @@ Do not use the files of the old folder itself, the last changes may be missing i
   or Chess.com, if you set that up
 - Lc0 and Maia need a browser with WebGPU, for example a current Chrome or Edge. Without it they do not run, and neither do
   "Moves by level" and "Pitfalls"; Stockfish always works. Private windows are not supported
+- The page can be put online at Cloudflare with `nix run .#cloudflare`, for example for friends
 - The option `--data` is gone, and so are engine lists of your own and the variables `LUCENA_DATA_DIR`, `LUCENA_ENGINES`,
   `LUCENA_REFERENCES`, `LUCENA_OPENINGS` and `LUCENA_RESOURCES`. The files for the page are in one folder, `LUCENA_SITE_DATA`
 - Building without Nix needs Rust from rustup with the target for WebAssembly, clang and `wasm-bindgen`, but no Stockfish

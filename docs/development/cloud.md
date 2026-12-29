@@ -111,7 +111,8 @@ Whoever offers this to others is responsible for their personal data: a privacy 
 
 ## More ways to sign in
 
-`LUCENA_SUPABASE_PROVIDERS` names those that get a button. Each has to be set up in Supabase under **Authentication →
+`LUCENA_SUPABASE_PROVIDERS` names all ways that the page offers; without it that is `email` alone. If `email` is not among them,
+switch it off in Supabase as well, or accounts can still be made past the page. Each other way has to be set up in Supabase under **Authentication →
 Providers** first. The callback address is always `https://<ref>.supabase.co/auth/v1/callback`.
 
 | Name | What it needs |

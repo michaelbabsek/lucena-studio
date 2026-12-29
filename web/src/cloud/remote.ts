@@ -7,8 +7,8 @@ import type { Page, Remote } from "./sync";
 export interface Config {
   url: string;
   key: string;
-  /** Ways to sign in besides e-mail, as Supabase names them. */
-  providers?: Provider[];
+  /** Ways to sign in, as Supabase names them; only by e-mail if it is missing. */
+  providers?: ("email" | Provider)[];
 }
 export type Provider = "google" | "apple" | "custom:lichess" | "custom:chesscom";
 export interface User {
