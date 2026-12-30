@@ -15,22 +15,41 @@ database in the browser stays the working copy; the cloud holds a copy of what t
 
 ## In the cloud
 
-`item` has one row per folder, game, repertoire, exercise and setting: `id` (UUID), `kind`, `data` (JSON), `deleted`,
-`changed` and `version`. `account` has the last version of each user. Row level security shows everybody only their own
+`item` has one row per folder, game, repertoire, exercise and setting: `id` (UUID), `kind`, `data` (JSON), `body`,
+`deleted`, `changed` and `version`. `body` has the headers, moves and notes of a game, see [below](#packed-games); `data`
+then only names its folder. `account` has the last version of each user. Row level security shows everybody only their own
 rows; without a login there is no access at all. Nobody writes to the tables directly, only through `push`.
 
-- `pull(seen)` returns the rows after version `seen` in pages, and all newer folders with every page, so that a game
+- `pull(seen, format)` returns the rows after version `seen` in pages, and all newer folders with every page, so that a game
   never arrives before its folder.
-- `push(seen, items)` writes only if `seen` is still the last version, otherwise it returns null and the device reads
+- `push(seen, items, format)` writes only if `seen` is still the last version, otherwise it returns null and the device reads
   first. The row in `account` is locked meanwhile. So versions have no holes, and no device can miss a change.
-  With `partial` a full account stores the items up to the first one that does not fit and returns the version of the last
-  one stored; without it, as earlier versions of the program ask, the batch is refused.
+  A full account stores the items up to the first one that does not fit and returns the version of the last one stored.
+- `format` is what the program writes. Another one than that of the cloud is refused with `PT426`, and the interface asks to
+  load the page again. The first versions of the program sent none and find no function any more.
 - `delete_account()` deletes the user, and with them all rows.
 - A deleted row stays as a mark without data, for devices that have not seen it yet.
 
+### Packed games
+
+[`packed.rs`](../../wasm/src/sync/packed.rs) describes the format: headers and notes as text, one byte for each move, one or
+two for a clock time, all of it compressed with a dictionary of usual headers and names of openings. A blitz game with clock times takes
+about 300 bytes instead of 3000 as PGN, or 1450 as Postgres compresses that. Everything else stays JSON, it needs little.
+
+Games are packed when they leave the device and unpacked when they arrive; the rules for conflicts see only PGN. What
+does not come back exactly the same is compressed as text instead.
+
+- **Never change a format or its dictionary**, the accounts are full of them; a test keeps a game of the first version.
+  A better one gets a new number, and the program reads both. Raise the format of the functions in the cloud too, or
+  programs that cannot read it pass over these games.
+- Games from before are still PGN in `data`. The first device of a user with the new program sends them once more
+  (`older` in `sync_row`). Postgres reuses the space; `vacuum full public.item;` gives it back at once, but locks the table meanwhile.
+- To put this online, `supabase db push` comes first and the page directly after it: pages of the version before cannot
+  synchronise from then on until they are loaded again.
+
 ### The limit
 
-`account.bytes` counts the content of all rows as text, 200 bytes more for each row and 100 for the mark of a deleted one.
+`account.bytes` counts `data` as text and `body` of all rows, 200 bytes more for each row and 100 for the mark of a deleted one.
 `account.max_bytes` is the limit, 25 MB unless changed. What needs no more room than before is always stored, so
 deleting works in a full account too. In the SQL editor:
 

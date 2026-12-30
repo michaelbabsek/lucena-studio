@@ -34,7 +34,7 @@ appear at the next start, so that nothing jumps while you work.
 
 ## How much fits
 
-An account has room for 25 MB, roughly 12,000 games without long comments; the account window shows how much is used. When it is full, nothing is lost: what
+An account has room for 25 MB, roughly 40,000 games without long comments; the account window shows how much is used. When it is full, nothing is lost: what
 no longer fits stays on this device, but does not reach your others. Delete games or repertoires you no longer need, and
 it goes on by itself.
 

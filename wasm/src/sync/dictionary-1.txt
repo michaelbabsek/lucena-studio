@@ -1,0 +1,447 @@
+Scandinavian Defense: Portuguese Gambit, Elbow Variation
+French Defense: Classical Variation, Steinitz Variation
+Ruy Lopez: Morphy Defense, Classical Defense Deferred
+Center Game: Berger Variation
+King's Indian Attack: Keres Variation
+Sicilian Defense: Nimzowitsch Variation, Exchange Variation
+Four Knights Game: Spanish Variation, Classical Variation
+Queen's Indian Defense: Fianchetto Variation, Nimzowitsch Variation
+Caro-Kann Defense: Endgame Offer
+Nimzowitsch Defense: Scandinavian Variation, Exchange Variation
+English Opening: Symmetrical Variation, Ultra-Symmetrical Variation
+King's Indian Attack: Yugoslav Variation
+Benoni Defense: Benoni-Indian Defense, Kingside Move Order
+Sicilian Defense: Closed, Fianchetto Variation
+French Defense: Advance Variation
+Hungarian Opening: Dutch Defense
+London System
+Queen's Gambit Declined: Charousek Variation
+Queen's Gambit Declined: Three Knights, Vienna Variation
+English Opening: King's English Variation, Four Knights Variation, Flexible Line
+Italian Game: Two Knights Defense, Modern Bishop's Opening
+Grünfeld Defense
+Four Knights Game: Naroditsky Variation
+Pseudo Queen's Indian Defense
+Pterodactyl Defense: Western, Rhamphorhynchus
+Queen's Gambit Accepted: Normal Variation, Traditional System
+Grünfeld Defense: Exchange Variation
+English Opening: Great Snake Variation
+Hungarian Opening
+Nimzowitsch Defense
+Italian Game: Paris Defense
+Scandinavian Defense: Modern Variation
+Four Knights Game: Gunsberg Variation
+French Defense: Rubinstein Variation, Blackburne Defense
+Three Knights Opening: Steinitz Defense
+English Opening: Anglo-Indian Defense, Queen's Knight Variation
+French Defense: Winawer Variation, Alekhine-Maróczy Gambit
+English Opening: Neo-Catalan Declined
+King's Indian Defense
+Alekhine Defense: Sämisch Attack
+Anderssen's Opening
+Sicilian Defense: Moscow Variation
+Queen's Gambit Declined: Modern Variation
+Polish Opening: King's Indian Variation
+Alekhine Defense
+Italian Game: Two Knights Defense, Knight Attack, Normal Variation
+Semi-Slav Defense
+Sicilian Defense: Alapin Variation, Smith-Morra Declined
+Zukertort Opening: Queenside Fianchetto Variation
+Queen's Gambit Declined
+Queen's Pawn Game: Chigorin Variation, Alburt Defense
+East Indian Defense
+Pirc Defense: Austrian Attack
+Mieses Opening
+Alekhine Defense: Modern Variation, Larsen Variation
+Indian Defense
+Indian Defense: Anti-Grünfeld, Alekhine Variation
+Zukertort Opening: Pirc Invitation
+Caro-Kann Defense: Two Knights Attack
+King's Indian Attack: French Variation
+Queen's Pawn Game
+Vienna Game: Paulsen Variation
+Lasker Simul Special
+Italian Game: Giuoco Pianissimo, Normal
+Hungarian Opening: Slav Formation
+Sicilian Defense
+Hungarian Opening: Reversed Alekhine
+English Defense
+Four Knights Game: Scotch Variation Accepted
+Sicilian Defense: Hyperaccelerated Dragon
+Queen's Indian Accelerated
+Pirc Defense
+Philidor Defense: Lion Variation
+Alekhine Defense: Two Pawns Attack
+Zukertort Opening: Sicilian Invitation
+Pirc Defense: Classical Variation
+Hungarian Opening: Indian Defense
+Queen's Pawn Game: London System
+Modern Defense: Pseudo-Austrian Attack
+Sicilian Defense: Alapin Variation
+King's Indian Attack, with Bf5
+Caro-Kann Defense: Exchange Variation
+Modern Defense: Standard Defense
+Sicilian Defense: Alapin Variation, Anti-Alapin Gambit
+Indian Defense: Spielmann-Indian
+Scandinavian Defense: Mieses-Kotroc Variation
+Queen's Pawn Game: Symmetrical Variation, Pseudo-Catalan
+Scandinavian Defense: Valencian Variation
+Ruy Lopez: Fianchetto Defense
+Alekhine Defense: Brooklyn Variation
+Bird Opening
+Nimzo-Larsen Attack
+Owen Defense
+Queen's Pawn Game: Modern Defense
+Nimzo-Larsen Attack: Indian Variation
+Zukertort Opening
+King's Indian Attack, with e6
+Sicilian Defense: Modern Variations, Main Line
+Lion Defense: Anti-Philidor, Lion's Cave
+Nimzo-Larsen Attack: Classical Variation
+Torre Attack: Fianchetto Defense
+King's Indian Attack
+Sicilian Defense: Closed
+King's Indian Defense: Normal Variation
+King's Indian Attack: Symmetrical Defense
+Nimzo-Larsen Attack: Modern Variation
+Modern Defense
+Zukertort Opening: Kingside Fianchetto
+Rapport-Jobava System
+Scandinavian Defense: Gubinsky-Melts Defense
+French-Defense-Exchange-Variation
+English-Opening-Reversed-Sicilian-Kramnik-Shirov-Counterattack
+Reti-Opening-Reti-Gambit-Declined-Advance-Variation
+Sicilian-Defense-Open-Najdorf-Freak-Attack
+Four-Knights-Game-Scotch-Accepted-Belgrade-Gambit
+Alekhines-Defense-Samisch-Attack
+Queens-Pawn-Opening-Pseudo-Catalan-Variation
+Sicilian-Defense-Open-Scheveningen-Sozin-Attack
+Sicilian-Defense-Open-Variation
+Four-Knights-Game-Glek-Variation
+Old-Indian-Defense-Tartakower-Indian-Variation
+English-Opening-Four-Knights-Korchnoi-Line
+Vienna-Game-Main-Line-Paulsen-Attack
+Sicilian-Defense-French-Variation
+Sicilian-Defense-Open-Accelerated-Dragon-Maroczy-Bind-Formation
+English-Opening-Symmetrical-Variation
+Scandinavian-Defense-Mieses-Kotrc-Variation
+Closed-Sicilian-Defense-Fianchetto-Variation
+Sicilian-Defense-Taimanov-Variation
+Sicilian-Defense-Nyezhmetdinov-Rossolimo-Fianchetto-Variation
+French-Defense-Rubinstein-Variation
+French-Defense-Classical-Steinitz-Variation
+Mieses-Opening
+Sicilian-Defense-Hyperaccelerated-Dragon-Fianchetto-Pterodactyl-Defense
+Modern-Defense-Standard-Pterodactyl-Eastern-Rhamphorhynchus-Pteranodon-Variation
+English-Opening-Anglo-Indian-Kings-Indian-Defense
+Magnus-Sicilian
+Pirc-Defense-Main-Line
+Pirc-Defense-Main-Line-Austrian-Weiss-Variation
+Sicilian-Defense-Mengarini-Variation
+Pirc-Defense-Classical-Variation
+Caro-Kann-Defense-Main-Line
+Sicilian-Defense-Hyperaccelerated-Dragon-Variation
+Vienna-Game-Falkbeer-Stanley-Variation
+Bishops-Opening-Berlin-Vienna-Hybrid-Hromadka-Variation
+Indian-Game-Accelerated-Variation
+Kings-Indian-Attack-Double-Fianchetto-Variation
+French-Defense
+Queens-Pawn-Opening-Wade-Defense
+Modern-Defense-Standard-Pterodactyl-Eastern-Variation-Benoni-Variation
+Reti-Opening-Sicilian-Invitation
+Kings-Indian-Defense-Semi-Classical-Variation
+Kings-Indian-Defense-Orthodox-Exchange-Variation
+Modern-Defense-Averbakh-Variation
+Kings-Pawn-Opening
+Indian-Game-Spielmann-Indian-Variation
+English-Opening-Kings-English-Variation
+Scotch-Game-Classical-Potter-Variation
+Philidor-Defense-Hanham-Lion-Variation
+Caro-Kann-Defense-Exchange-Variation
+Kings-Indian-Defense-Semi-Averbakh-System
+Caro-Kann-Defense-Two-Knights-Mindeno-Exchange-Line
+Alekhines-Defense-Scandinavian-Variation
+Bishops-Opening-Berlin-Spielmann-Attack
+Van-t-Kruijs-Opening
+English-Opening-Symmetrical-Two-Knights-Variation
+Nimzowitsch-Larsen-Attack-Modern-Variation
+Caro-Kann-Defense-Bronstein-Larsen-Variation
+English-Opening-Great-Snake-Variation
+Reti-Opening-Nimzo-Larsen-Variation
+Torre-Attack-Fianchetto-Defense
+English-Opening-Caro-Kann-Defensive-System
+Modern-Defense-Standard-Two-Knights-Variation
+London-System
+Closed-Sicilian-Defense-Grand-Prix-Schofman-Variation
+French-Defense-Kings-Indian-Attack
+Dutch-Defense-Raphael-Variation
+Sicilian-Defense-Open-Najdorf-Main-Line
+Indian-Game-Tartakower-Defense
+Nimzowitsch-Defense-Declined-Williams-Variation
+Kings-Indian-Attack-Yugoslav-Variation
+Caro-Kann-Defense-Advance-Botvinnik-Carls-Defense
+Kings-Indian-Attack
+Undefined
+English-Opening-Carls-Bremen-Fianchetto-Line
+Ruy-Lopez-Opening-Morphy-Defense-Anderssen-Variation
+French-Defense-Advance-Paulsen-Attack
+Modern-Defense-Standard-Pseudo-Austrian-Attack
+Sicilian-Defense-Nyezhmetdinov-Rossolimo-Attack
+Pirc-Defense-Classical-Quiet-System
+Indian-Game-Knights-Variation
+Sicilian-Defense-Open-Najdorf-Variation
+Kings-Fianchetto-Opening
+Closed-Sicilian-Defense
+Queens-Pawn-Opening-Accelerated-London-System
+Indian-Game-Knights-Variation-East-Indian-Defense
+Sicilian-Defense-Open-Najdorf-Adams-Attack
+Bishops-Opening-Berlin-Defense
+Vienna-Game
+Modern-Defense
+Queens-Pawn-Opening
+English-Opening-Agincourt-Defense
+French-Defense-Queens-Knight-Variation
+Alapin-Sicilian-Defense-Stoltz-Attack
+Sicilian-Defense-Open-Najdorf-English-Attack
+Nimzowitsch-Larsen-Attack-Classical-Variation
+Kings-Indian-Defense-Normal-Variation
+Sicilian-Defense-Open
+Reti-Opening-Nimzowitsch-Larsen-Attack
+Scandinavian-Defense-Closed
+Clemenz-Opening
+Alapin-Sicilian-Defense-Barmen-Defense
+Owens-Defense
+Pirc-Defense
+Trompowsky-Attack
+Kings-Indian-Defense-Orthodox-Variation
+Sicilian-Defense-Canal-Attack
+Bishops-Opening-Berlin-Vienna-Hybrid-Variation
+Caro-Kann-Defense
+Closed-Sicilian-Defense-Traditional-Line
+Indian-Game-East-Indian-Przepiorka-Variation
+Sicilian-Defense-Delayed-Alapin-Variation
+Sicilian-Defense-Open-Classical-Variation
+Reti-Opening
+Old-Benoni-Defense
+Sicilian-Defense
+Closed-Sicilian-Defense-Grand-Prix-Attack
+Caro-Kann-Defense-Gurgenidze-System
+Reti-Opening-Kingside-Fianchetto-Variation
+Caro-Kann-Defense-Fantasy-Variation
+Indian-Game
+Scandinavian-Defense-Mieses-Kotrc-Main-Line
+Sicilian-Defense-Chekhover-Variation
+Kings-Indian-Defense-Fianchetto-Debrecen-Classical-Main-Line
+Reti-Opening-Kings-Indian-Attack-Symmetrical-Defense
+Caro-Kann-Defense-Two-Knights-Attack
+Modern-Defense-with
+Alapin-Sicilian-Defense
+Modern-Defense-Standard-Line
+Queens-Pawn-Opening-Chigorin-Variation
+-2.Nf3-Nc6-3.Bb5-a6-4.Ba4-Nf6-5.O-O-Be7-6.Re1-b5 -3.Nc3-Nf6-4.e5-Nfd7 ...3.d4-cxd4-4.Nxd4-Nf6-5.Nc3-g6 ...4.Bg2-O-O-5.d4-d6 ...5.e3-O-O-6.Bd3-c5 -2.c4-e6-3.Nf3-d5-4.g3-Bb4 -3.Bf4-Bg7-4.e3-d6-5.h3
+[SetUp "1"]
+[FEN "8/8/8/8/8/8/8/8 w - - 0 1"]
+[Annotator ""]
+[EventDate "2024.??.??"]
+[PlyCount "80"]
+[Source ""]
+[WhiteFideId ""]
+[BlackFideId ""]
+[WhiteTeam ""]
+[BlackTeam ""]
+[Board "1"]
+[BroadcastName ""]
+[BroadcastURL "https://lichess.org/broadcast/"]
+[GameURL "https://lichess.org/broadcast/"]
+[Event "Let's Play!"]
+[TimeControl "1/86400"]
+[Event "Lucena Studio"]
+[%eval 0.25] ~{[%eval #-3] ~}{[%csl Gd5,Re4][%cal Ge2e4,Rg1f3]}$1 $2 $3 $4 $5 $6 $10 $14 $16 (mmm) (mm{ is better})mm
+won by checkmate
+won by resignation
+won on time
+won - game abandoned
+Game drawn by agreement
+Game drawn by stalemate
+Game drawn by insufficient material
+Game drawn by timeout vs insufficient material
+Game drawn by repetition
+[Event "rated bullet game"]
+[Site "https://lichess.org/"]
+[Date "2025.10.21"]
+[Round "-"]
+[White "?"]
+[Black "?"]
+[Result "0-1"]
+[WhiteElo "1600"]
+[BlackElo "1500"]
+[ECO "C50"]
+[TimeControl "60+0"]
+[GameId "abcdefgh"]
+[UTCDate "2025.10.21"]
+[UTCTime "17:32:08"]
+[WhiteRatingDiff "+6"]
+[BlackRatingDiff "-5"]
+[WhiteTitle "GM"]
+[BlackTitle "IM"]
+[Variant "Standard"]
+[Opening "Italian Game"]
+[Termination "Time forfeit"]
+
+[Event "rated blitz game"]
+[Site "https://lichess.org/"]
+[Date "2025.10.21"]
+[Round "-"]
+[White "?"]
+[Black "?"]
+[Result "1/2-1/2"]
+[WhiteElo "1600"]
+[BlackElo "1500"]
+[ECO "C50"]
+[TimeControl "300+3"]
+[GameId "abcdefgh"]
+[UTCDate "2025.10.21"]
+[UTCTime "17:32:08"]
+[WhiteRatingDiff "+6"]
+[BlackRatingDiff "-5"]
+[WhiteTitle "GM"]
+[BlackTitle "IM"]
+[Variant "Standard"]
+[Opening "Italian Game"]
+[Termination "Normal"]
+
+[Event "rated rapid game"]
+[Site "https://lichess.org/"]
+[Date "2025.10.21"]
+[Round "-"]
+[White "?"]
+[Black "?"]
+[Result "0-1"]
+[WhiteElo "1600"]
+[BlackElo "1500"]
+[ECO "C50"]
+[TimeControl "600+5"]
+[GameId "abcdefgh"]
+[UTCDate "2025.10.21"]
+[UTCTime "17:32:08"]
+[WhiteRatingDiff "+6"]
+[BlackRatingDiff "-5"]
+[WhiteTitle "GM"]
+[BlackTitle "IM"]
+[Variant "Standard"]
+[Opening "Italian Game"]
+[Termination "Abandoned"]
+
+[Event "rated blitz game"]
+[Site "https://lichess.org/"]
+[Date "2025.10.21"]
+[Round "-"]
+[White "?"]
+[Black "?"]
+[Result "1-0"]
+[WhiteElo "1600"]
+[BlackElo "1500"]
+[ECO "C50"]
+[TimeControl "180+2"]
+[GameId "abcdefgh"]
+[UTCDate "2025.10.21"]
+[UTCTime "17:32:08"]
+[WhiteRatingDiff "+6"]
+[BlackRatingDiff "-5"]
+[WhiteTitle "GM"]
+[BlackTitle "IM"]
+[Variant "Standard"]
+[Opening "Italian Game"]
+[Termination "Normal"]
+
+[Event "Live Chess"]
+[Site "Chess.com"]
+[Date "2023.04.17"]
+[Round "-"]
+[White "?"]
+[Black "?"]
+[Result "0-1"]
+[WhiteElo "1200"]
+[BlackElo "1100"]
+[ECO "B01"]
+[TimeControl "60"]
+[CurrentPosition "^"]
+[Timezone "UTC"]
+[ECOUrl "https://www.chess.com/openings/Scandinavian-Defense"]
+[UTCDate "2023.04.17"]
+[UTCTime "19:14:05"]
+[Termination " won on time"]
+[StartTime "19:14:05"]
+[EndDate "2023.04.17"]
+[EndTime "19:23:41"]
+[Link "https://www.chess.com/game/live/1"]
+
+[Event "Live Chess"]
+[Site "Chess.com"]
+[Date "2024.08.29"]
+[Round "-"]
+[White "?"]
+[Black "?"]
+[Result "1/2-1/2"]
+[WhiteElo "1200"]
+[BlackElo "1100"]
+[ECO "B01"]
+[TimeControl "180+2"]
+[CurrentPosition "^"]
+[Timezone "UTC"]
+[ECOUrl "https://www.chess.com/openings/Scandinavian-Defense"]
+[UTCDate "2024.08.29"]
+[UTCTime "19:14:05"]
+[Termination " drawn by repetition"]
+[StartTime "19:14:05"]
+[EndDate "2024.08.29"]
+[EndTime "19:23:41"]
+[Link "https://www.chess.com/game/live/1"]
+
+[Event "Live Chess"]
+[Site "Chess.com"]
+[Date "2025.11.06"]
+[Round "-"]
+[White "?"]
+[Black "?"]
+[Result "1-0"]
+[WhiteElo "1200"]
+[BlackElo "1100"]
+[ECO "B01"]
+[TimeControl "300"]
+[CurrentPosition "^"]
+[Timezone "UTC"]
+[ECOUrl "https://www.chess.com/openings/Scandinavian-Defense"]
+[UTCDate "2025.11.06"]
+[UTCTime "19:14:05"]
+[Termination " won by checkmate"]
+[StartTime "19:14:05"]
+[EndDate "2025.11.06"]
+[EndTime "19:23:41"]
+[Link "https://www.chess.com/game/live/1"]
+
+[Event "Live Chess"]
+[Site "Chess.com"]
+[Date "2026.12.13"]
+[Round "-"]
+[White "?"]
+[Black "?"]
+[Result "0-1"]
+[WhiteElo "1200"]
+[BlackElo "1100"]
+[ECO "B01"]
+[TimeControl "600"]
+[CurrentPosition "^"]
+[Timezone "UTC"]
+[ECOUrl "https://www.chess.com/openings/Scandinavian-Defense"]
+[UTCDate "2026.12.13"]
+[UTCTime "19:14:05"]
+[Termination " won by resignation"]
+[StartTime "19:14:05"]
+[EndDate "2026.12.13"]
+[EndTime "19:23:41"]
+[Link "https://www.chess.com/game/live/1"]
+
+mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm
+
+mcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmcmc

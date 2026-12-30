@@ -75,5 +75,6 @@
   "cloud.error.link": "Dieser Link ist abgelaufen oder wurde in einem anderen Browser geöffnet. Fordere eine neue E-Mail an oder melde dich an.",
   "cloud.error.cancelled": "Du hast die Anmeldung abgebrochen.",
   "cloud.error.full": "Dein Speicher ist voll. Neue Änderungen werden nur noch auf diesem Gerät gespeichert und nicht mehr synchronisiert. Lösche Partien oder Repertoires, die du nicht mehr brauchst. Danach geht es automatisch weiter.",
+  "cloud.error.old": "Es gibt eine neue Version von Lucena. Lade die Seite neu, dann geht es weiter; deine Daten auf diesem Gerät sind sicher.",
   "cloud.error.other": "Das hat nicht geklappt. Deine Daten auf diesem Gerät sind sicher. Versuche es später noch einmal."
 }

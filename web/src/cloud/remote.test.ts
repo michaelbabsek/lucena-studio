@@ -9,6 +9,7 @@ it("puts the reasons of the server into words", () => {
   expect(key("", "TypeError: Failed to fetch", 0)).toBe("cloud.error.offline");
   expect(reason(new AuthRetryableFetchError("", 503), 503).key).toBe("cloud.error.offline");
   expect(key("PGRST301", "JWT expired", 401)).toBe("cloud.error.session");
+  expect(key("PT426", "another version of the program is needed", 426)).toBe("cloud.error.old");
   expect(key("XX000", "something else", 500)).toBe("cloud.error.other");
 });
 

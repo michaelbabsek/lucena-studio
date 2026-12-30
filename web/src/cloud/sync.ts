@@ -5,6 +5,8 @@ export interface Item {
   id: string;
   kind: string;
   data: unknown;
+  /** The moves and headers of a game, packed in wasm/src/sync/packed.rs. */
+  body?: string | null;
   deleted: boolean;
   changed: number;
   version?: number;

@@ -27,6 +27,8 @@ Do not use the files of the old folder itself, the last changes may be missing i
 - A PGN file without moves from the starting position can be imported as an empty repertoire, with a warning instead of an error
 - Several games can be selected in the files at the left as well, to move them to a folder, download, copy or delete them, and
   an arrow above the list downloads all that are listed. Games can be moved to a folder that is created on the spot
+- Games in an account take about a tenth of the room, so about 40,000 with clock times fit into 25 MB. They are
+  packed again the next time a device synchronises; pages that are still open have to be loaded again for that
 - An account has room for 25 MB, and the account window shows how much is used. In a full account, what no longer fits stays
   on the device. Whoever runs a Supabase project has to apply the new migration before the new page goes online
 - Lucena no longer comes with the folder "Classics". A new installation starts with an empty board, and an existing folder

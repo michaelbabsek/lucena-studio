@@ -22,6 +22,9 @@ export interface Usage {
   max: number;
 }
 
+/** How this program writes the items, see wasm/src/sync/packed.rs. The cloud refuses programs with another one. */
+const FORMAT = 2;
+
 const REASONS: Record<string, Key> = {
   invalid_credentials: "cloud.error.credentials",
   email_not_confirmed: "cloud.error.unconfirmed",
@@ -45,6 +48,7 @@ export function reason(error: { code?: string; message: string }, status?: numbe
   const known = REASONS[error.code ?? ""];
   if (known) return new CloudError(known);
   if (isAuthRetryableFetchError(error) || status === 0 || (status ?? 0) >= 502 || /fetch|network/i.test(error.message)) return new CloudError("cloud.error.offline");
+  if (error.code === "PT426") return new CloudError("cloud.error.old");
   if (status === 401 || error.code === "PGRST301") return new CloudError("cloud.error.session");
   console.error("Supabase:", error);
   return new CloudError("cloud.error.other");
@@ -77,7 +81,7 @@ export function connect({ url, key }: Config, listen: (event: AuthChangeEvent, u
     if (error) throw reason(error, status);
     return data as T;
   };
-  const remote: Remote = { pull: (seen) => call<Page>("pull", { seen }), push: (seen, items) => call<number | null>("push", { seen, items, partial: true }) };
+  const remote: Remote = { pull: (seen) => call<Page>("pull", { seen, format: FORMAT }), push: (seen, items) => call<number | null>("push", { seen, items, format: FORMAT }) };
   return {
     remote,
     /** How full the account is, in bytes; nothing before the first synchronisation. */

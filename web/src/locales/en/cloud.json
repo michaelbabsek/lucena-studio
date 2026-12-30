@@ -75,5 +75,6 @@
   "cloud.error.link": "This link has expired or was opened in another browser. Ask for a new e-mail, or sign in.",
   "cloud.error.cancelled": "You have cancelled signing in.",
   "cloud.error.full": "Your storage is full. New changes are saved on this device only and no longer synchronised. Delete games or repertoires you no longer need. After that it goes on automatically.",
+  "cloud.error.old": "There is a new version of Lucena. Load the page again to go on; your data on this device is safe.",
   "cloud.error.other": "That did not work. Your data on this device is safe. Try again later."
 }

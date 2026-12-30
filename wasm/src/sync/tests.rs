@@ -447,7 +447,7 @@ fn changes_during_a_transfer_are_sent_later() {
     assert_eq!(status(&a.0).unwrap().pending, 1);
     a.sync(&mut cloud);
     assert_eq!(cloud.live("game"), 1);
-    assert!(cloud.items.values().any(|i| i.text("pgn").contains("2. Nc3")));
+    assert!(cloud.items.values().any(|i| i.clone().unpack().text("pgn").contains("2. Nc3")));
 }
 
 #[test]
@@ -661,6 +661,8 @@ fn unreadable_items_do_not_stop_the_others() {
         deleted: false,
         changed: 1,
         version: 0,
+        body: None,
+        older: false,
     };
     let items = [
         item("1", "game", json!({ "folder": folder, "pgn": "[White \"X\"]\n\n1. e5 *" })),
@@ -789,4 +791,51 @@ fn a_full_account_takes_deletions_first_and_keeps_the_rest_waiting() {
     assert_eq!(gone.iter().map(|i| (i.kind.as_str(), i.deleted)).collect::<Vec<_>>(), [("game", true)]);
     a.sync(&mut cloud);
     assert_eq!((cloud.live("game"), status(&a.0).unwrap().pending), (1, 0));
+}
+
+/// Turns the games of a cloud into those that earlier versions of the program have sent.
+fn as_before(cloud: &mut Cloud) {
+    for item in cloud.items.values_mut() {
+        *item = item.clone().unpack();
+    }
+}
+
+fn packed(cloud: &Cloud) -> usize {
+    cloud.items.values().filter(|i| i.body.is_some() && i.data.as_ref().is_some_and(|d| d.get("pgn").is_none())).count()
+}
+
+#[test]
+fn games_from_before_are_packed_by_the_first_device() {
+    let (mut cloud, a, b) = (Cloud::new(), Device::bare(), Device::bare());
+    let ids = ["1. e4 e5", "1. d4 { calm } d5", "1. c4", "1. Nf3"].map(|moves| a.add("My games", &game("Anna", moves)));
+    settle(&mut cloud, &a, &b);
+    assert_eq!(packed(&cloud), 4);
+    as_before(&mut cloud);
+    for device in [&a, &b] {
+        device.sql("ALTER TABLE sync_row DROP COLUMN older; UPDATE sync_meta SET value = '1' WHERE key = 'format'");
+    }
+    // Meanwhile one game was changed here and another one deleted there.
+    a.write(ids[0], &game("Anna", "1. e4 e5 2. Nf3"));
+    let there = b.0.ids(&Filter::default()).unwrap();
+    let calm = there.iter().find(|id| b.0.pgn(**id).unwrap().contains("calm")).unwrap();
+    b.0.delete_games(&[*calm]).unwrap();
+    let before = cloud.version;
+    assert_eq!(a.sync(&mut cloud).copies, 0);
+    assert_eq!((packed(&cloud), cloud.version), (4, before + 4), "each is sent once");
+    assert_eq!(b.sync(&mut cloud).copies, 0);
+    settle(&mut cloud, &a, &b);
+    assert_eq!((packed(&cloud), a.games().len()), (3, 3));
+    assert!(a.games().iter().any(|(_, text)| text.contains("2. Nf3")));
+}
+
+#[test]
+fn a_new_device_packs_games_from_before_too() {
+    let (mut cloud, a, b) = (Cloud::new(), Device::bare(), Device::bare());
+    a.add("My games", &game("Anna", "1. e4 e5"));
+    a.sync(&mut cloud);
+    as_before(&mut cloud);
+    b.sync(&mut cloud);
+    assert_eq!(packed(&cloud), 1);
+    settle(&mut cloud, &a, &b);
+    assert_eq!(a.games().len(), 1);
 }

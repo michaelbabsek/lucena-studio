@@ -7,6 +7,7 @@ mod books;
 mod exercises;
 mod folders;
 mod games;
+mod packed;
 mod settings;
 
 use axum::{
@@ -34,21 +35,23 @@ use {
 
 /// `hash` is the content that the cloud has, `sent` the one on its way there, together with the number of changes until
 /// then in `stamp`. A folder that was deleted elsewhere is `closing` until its games are gone; `label` is its name.
-/// `game` is the game of an exercise that has not arrived yet.
+/// `game` is the game of an exercise that has not arrived yet. `older` is a game that the cloud has as PGN from before
+/// [`packed`]: it is sent once more.
 const TABLES: &str = "
 CREATE TABLE IF NOT EXISTS sync_meta(key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT, WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS sync_row(
   kind TEXT NOT NULL, local ANY NOT NULL, uuid TEXT UNIQUE, version INTEGER NOT NULL DEFAULT 0, hash TEXT, sent TEXT,
   stamp INTEGER, dirty INTEGER NOT NULL DEFAULT 1, gone INTEGER NOT NULL DEFAULT 0, closing INTEGER NOT NULL DEFAULT 0,
-  changed INTEGER NOT NULL DEFAULT 0, label TEXT, game TEXT, PRIMARY KEY(kind, local)) STRICT, WITHOUT ROWID;
+  changed INTEGER NOT NULL DEFAULT 0, label TEXT, game TEXT, older INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY(kind, local)) STRICT, WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS sync_dirty ON sync_row(kind) WHERE dirty > 0;
 CREATE INDEX IF NOT EXISTS sync_gone ON sync_row(kind) WHERE gone;";
 
 /// Deleted rows keep their number only for a moment: SQLite gives it to the next new row, which is something else.
 const NUMBERED: &str = "gone AND typeof(local) = 'integer'";
 
-/// Raised when this program synchronises more than the one before. Everything is then read again once.
-const FORMAT: i64 = 1;
+/// Raised when this program synchronises more than the one before, or in another way; [`upgrade`] says what happens then.
+const FORMAT: i64 = 2;
 
 /// The order is the one in which things refer to each other.
 const KINDS: [(&str, &str, &str); 5] = [
@@ -162,6 +165,9 @@ fn prepare(store: &Store) -> Result<()> {
     }
     store.write(|c| {
         c.execute_batch(TABLES)?;
+        if !c.column_exists(None, "sync_row", "older")? {
+            c.execute("ALTER TABLE sync_row ADD COLUMN older INTEGER NOT NULL DEFAULT 0", [])?;
+        }
         for kind in KINDS {
             let (name, table, key) = kind;
             if !c.table_exists(None, table)? || has_trigger(c, table)? {
@@ -173,12 +179,23 @@ fn prepare(store: &Store) -> Result<()> {
         }
         c.execute(&format!("UPDATE sync_row SET uuid = {UUID} WHERE uuid IS NULL"), [])?;
         c.execute(&format!("UPDATE sync_row SET local = uuid WHERE {NUMBERED}"), [])?;
-        if number(c, "format")? != FORMAT {
+        let format = number(c, "format")?;
+        if format != FORMAT {
+            upgrade(c, format)?;
             set_meta(c, "format", &FORMAT.to_string())?;
-            set_meta(c, "seen", "0")?;
         }
         Ok(())
     })
+}
+
+/// The cloud refuses programs with format 1, so nothing can have passed them unread since the games are packed.
+fn upgrade(c: &Connection, from: i64) -> Result<()> {
+    if from == 1 {
+        c.execute("UPDATE sync_row SET older = 1, dirty = max(dirty, 1) WHERE kind = 'game' AND version > 0 AND NOT gone", [])?;
+    } else {
+        set_meta(c, "seen", "0")?;
+    }
+    Ok(())
 }
 
 /// Nothing is ever exchanged for another account than the one this database belongs to.
@@ -198,9 +215,10 @@ struct Row {
     gone: bool,
     changed: i64,
     label: Option<String>,
+    older: bool,
 }
 
-const ROW: &str = "kind, local, version, hash, sent, dirty, gone, changed, label";
+const ROW: &str = "kind, local, version, hash, sent, dirty, gone, changed, label, older";
 
 fn to_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Row> {
     Ok(Row {
@@ -213,6 +231,7 @@ fn to_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Row> {
         gone: r.get(6)?,
         changed: r.get(7)?,
         label: r.get(8)?,
+        older: r.get(9)?,
     })
 }
 
@@ -383,14 +402,43 @@ struct Item {
     kind: String,
     /// Missing if the row was deleted.
     data: Option<Value>,
+    /// The PGN of a game on its way, see [`packed`]. Here it is `pgn` in `data`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    body: Option<String>,
     deleted: bool,
     changed: i64,
     /// Only what comes from the cloud has one.
     #[serde(default)]
     version: i64,
+    /// Came as PGN, from before the games were packed.
+    #[serde(skip)]
+    older: bool,
 }
 
 impl Item {
+    fn pack(mut self) -> Self {
+        if self.kind == "game"
+            && let Some(Value::Object(data)) = &mut self.data
+            && let Some(Value::String(pgn)) = data.remove("pgn")
+        {
+            self.body = Some(packed::to_base64(&packed::pack(&pgn)));
+        }
+        self
+    }
+
+    /// Without a PGN afterwards if this program cannot read it.
+    fn unpack(mut self) -> Self {
+        let Some(Value::Object(data)) = &mut self.data else { return self };
+        if let Some(body) = self.body.take() {
+            if let Some(pgn) = packed::from_base64(&body).and_then(|b| packed::unpack(&b)) {
+                data.insert("pgn".into(), pgn.into());
+            }
+        } else {
+            self.older = self.kind == "game";
+        }
+        self
+    }
+
     fn parts(&self) -> String {
         self.data.as_ref().map_or_else(|| GONE.into(), |d| Parts::new(d).write())
     }
@@ -413,7 +461,7 @@ fn export(store: &Store, gone: bool) -> Result<Vec<Item>> {
                 "SELECT {ROW}, uuid FROM sync_row WHERE dirty > 0 AND (NOT ?1 OR gone AND kind <> 'folder')
                  ORDER BY CASE WHEN kind = 'folder' THEN gone * 3 WHEN kind = 'setting' THEN 2 ELSE 1 END, kind, local LIMIT {BATCH}"
             ))?;
-            let rows = q.query_map([gone], |r| Ok((to_row(r)?, r.get(9)?)))?;
+            let rows = q.query_map([gone], |r| Ok((to_row(r)?, r.get(10)?)))?;
             Ok(rows.collect::<rusqlite::Result<_>>()?)
         })?;
         if waiting.is_empty() {
@@ -434,13 +482,23 @@ fn export(store: &Store, gone: bool) -> Result<Vec<Item>> {
                     Err(e) => return Err(e),
                 }
             };
-            let item = Item { id: uuid, kind: row.kind.clone(), deleted: data.is_none(), data, changed: row.changed, version: 0 };
+            let item = Item {
+                id: uuid,
+                kind: row.kind.clone(),
+                deleted: data.is_none(),
+                data,
+                body: None,
+                changed: row.changed,
+                version: 0,
+                older: false,
+            };
             let sent = item.parts();
-            if row.hash.as_ref() == Some(&sent) || (row.gone && row.version == 0 && row.sent.is_none()) {
+            if (row.hash.as_ref() == Some(&sent) && !row.older) || (row.gone && row.version == 0 && row.sent.is_none()) {
                 done.push((row, None));
                 continue;
             }
-            bytes += item.data.as_ref().map_or(0, |d| d.to_string().len());
+            let item = item.pack();
+            bytes += item.data.as_ref().map_or(0, |d| d.to_string().len()) + item.body.as_ref().map_or(0, String::len);
             if bytes > BATCH_BYTES && !items.is_empty() {
                 break;
             }
@@ -475,7 +533,8 @@ fn export(store: &Store, gone: bool) -> Result<Vec<Item>> {
 fn confirm(store: &Store, ids: &[String], last: i64) -> Result<()> {
     store.write(|c| {
         let mut q = c.prepare_cached(
-            "UPDATE sync_row SET version = ?, hash = sent, sent = NULL, dirty = CASE WHEN dirty = stamp THEN 0 ELSE dirty END
+            "UPDATE sync_row SET version = ?, hash = sent, sent = NULL, older = 0,
+               dirty = CASE WHEN dirty = stamp THEN 0 ELSE dirty END
              WHERE uuid = ? AND sent IS NOT NULL",
         )?;
         for (id, version) in ids.iter().zip(last - ids.len() as i64 + 1..) {
@@ -525,6 +584,7 @@ struct Settled {
     base: Parts,
     now: Parts,
     changed: i64,
+    older: bool,
 }
 
 impl Settled {
@@ -537,13 +597,14 @@ impl Settled {
             rest: if rest { now.rest.clone() } else { theirs.rest },
         };
         let changed = if base == now { item.changed } else { before };
-        Self { kind, local, uuid: item.id.clone(), version: item.version, base, now, changed }
+        Self { kind, local, uuid: item.id.clone(), version: item.version, base, now, changed, older: item.older }
     }
 
     fn write(&self, c: &Connection) -> Result<()> {
         c.prepare_cached(
-            "INSERT INTO sync_row(kind, local, uuid, version, hash, dirty, changed) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
-             ON CONFLICT(kind, local) DO UPDATE SET uuid = ?3, version = ?4, hash = ?5, dirty = ?6, changed = ?7,
+            "INSERT INTO sync_row(kind, local, uuid, version, hash, dirty, changed, older)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+             ON CONFLICT(kind, local) DO UPDATE SET uuid = ?3, version = ?4, hash = ?5, dirty = ?6, changed = ?7, older = ?8,
                sent = NULL, gone = 0, closing = 0",
         )?
         .execute(params![
@@ -552,8 +613,9 @@ impl Settled {
             self.uuid,
             self.version,
             self.base.write(),
-            self.base != self.now,
-            self.changed
+            self.older || self.base != self.now,
+            self.changed,
+            self.older
         ])?;
         Ok(())
     }
@@ -575,7 +637,8 @@ fn own(c: &Connection, row: &Row, item: &Item) -> Result<bool> {
 
 fn confirm_one(c: &Connection, row: &Row, version: i64) -> Result<()> {
     c.execute(
-        "UPDATE sync_row SET version = ?, hash = sent, sent = NULL, dirty = CASE WHEN dirty = stamp THEN 0 ELSE dirty END
+        "UPDATE sync_row SET version = ?, hash = sent, sent = NULL, older = 0,
+           dirty = CASE WHEN dirty = stamp THEN 0 ELSE dirty END
          WHERE kind = ? AND local = ?",
         params![version, row.kind, row.local],
     )?;
@@ -618,6 +681,7 @@ fn look_up(c: &Connection, item: &Item) -> Result<Known> {
 /// finishes what had to wait for all pages.
 fn import(store: &Store, items: Vec<Item>, next: i64, last: bool) -> Result<Outcome> {
     prepare(store)?;
+    let items: Vec<Item> = items.into_iter().map(Item::unpack).collect();
     let mut out = Outcome::default();
     let of = |kind: &str| items.iter().filter(|i| i.kind == kind).collect::<Vec<_>>();
     let folders = of("folder");
@@ -742,7 +806,7 @@ fn forget(store: &Store) -> Result<()> {
     store.write(|c| {
         c.execute_batch(
             "DELETE FROM sync_row WHERE gone;
-             UPDATE sync_row SET version = 0, hash = NULL, sent = NULL, dirty = 1, changed = 0, closing = 0;
+             UPDATE sync_row SET version = 0, hash = NULL, sent = NULL, dirty = 1, changed = 0, closing = 0, older = 0;
              DELETE FROM sync_meta WHERE key IN ('seen', 'joined');",
         )?;
         Ok(())

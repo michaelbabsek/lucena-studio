@@ -1,4 +1,4 @@
-//! Games travel as PGN. The database reads and writes them itself, so all of this goes through its functions.
+//! Games travel packed (`packed.rs`) and are PGN here. The database reads and writes them itself, so all of this goes through its functions.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 

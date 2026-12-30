@@ -77,6 +77,8 @@ allowed set.
 | serde, serde_json, thiserror, futures-core, wasm-bindgen, wasm-bindgen-futures, js-sys | MIT OR Apache-2.0 |
 | web-time | MIT OR Apache-2.0 |
 | matchit (through axum) | MIT AND BSD-3-Clause |
+| miniz_oxide | MIT OR Zlib OR Apache-2.0 |
+| adler2 (through miniz_oxide) | 0BSD OR MIT OR Apache-2.0 |
 | foldhash (through rusqlite) | Zlib |
 | unicode-ident (build) | (MIT OR Apache-2.0) AND Unicode-3.0 |
 | libsqlite3-sys (native tests and `lucena-index`) | MIT |
