@@ -365,6 +365,7 @@ repertoire, `lines` from 1 to 50 (normally 20). It gets
 | Method and path | Parameters or body | Response and purpose |
 | --------------- | ------------------ | -------------------- |
 | `POST /report/stored` | `{start?, moves, time, engine?}` | One evaluation or `null` per position, without starting an engine |
+| `POST /report/deeper` | `{fen, engine?, cp, mate, best, depth}` | Puts a result of an engine window in the place of a stored one that is not deeper; `true` if there was one |
 | `GET /report/line` | `fen`, `time` (ms, at most 3000 are used), `engine?` | The engine's main line as UCI moves |
 | `POST /report/book` | `{source, start?, moves}` | `{ply, games, alternative: {uci, games}, latest: {id, white, black, date}}`: where the game is new |
 

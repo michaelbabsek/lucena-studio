@@ -6,6 +6,8 @@ import { memo, useEffect, useId, useMemo, useRef, useState } from "react";
 import { cn } from "@/lib/cn";
 import { boardInfo, moveSquares, needsPromotion } from "@/lib/game";
 import { type Key as Text, useI18n } from "@/lib/i18n";
+import type { Quality } from "@/lib/quality";
+import { QualityMark } from "./quality";
 import "./chessboard.css";
 
 export interface BoardShape {
@@ -27,6 +29,8 @@ export interface ChessboardProps {
   onMove?: (uci: string) => boolean | void;
   color?: "white" | "black" | "both";
   shapes?: BoardShape[];
+  /** How good the last move was, shown at the corner of its square. */
+  mark?: { quality: Quality; label: string };
   /** Arrows and circles drawn with the right mouse button. They disappear with the position. */
   onDraw?: (shapes: BoardShape[]) => void;
   coordinates?: boolean;
@@ -49,7 +53,7 @@ function infoOf(fen: string) {
 }
 
 /** A board to play on. It is square and fills the width of its parent. */
-export function Chessboard({ fen, flipped = false, lastMove, interactive = true, onMove, color = "both", shapes, onDraw, coordinates = true, className }: ChessboardProps) {
+export function Chessboard({ fen, flipped = false, lastMove, interactive = true, onMove, color = "both", shapes, mark, onDraw, coordinates = true, className }: ChessboardProps) {
   const id = useId();
   const frame = useRef<HTMLDivElement>(null);
   const ground = useRef<Api | null>(null);
@@ -140,6 +144,7 @@ export function Chessboard({ fen, flipped = false, lastMove, interactive = true,
     <div className={cn("board", className)} data-interactive={interactive}>
       <div ref={frame} />
       {coordinates && <Coordinates flipped={flipped} />}
+      {mark && lastMove && <Badge square={moveSquares(lastMove).at(-1) ?? ""} flipped={flipped} {...mark} />}
       {promotion?.fen === fen && (
         <Promotion
           square={promotion.to}
@@ -152,6 +157,18 @@ export function Chessboard({ fen, flipped = false, lastMove, interactive = true,
         />
       )}
     </div>
+  );
+}
+
+/** Sits on the upper right corner of a square, and inside the board at its edge. */
+function Badge({ square, flipped, quality, label }: { square: string; flipped: boolean; quality: Quality; label: string }) {
+  const file = FILES.indexOf(square.charAt(0));
+  const rank = Number(square.charAt(1));
+  const [column, row] = flipped ? [7 - file, rank - 1] : [file, 8 - rank];
+  return (
+    <span className="board-mark" style={{ left: `min(${(column + 1) * 12.5}% - var(--mark) * 0.65, 100% - var(--mark))`, top: `max(${row * 12.5}% - var(--mark) * 0.35, 0px)` }}>
+      <QualityMark quality={quality} label={label} />
+    </span>
   );
 }
 

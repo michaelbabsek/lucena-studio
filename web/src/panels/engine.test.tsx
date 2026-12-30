@@ -46,7 +46,7 @@ it("tells the board about the best move and takes it back when the window closes
   const view = await open("stockfish");
   started[0]!.reply({ type: "started", threads: 1 });
   started[0]!.reply({ type: "info", lines: [{ rank: 1, depth: 9, cp: 31, mate: null, nps: 1000, nodes: 5000, pv: ["e2e4", "e7e5"] }] });
-  expect(state.get().hints[1]?.w).toEqual({ fen: START_FEN, uci: "e2e4", family: "stockfish", cp: 31, mate: null });
+  expect(state.get().hints[1]?.w).toEqual({ fen: START_FEN, uci: "e2e4", family: "stockfish", cp: 31, mate: null, depth: 9 });
   expect(screen.getByText("+0.31")).toBeTruthy();
   view.unmount();
   expect(state.get().hints[1]?.w).toBeUndefined();

@@ -8,6 +8,16 @@ export interface Evaluation {
   cp: number | null;
   mate: number | null;
   best: string | null;
+  depth?: number;
+  /** It comes from an engine window that may still be calculating. */
+  live?: boolean;
+}
+
+/** Whether a result of an engine window is worth more than the known one. At the same depth only its own newer word counts. */
+export function improves(fresh: Evaluation, known: Evaluation): boolean {
+  const [now, before] = [fresh.depth ?? 0, known.depth ?? 0];
+  if (now !== before) return now > before;
+  return !!known.live && (fresh.cp !== known.cp || fresh.mate !== known.mate || fresh.best !== known.best);
 }
 
 export type Colour = "white" | "black";

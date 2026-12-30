@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { START_FEN, nodesAlong, mainlineEnd, parseGame } from "@/lib/game";
-import { type Evaluation, expected, gameAccuracy, judge, moveAccuracy, phaseStarts, rate, summarise } from "./report-score";
+import { type Evaluation, expected, gameAccuracy, improves, judge, moveAccuracy, phaseStarts, rate, summarise } from "./report-score";
 
 const cp = (value: number, best: string | null = null): Evaluation => ({ cp: value, mate: null, best });
 const mate = (moves: number, best: string | null = null): Evaluation => ({ cp: null, mate: moves, best });
@@ -37,6 +37,16 @@ describe("accuracy", () => {
 });
 
 describe("verdicts", () => {
+  it("change with a deeper result of an engine window only", () => {
+    const known = { ...cp(20, "e2e4"), depth: 18 };
+    expect(improves({ ...cp(90, "d2d4"), depth: 17, live: true }, known)).toBe(false);
+    expect(improves({ ...cp(90, "d2d4"), depth: 18, live: true }, known)).toBe(false);
+    const live = { ...cp(90, "d2d4"), depth: 19, live: true };
+    expect(improves(live, known)).toBe(true);
+    expect(improves(live, live)).toBe(false);
+    expect(improves({ ...live, cp: 80 }, live)).toBe(true);
+  });
+
   it("rates by lost expected score", () => {
     expect([0, 4.9, 5, 9.9, 10, 14.9, 15].map((loss) => rate(loss, false))).toEqual(["good", "good", "inaccuracy", "inaccuracy", "mistake", "mistake", "blunder"]);
     expect(rate(12, true)).toBe("best");

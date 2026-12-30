@@ -22,6 +22,7 @@
   "board.ownPosition": "Eigene Stellung",
   "board.after": "nach",
   "board.option.arrows": "Engine-Pfeile",
+  "board.option.quality": "Qualität des Zuges",
   "board.option.coordinates": "Koordinaten",
   "board.option.sound": "Zugtöne",
   "board.share": "Stellung teilen",

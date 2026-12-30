@@ -5,7 +5,7 @@ import { cn } from "@/lib/cn";
 import { formatScore } from "@/lib/engine";
 import { START_FEN, type Tree, boardInfo, header, nodeAt } from "@/lib/game";
 import { type Key, useI18n } from "@/lib/i18n";
-import { type Hint, boards, openDialog, state, useBoard } from "@/lib/state";
+import { type Hint, type Mark, boards, openDialog, state, useBoard } from "@/lib/state";
 import { Button } from "@/ui/button";
 import { type BoardShape, Chessboard } from "@/ui/chessboard";
 import { Checkbox, Input } from "@/ui/field";
@@ -22,6 +22,7 @@ import { Panel } from "./shared";
 import type { PanelProps } from "./types";
 
 const NO_HINTS: Record<string, Hint> = {};
+const NO_MARKS: Record<string, Mark> = {};
 const GLYPHS: Record<string, string> = { q: "♛", r: "♜", b: "♝", n: "♞", p: "♟" };
 const WHEEL_STEP = 50;
 
@@ -39,7 +40,8 @@ export default function BoardPanel({ params, update }: PanelProps) {
   const watching = useWatching(id);
   const active = state.use((s) => s.active === id);
   const hints = state.use((s) => s.hints[id] ?? NO_HINTS);
-  const options = { arrows: true, coordinates: true, sound: false, ...params.options };
+  const marks = state.use((s) => s.marks[id] ?? NO_MARKS);
+  const options = { arrows: true, quality: true, coordinates: true, sound: false, ...params.options };
   const [open, setOpen] = useState(false);
   const [drawn, setDrawn] = useState<BoardShape[]>([]);
 
@@ -55,6 +57,7 @@ export default function BoardPanel({ params, update }: PanelProps) {
   const pieces = useMemo(() => material(tree.start, fen), [tree.start, fen]);
   const hint = bestHint(Object.values(hints), fen);
   const arrows = options.arrows ? Object.values(hints).filter((h) => h.fen === fen && !h.quiet).map((h) => ({ from: h.uci.slice(0, 2), to: h.uci.slice(2, 4), brush: `var(--data-${h.family})` })) : [];
+  const mark = options.quality ? Object.values(marks).find((m) => m.fen === fen && m.uci === node?.uci) : undefined;
   useStep(path, () => options.sound && node && moveSound(node.san));
 
   const wheel = useRef(0);
@@ -116,6 +119,7 @@ export default function BoardPanel({ params, update }: PanelProps) {
           interactive={!watching}
           onMove={(uci) => boards.play(id, uci)}
           shapes={arrows}
+          mark={mark && { quality: mark.quality, label: t(`report.move.${mark.quality}`) }}
           onDraw={setDrawn}
           coordinates={options.coordinates}
         />
@@ -178,7 +182,7 @@ export default function BoardPanel({ params, update }: PanelProps) {
           <Drawer onClose={() => setOpen(false)} offset={side ? 0 : FOOTER}>
             {!watching && <MoveInput fen={fen} play={(uci) => boards.play(id, uci)} />}
             <div className="flex flex-wrap gap-x-4 gap-y-1.5">
-              {(["arrows", "coordinates", "sound"] as const).map((option) => (
+              {(["arrows", "quality", "coordinates", "sound"] as const).map((option) => (
                 <label key={option} className="flex cursor-pointer items-center gap-1.5">
                   <Checkbox checked={!!options[option]} onChange={(e) => update({ options: { ...params.options, [option]: e.target.checked } })} />
                   {t(`board.option.${option}` as Key)}

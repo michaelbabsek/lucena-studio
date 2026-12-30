@@ -6,7 +6,7 @@ import { useEngines, useSources } from "@/lib/data";
 import { type MoveNode, type Path, type Tree, describeLine, header, play, updateNode } from "@/lib/game";
 import { type Key, useI18n } from "@/lib/i18n";
 import { QUALITIES, type Quality, SYMBOLS } from "@/lib/quality";
-import { boardOf, boards, notify, state, useBoard } from "@/lib/state";
+import { type Hint, boardOf, boards, notify, state, useBoard } from "@/lib/state";
 import { humanModels, modelOf } from "@/lib/strength";
 import { Button } from "@/ui/button";
 import { Chip } from "@/ui/chip";
@@ -77,7 +77,13 @@ export default function ReportPanel(props: PanelProps) {
   const { tree, path } = board;
   const mainline = useMainline(tree);
   const { moves } = mainline;
-  const { evaluations, fens, running, error, run, stop } = useReport(mainline, tree.start, time, engine);
+  const family = chosen?.family ?? "stockfish";
+  const live = state.use((s) =>
+    Object.values(s.hints[id] ?? {})
+      .filter((h) => h.family === family && !h.quiet && h.depth)
+      .reduce<Hint | undefined>((a, b) => (a && (a.depth ?? 0) >= (b.depth ?? 0) ? a : b), undefined),
+  );
+  const { evaluations, fens, running, error, run, stop } = useReport(mainline, tree.start, time, engine, live);
   const pitfalls = useGamePitfalls(props, tree, mainline);
   const source = useSources().data?.find((s) => s.id === BOOK);
   const book = useBook(mainline, source?.id).data;
@@ -109,12 +115,19 @@ export default function ReportPanel(props: PanelProps) {
   // The bar beside the board shows what the report knows, unless an engine window looks at the position itself.
   const shown = !human && branch < 0 ? evaluations[path.length] : null;
   const fen = fens[path.length];
-  const family = chosen?.family ?? "stockfish";
   useEffect(() => {
     if (!shown?.best || !fen) return;
     boards.hint(id, panel, { fen, uci: shown.best, family, cp: shown.cp, mate: shown.mate, quiet: true });
     return () => boards.hint(id, panel, null);
   }, [id, panel, fen, family, shown]);
+
+  const quality = !human && branch < 0 ? verdicts[path.length - 1]?.quality : undefined;
+  const uci = moves[path.length - 1]?.uci;
+  useEffect(() => {
+    if (!quality || !fen || !uci) return;
+    boards.mark(id, panel, { fen, uci, quality });
+    return () => boards.mark(id, panel, null);
+  }, [id, panel, fen, uci, quality]);
 
   // Both together would keep every core busy.
   const analyse = () => {

@@ -7,7 +7,7 @@ use std::{
 };
 
 use rusqlite::{Connection, OptionalExtension, params};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use shakmaty::{Chess, Color, Outcome, Position, uci::UciMove};
 use tokio::sync::mpsc;
 
@@ -20,7 +20,7 @@ use crate::{
 };
 
 /// Score from White's point of view. `mate` counts moves, `mate: 0` means the side to move is checkmated.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Evaluation {
     pub cp: Option<i32>,
     pub mate: Option<i32>,
@@ -174,6 +174,34 @@ pub async fn stored(
         })
     })
     .await
+}
+
+/// Replaces the stored result of a position by one that is at least as deep. It still counts for the time of the old one.
+fn replace(store: &Store, other: Option<&str>, row: Row) -> Result<bool, StoreError> {
+    let (key, depth, cp, mate, best) = row;
+    let changed = store.write(|conn| {
+        conn.execute_batch(TIMED)?;
+        Ok(conn.execute(
+            "UPDATE evaluation_timed SET depth = ?3, cp = ?4, mate = ?5, best = ?6 WHERE engine = ?1 AND hash = ?2 AND depth <= ?3",
+            params![other.unwrap_or(STOCKFISH), key, depth, cp, mate, best],
+        )?)
+    })?;
+    if changed > 0 && other.is_none() {
+        store.write(|conn| Ok(conn.execute_batch(TABLE)?))?;
+        save(store, None, Limit::Depth(depth), &[row])?;
+    }
+    Ok(changed > 0)
+}
+
+/// Takes over what an engine window has found about a position that a report has evaluated. Says whether it was of use.
+pub async fn improve(app: &App, engine: Option<&str>, fen: &str, found: Evaluation) -> Result<bool, Failure> {
+    let pos = chess::parse_fen(fen).map_err(|e| bad(&e.to_string()))?;
+    let illegal = || bad("this move is not possible here");
+    let best: UciMove = found.best.as_deref().and_then(|m| m.parse().ok()).ok_or_else(illegal)?;
+    best.to_move(&pos).map_err(|_| illegal())?;
+    let row = (chess::key(&pos), found.depth, found.cp, found.mate, chess::encode(best));
+    let (store, other) = (app.inner.mine.clone(), other(app, engine)?);
+    blocking(move || replace(&store, other.as_deref(), row)).await
 }
 
 /// The engine with this id, Stockfish without one.
@@ -335,6 +363,22 @@ mod tests {
         assert_eq!((timed(None, 2000), cp(None, 18), timed(Some("lc0"), 1)), (Some(40), Some(40), None));
         save(&store, Some("lc0"), Limit::Time(5000), &[(7, 9, Some(-20), None, None)]).unwrap();
         assert_eq!((timed(Some("lc0"), 5000), cp(None, 22), cp(Some("lc0"), 5)), (Some(-20), Some(40), Some(-10)));
+    }
+
+    #[test]
+    fn a_deeper_result_takes_the_place_of_the_stored_one() {
+        let store = Store::open(&crate::store::temp_dir("deeper").join("db.sqlite")).unwrap();
+        store.write(|c| Ok(c.execute_batch(&format!("{TABLE};{TIMED};{OTHERS}"))?)).unwrap();
+        let cp = |other, limit| store.read(|c| known(c, other, 7, limit)).unwrap().and_then(|e| e.cp);
+        assert!(!replace(&store, None, (7, 30, Some(90), None, None)).unwrap(), "no report has asked for this position");
+        assert_eq!(cp(None, Limit::Time(1)), None);
+        for engine in [None, Some("lc0")] {
+            save(&store, engine, Limit::Time(1000), &[(7, 18, Some(50), None, None)]).unwrap();
+            assert!(!replace(&store, engine, (7, 17, Some(10), None, None)).unwrap());
+            assert!(replace(&store, engine, (7, 26, Some(-80), None, None)).unwrap());
+            assert_eq!((cp(engine, Limit::Time(1000)), cp(engine, Limit::Time(2000))), (Some(-80), None));
+        }
+        assert_eq!(cp(None, Limit::Depth(26)), Some(-80));
     }
 
     #[test]

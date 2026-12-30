@@ -18,6 +18,8 @@ test("finds moves in the report of a game that would have set more problems", as
   // The side at the bottom of the board, against an opponent as strong as the one in the game.
   await expect(section.getByRole("button", { name: "Ulm" })).toHaveAttribute("aria-pressed", "true");
   await expect(section.getByRole("slider").first()).toHaveValue("1700");
+  // The end of the analysis brings the turning points, which move the section down once more.
+  await expect(report.getByRole("button", { name: "Add symbols" })).toBeVisible({ timeout: 45_000 });
   // More of the report arrives above the section and moves it down; the pointer needs it to stay where it is.
   let place = { y: -1, since: 0 };
   await expect

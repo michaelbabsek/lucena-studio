@@ -6,7 +6,7 @@
 
 Move a piece on the board to play a move. A move that differs from the game becomes a variation; the game itself is
 kept. You can also type a move: open **Picture, options and move entry** under the board. The same panel switches
-**Engine arrows**, **Coordinates** and **Move sounds**, and saves the position as SVG or PNG. Drag with the right mouse
+**Engine arrows**, **Quality of the move**, **Coordinates** and **Move sounds**, and saves the position as SVG or PNG. Drag with the right mouse
 button to draw your own arrows.
 
 In the **Notation** window, click any move to go there. At the bottom you can add:
@@ -188,6 +188,12 @@ half:
 
 Every mark has its own colour, from green over yellow and orange to red. In the curve blunders are filled dots and
 mistakes are rings. ?!, ? and ?? have the same colours in the notation.
+On the board the mark stands at the corner of the square the last move went to. To hide it, switch off **Quality of the
+move** in **Picture, options and move entry** under the board.
+
+If an engine window with the same engine looks at a position longer than the review did, the review takes over the deeper
+result: mark, curve, accuracy and turning points change with it, and stay that way the next time. Symbols you have already
+added to the notation do not change.
 
 **Accuracy** follows the method of Lichess; 100 is perfect. **Loss per move** is the average expected score given away.
 Both are also split into opening, middlegame and endgame. Once the analysis is complete, **Add symbols** writes ?!, ?

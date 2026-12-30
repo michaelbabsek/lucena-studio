@@ -1,6 +1,7 @@
 import type { Filter } from "./api";
 import * as game from "./game";
 import type { Path, Tree } from "./game";
+import type { Quality } from "./quality";
 import { createStore } from "./store";
 
 export interface Board {
@@ -27,8 +28,17 @@ export interface Hint {
   family: string;
   cp: number | null;
   mate: number | null;
+  /** How deep the engine has looked, if it goes on by itself. The Game Review takes over what is deeper than its own. */
+  depth?: number;
   /** Only for the bar, and only where no engine window has looked. Draws no arrow. */
   quiet?: boolean;
+}
+
+/** What the Game Review thinks of the move that led to a position. */
+export interface Mark {
+  fen: string;
+  uci: string;
+  quality: Quality;
 }
 
 export interface ImportJob {
@@ -47,6 +57,7 @@ interface State {
   boards: Record<number, Board>;
   active: number;
   hints: Record<number, Record<string, Hint>>;
+  marks: Record<number, Record<string, Mark>>;
   selection: { source: string; filter: Filter };
   jobs: ImportJob[];
   /** Counts up whenever stored games change, so that open windows reload. */
@@ -80,6 +91,7 @@ export const state = createStore<State>({
   boards: { 1: EMPTY },
   active: 1,
   hints: {},
+  marks: {},
   selection: { source: "mine", filter: {} },
   jobs: [],
   revision: 0,
@@ -155,6 +167,13 @@ export const boards = {
       const { [panel]: old, ...rest } = s.hints[id] ?? {};
       if (!old && !hint) return {};
       return { hints: { ...s.hints, [id]: hint ? { ...rest, [panel]: hint } : rest } };
+    });
+  },
+  mark(id: number, panel: string, mark: Mark | null) {
+    state.set((s) => {
+      const { [panel]: old, ...rest } = s.marks[id] ?? {};
+      if (!old && !mark) return {};
+      return { marks: { ...s.marks, [id]: mark ? { ...rest, [panel]: mark } : rest } };
     });
   },
 };

@@ -87,6 +87,9 @@ through `boards.*`. Several windows on one board stay in step without knowing ea
 Engine, explorer and play windows also tell their board about a best move with `boards.hint`. The board draws the
 arrow and the evaluation from these hints. A window takes its hint back when it no longer applies.
 A hint with `quiet` only fills the bar where no engine window has an evaluation (Game Review, finished games).
+With `boards.mark` the Game Review says how good the move before a position was; the board shows it at the corner of the
+square. In return the review follows the hints of engine windows with its own engine: a result with a greater `depth`
+replaces its own (`improves` in `panels/report-score.ts`) and is stored.
 
 The supplied layouts use boards 1 and 4. `nextBoard()` in [`dock.ts`](../../web/src/workspace/dock.ts) gives a number after
 those of the layout that no other layout uses; a closed board without unsaved moves is free again. A board added from the
@@ -297,6 +300,7 @@ They come from a random search in OKLCH, within a range of hues for each, for th
 between any two. In the light scheme that is 0.10 with normal vision and 0.04 or more with protanopia, deuteranopia and
 tritanopia (Machado 2009, full severity), in the dark ones 0.19 and 0.14. Each has a contrast of at least 4.5 on a card.
 On white, readable yellow and orange are necessarily close to each other: there the symbol makes the difference.
+On the board the symbol lies on a small round card, because no colour is readable on both kinds of squares and the pieces.
 
 Keep to what the code already does:
 

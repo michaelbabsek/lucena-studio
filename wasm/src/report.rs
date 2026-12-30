@@ -21,7 +21,11 @@ use crate::{
 };
 
 pub fn routes() -> Router<App> {
-    Router::new().route("/report/stored", post(stored)).route("/report/line", get(line)).route("/report/book", post(book))
+    Router::new()
+        .route("/report/stored", post(stored))
+        .route("/report/deeper", post(deeper))
+        .route("/report/line", get(line))
+        .route("/report/book", post(book))
 }
 
 const MAX_PLIES: usize = 1000;
@@ -80,6 +84,20 @@ fn limit(time: u32) -> Limit {
 async fn stored(State(app): State<App>, Json(work): Json<Work>) -> Reply<impl IntoResponse> {
     let (positions, _) = work.game.replay()?;
     Ok(Json(analysis::stored(&app, work.engine.as_deref(), positions, work.limit()).await?))
+}
+
+/// What an engine window has found out about one position.
+#[derive(Deserialize)]
+struct Deeper {
+    fen: String,
+    engine: Option<String>,
+    #[serde(flatten)]
+    evaluation: Evaluation,
+}
+
+/// Puts a deeper result in the place of the one a report has stored.
+async fn deeper(State(app): State<App>, Json(found): Json<Deeper>) -> Reply<impl IntoResponse> {
+    Ok(Json(analysis::improve(&app, found.engine.as_deref(), &found.fen, found.evaluation).await?))
 }
 
 #[derive(Serialize)]

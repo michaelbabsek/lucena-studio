@@ -97,14 +97,14 @@ function Session({ id, params, update, engine, engines }: PanelProps & { engine:
   const best = live.lines[0];
   const legal = useMemo(() => countMoves(fen), [fen]);
 
-  const answer = live.fen === position && live.engine === engine.id && !outcome ? (human ? live.chances[0] && { uci: live.chances[0].uci, cp: null, mate: null } : best && { uci: best.pv[0] ?? "", cp: best.cp, mate: best.mate }) : undefined;
+  const answer = live.fen === position && live.engine === engine.id && !outcome ? (human ? live.chances[0] && { uci: live.chances[0].uci, cp: null, mate: null, depth: undefined } : best && { uci: best.pv[0] ?? "", cp: best.cp, mate: best.mate, depth: best.depth }) : undefined;
   const showing = running && !threat && !outcome && !error;
   useEffect(() => {
     if (showing) return () => boards.hint(number, id, null);
   }, [showing, number, id, engine.id]);
   useEffect(() => {
     if (showing && answer?.uci) boards.hint(number, id, { fen: position, family: engine.family, ...answer });
-  }, [showing, number, id, engine.family, position, answer?.uci, answer?.cp, answer?.mate]);
+  }, [showing, number, id, engine.family, position, answer?.uci, answer?.cp, answer?.mate, answer?.depth]);
 
   const hints = state.use((s) => s.hints[number]);
   const stockfish = human ? Object.values(hints ?? {}).find((h) => h.family === "stockfish" && !h.quiet) : undefined;

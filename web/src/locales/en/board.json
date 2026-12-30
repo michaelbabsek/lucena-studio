@@ -22,6 +22,7 @@
   "board.ownPosition": "Custom position",
   "board.after": "after",
   "board.option.arrows": "Engine arrows",
+  "board.option.quality": "Quality of the move",
   "board.option.coordinates": "Coordinates",
   "board.option.sound": "Move sounds",
   "board.share": "Share position",
