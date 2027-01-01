@@ -56,6 +56,44 @@ describe("accounts", () => {
     expect(fetch.mock.calls.map(([u]) => String(u)).every((u) => u.startsWith("https://api.chess.com/pub/player/me/games/"))).toBe(true);
   });
 
+  const month = (answer: (url: string) => Response) =>
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (url) =>
+      String(url).endsWith("archives") ? reply({ archives: ["04", "05", "06"].map((m) => `https://api.chess.com/pub/player/me/games/2020/${m}`) }) : answer(String(url)),
+    );
+  const all = () => Array.fromAsync(accountGames("chesscom", "me", undefined, new AbortController().signal));
+
+  it("takes a Chess.com month as JSON if its PGN is broken, and goes on", async () => {
+    month((url) => (url.endsWith("05/pgn") ? reply("", 404) : url.endsWith("05") ? reply({ games: [{ pgn: "a\n" }, { rules: "bughouse" }, { pgn: "b" }] }) : reply(url.slice(-6))));
+    expect(await all()).toEqual(["04/pgn", "a\n\nb", "06/pgn"]);
+  });
+
+  it("does not blame the name for a month that is missing altogether", async () => {
+    month((url) => (url.includes("05") ? reply("", 404) : reply("pgn")));
+    await expect(all()).rejects.toMatchObject({ code: "failed" });
+  });
+
+  it("waits when Chess.com limits the requests, and gives up in the end", async () => {
+    vi.useFakeTimers();
+    let refused = 2;
+    const fetch = month((url) => (url.includes("05") && refused-- > 0 ? reply("", 429) : reply("pgn")));
+    const games = all();
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(await games).toEqual(["pgn", "pgn", "pgn"]);
+    expect(fetch).toHaveBeenCalledTimes(6);
+    refused = Infinity;
+    const failed = expect(all()).rejects.toMatchObject({ code: "limit" });
+    await vi.advanceTimersByTimeAsync(110_000);
+    await failed;
+  });
+
+  it("stops waiting when the user cancels", async () => {
+    const abort = new AbortController();
+    month(() => reply("", 429));
+    const games = accountGames("chesscom", "me", undefined, abort.signal).next();
+    setTimeout(() => abort.abort(), 20);
+    await expect(games).rejects.toMatchObject({ name: "AbortError" });
+  });
+
   it("passes a long Lichess download on in pieces of whole games", async () => {
     const pgn = `[Event "x"]\n[Site "y"]\n\n${"1. e4 e5 ".repeat(500)}*\n\n\n`.repeat(100);
     vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(pgn));

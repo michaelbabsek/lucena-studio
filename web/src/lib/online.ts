@@ -130,6 +130,53 @@ async function* wholeGames(response: Response): AsyncGenerator<string> {
   if (rest) yield rest;
 }
 
+/** Chess.com slows down whoever asks for many months in a row. How long to wait before each further attempt, in ms. */
+const PAUSES = [5_000, 15_000, 30_000, 60_000];
+
+const pause = (ms: number, signal: AbortSignal) =>
+  new Promise<void>((resolve, reject) => {
+    const stop = () => {
+      clearTimeout(timer);
+      reject(signal.reason);
+    };
+    const timer = setTimeout(() => {
+      signal.removeEventListener("abort", stop);
+      resolve();
+    }, ms);
+    if (signal.aborted) stop();
+    else signal.addEventListener("abort", stop, { once: true });
+  });
+
+async function patiently<T>(signal: AbortSignal, work: () => Promise<T>): Promise<T> {
+  for (const ms of PAUSES) {
+    try {
+      return await work();
+    } catch (e) {
+      if (!(e instanceof OnlineError && e.code === "limit")) throw e;
+      await pause(ms, signal);
+    }
+  }
+  return work();
+}
+
+/** One month of Chess.com. For some months its PGN ends in an error, a 404 even, while the same games are there as JSON. */
+async function monthGames(url: string, signal: AbortSignal): Promise<string> {
+  const broken = (e: unknown) => e instanceof OnlineError && (e.code === "notFound" || e.code === "failed");
+  try {
+    return await patiently(signal, async () => (await get(`${url}/pgn`, signal, "application/x-chess-pgn")).text());
+  } catch (e) {
+    if (!broken(e)) throw e;
+  }
+  try {
+    const { games } = await patiently(signal, async () => (await (await get(url, signal)).json()) as { games: { pgn?: string }[] });
+    // Some variants come without moves.
+    return games.flatMap((g) => (g.pgn ? [g.pgn.trim()] : [])).join("\n\n");
+  } catch (e) {
+    // The account exists, so its name is not what is wrong.
+    throw broken(e) ? new OnlineError("failed") : e;
+  }
+}
+
 /** Yields PGN chunks of an account's games, oldest first. `since` is a Unix time in ms. */
 export async function* accountGames(service: Service, name: string, since: number | undefined, signal: AbortSignal): AsyncGenerator<string> {
   if (!validName(name)) throw new OnlineError("notFound");
@@ -145,6 +192,6 @@ export async function* accountGames(service: Service, name: string, since: numbe
   for (const url of archives) {
     const month = /\/(\d{4}\/\d{2})$/.exec(url)?.[1];
     // Only follow addresses of the expected form, never what a response names freely.
-    if (month && month >= first) yield await (await get(`${base}/${month}/pgn`, signal, "application/x-chess-pgn")).text();
+    if (month && month >= first) yield await monthGames(`${base}/${month}`, signal);
   }
 }

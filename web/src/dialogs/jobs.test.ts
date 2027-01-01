@@ -75,7 +75,7 @@ describe("accounts", () => {
     const { save } = server();
     vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
       if (String(url).endsWith("/archives")) return Response.json({ archives: [month("2020/01"), month("2020/02")] });
-      return String(url).includes("2020/01") ? new Response(pgn("2020.01.20")) : new Response("", { status: 429 });
+      return String(url).includes("2020/01") ? new Response(pgn("2020.01.20")) : new Response("", { status: 500 });
     });
     fetchGames("chesscom", "Anna");
     await idle();
